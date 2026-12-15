@@ -25,17 +25,92 @@ pub(super) fn render_detail_tab_body(
         .border_1()
         .border_color(cx.theme().border);
 
+    let fetched_desc = state.fetched_descriptions.get(&app.slug);
+    let readme_desc = state.readme_descriptions.get(&app.slug);
+    let discovered_repo = app
+        .sources
+        .github_repo
+        .as_ref()
+        .or_else(|| state.discovered_github_repos.get(&app.slug));
+    let is_sparse_builtin = app.description.is_empty()
+        || app.description == app.summary
+        || app.description.starts_with("Version ");
+    let primary_desc = if !is_sparse_builtin {
+        app.description.clone()
+    } else if let Some(d) = fetched_desc {
+        d.clone()
+    } else if !app.description.is_empty() {
+        app.description.clone()
+    } else {
+        app.summary.clone()
+    };
+
     let tab_body = match state.detail_tab {
         AppDetailTab::Overview => card.child(
             v_flex()
                 .gap_3()
-                .child(div().text_sm().text_color(cx.theme().foreground).child(
-                    if app.description.is_empty() {
-                        app.summary.clone()
-                    } else {
-                        app.description.clone()
+                .child(div().text_sm().text_color(cx.theme().foreground).child(primary_desc.clone()))
+                .when(
+                    state.loading_descriptions.contains(&app.slug)
+                        && readme_desc.is_none()
+                        && (is_sparse_builtin || fetched_desc.is_none()),
+                    |this| this.child(loading_banner("Fetching app description & README...", cx)),
+                )
+                .when_some(
+                    readme_desc.or_else(|| {
+                        fetched_desc.filter(|d| d.as_str() != primary_desc.as_str())
+                    }),
+                    |this, extra_desc| {
+                        let from_readme = readme_desc.is_some();
+                        let repo_link = discovered_repo.cloned();
+                        this.child(
+                            div()
+                                .p_3()
+                                .rounded(px(8.0))
+                                .bg(cx.theme().secondary)
+                                .border_1()
+                                .border_color(cx.theme().border)
+                                .child(
+                                    v_flex()
+                                        .gap_2()
+                                        .child(
+                                            h_flex()
+                                                .justify_between()
+                                                .items_center()
+                                                .gap_2()
+                                                .child(badge_pill(
+                                                    if from_readme {
+                                                        "From GitHub README"
+                                                    } else {
+                                                        "Package Description"
+                                                    },
+                                                    cx.theme().accent,
+                                                    cx.theme().accent.opacity(0.14),
+                                                ))
+                                                .when_some(repo_link, |row, repo| {
+                                                    let url = format!("https://github.com/{repo}");
+                                                    row.child(
+                                                        Button::new("detail-readme-open-gh")
+                                                            .ghost()
+                                                            .xsmall()
+                                                            .icon(IconName::ExternalLink)
+                                                            .label(repo)
+                                                            .on_click(move |_, _, cx| {
+                                                                cx.open_url(&url);
+                                                            }),
+                                                    )
+                                                }),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .text_color(cx.theme().foreground)
+                                                .child(extra_desc.clone()),
+                                        ),
+                                ),
+                        )
                     },
-                ))
+                )
                                 .when(!app.tags.is_empty(), |this| {
                     this.child(
                         h_flex()
@@ -55,9 +130,9 @@ pub(super) fn render_detail_tab_body(
                         .find_installed_for_app(app)
                         .map(|inst| (inst.source, inst.effective_package_id().to_string(), true))
                         .or_else(|| {
-                            app.sources
-                                .preferred(&state.settings.source_priority)
-                                .map(|(src, id)| (src, id.to_string(), false))
+                            state
+                                .resolve_install_source_for_app(app, false)
+                                .map(|(src, id)| (src, id, false))
                         }),
                     |this, (src, id, is_installed)| {
                         let action = if is_installed {
@@ -68,6 +143,9 @@ pub(super) fn render_detail_tab_body(
                                 ),
                                 PackageSourceKind::Scoop => format!("scoop update {id}"),
                                 PackageSourceKind::Chocolatey => format!("choco upgrade {id} -y"),
+                                PackageSourceKind::GitHub => format!(
+                                    "Download & install update from github.com/{id}/releases"
+                                ),
                                 _ => format!("{src}: {id}"),
                             }
                         } else {
@@ -78,6 +156,9 @@ pub(super) fn render_detail_tab_body(
                                 ),
                                 PackageSourceKind::Scoop => format!("scoop install {id}"),
                                 PackageSourceKind::Chocolatey => format!("choco install {id} -y"),
+                                PackageSourceKind::GitHub => format!(
+                                    "Download & install release asset from github.com/{id}/releases"
+                                ),
                                 _ => format!("{src}: {id}"),
                             }
                         };
@@ -639,11 +720,25 @@ pub(super) fn render_detail_tab_body(
                     cx,
                 ))
                 .child(spec_line(
-                    "Silent Command",
-                    &format!(
-                        "winget install --id {} --exact --silent",
-                        app.sources.winget.as_deref().unwrap_or(&app.slug)
-                    ),
+                    "Install Mechanism",
+                    &match state.resolve_install_source_for_app(app, false) {
+                        Some((PackageSourceKind::Winget, id)) => {
+                            format!("winget install --id {id} --exact --silent")
+                        }
+                        Some((PackageSourceKind::Scoop, id)) => {
+                            format!("scoop install {id}")
+                        }
+                        Some((PackageSourceKind::Chocolatey, id)) => {
+                            format!("choco install {id} -y")
+                        }
+                        Some((PackageSourceKind::GitHub, repo)) => {
+                            format!("GitHub Release ({repo}) -> Auto MSI / EXE / Portable ZIP")
+                        }
+                        _ => format!(
+                            "winget install --id {} --exact --silent",
+                            app.sources.winget.as_deref().unwrap_or(&app.slug)
+                        ),
+                    },
                     cx,
                 )),
         ),

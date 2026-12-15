@@ -1,7 +1,7 @@
 use crate::powershell::resolve_powershell_exe;
 use crate::process::{
-    BoundedOutputTail, CREATE_NO_WINDOW, ChildJobGuard, MAX_CAPTURED_LOG_BYTES, strip_ansi_escapes,
-    validate_scoop_target,
+    BoundedOutputTail, CREATE_NO_WINDOW, ChildJobGuard, MAX_CAPTURED_LOG_BYTES,
+    join_pipe_reader_with_grace, strip_ansi_escapes, validate_scoop_target,
 };
 use crate::provider::{
     InstallRequest, PackageProvider, PackageUpdateInfo, ProgressEvent, ProviderError,
@@ -10,6 +10,7 @@ use altair_core::{InstalledApp, PackageSourceKind};
 use anyhow::{Context, Result};
 use std::path::PathBuf;
 use std::process::Stdio;
+use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command;
 use tokio::sync::mpsc;
@@ -117,11 +118,14 @@ impl ScoopProvider {
 
         let stdout = child.stdout.take().context("Missing scoop stdout")?;
         let stderr = child.stderr.take().context("Missing scoop stderr")?;
+        let out_tail_state = Arc::new(Mutex::new(BoundedOutputTail::new(
+            MAX_CAPTURED_LOG_BYTES / 2,
+        )));
+        let out_tail_bg = Arc::clone(&out_tail_state);
         let tx_out = tx.clone();
         let out_task = tokio::spawn(async move {
             let mut reader = BufReader::new(stdout);
             let mut buf = Vec::new();
-            let mut tail = BoundedOutputTail::new(MAX_CAPTURED_LOG_BYTES / 2);
             while let Ok(n) = reader.read_until(b'\n', &mut buf).await {
                 if n == 0 {
                     break;
@@ -130,19 +134,23 @@ impl ScoopProvider {
                 let stripped = strip_ansi_escapes(&lossy);
                 let clean = stripped.trim();
                 if !clean.is_empty() {
-                    tail.push(clean.to_string());
+                    if let Ok(mut guard) = out_tail_bg.lock() {
+                        guard.push(clean.to_string());
+                    }
                     let _ = tx_out.send(ProgressEvent::LogLine(clean.to_string())).await;
                 }
                 buf.clear();
             }
-            tail
         });
 
+        let err_tail_state = Arc::new(Mutex::new(BoundedOutputTail::new(
+            MAX_CAPTURED_LOG_BYTES / 2,
+        )));
+        let err_tail_bg = Arc::clone(&err_tail_state);
         let tx_err = tx.clone();
         let err_task = tokio::spawn(async move {
             let mut reader = BufReader::new(stderr);
             let mut buf = Vec::new();
-            let mut tail = BoundedOutputTail::new(MAX_CAPTURED_LOG_BYTES / 2);
             while let Ok(n) = reader.read_until(b'\n', &mut buf).await {
                 if n == 0 {
                     break;
@@ -151,22 +159,27 @@ impl ScoopProvider {
                 let stripped = strip_ansi_escapes(&lossy);
                 let clean = stripped.trim();
                 if !clean.is_empty() {
-                    tail.push(clean.to_string());
+                    if let Ok(mut guard) = err_tail_bg.lock() {
+                        guard.push(clean.to_string());
+                    }
                     let _ = tx_err
                         .send(ProgressEvent::LogLine(format!("[stderr] {clean}")))
                         .await;
                 }
                 buf.clear();
             }
-            tail
         });
 
         let status = child.wait().await?;
-        let out_tail = out_task
-            .await
+        join_pipe_reader_with_grace(out_task, 600).await;
+        join_pipe_reader_with_grace(err_task, 400).await;
+        let out_tail = out_tail_state
+            .lock()
+            .map(|mut g| std::mem::replace(&mut *g, BoundedOutputTail::new(1024)))
             .unwrap_or_else(|_| BoundedOutputTail::new(1024));
-        let err_tail = err_task
-            .await
+        let err_tail = err_tail_state
+            .lock()
+            .map(|mut g| std::mem::replace(&mut *g, BoundedOutputTail::new(1024)))
             .unwrap_or_else(|_| BoundedOutputTail::new(1024));
 
         if !status.success() {
@@ -496,7 +509,26 @@ impl PackageProvider for ScoopProvider {
         } else {
             pkg.to_string()
         };
-        Self::run_streaming(vec!["install".into(), target], tx).await
+        let mut args = vec!["install".into(), target];
+        match req.arch {
+            altair_core::TargetArch::X64 => {
+                args.push("--arch".into());
+                args.push("64bit".into());
+            }
+            altair_core::TargetArch::Arm64 => {
+                args.push("--arch".into());
+                args.push("arm64".into());
+            }
+            altair_core::TargetArch::X86 => {
+                args.push("--arch".into());
+                args.push("32bit".into());
+            }
+            altair_core::TargetArch::Auto => {}
+        }
+        if req.skip_hash_check {
+            args.push("--skip-hash-check".into());
+        }
+        Self::run_streaming(args, tx).await
     }
 
     async fn upgrade(&self, package_id: &str, tx: mpsc::Sender<ProgressEvent>) -> Result<()> {
@@ -597,6 +629,8 @@ mod tests {
             custom_location: None,
             custom_args: None,
             version: None,
+            skip_hash_check: false,
+            prefer_portable: false,
         };
         let err = ScoopProvider::new().install(&req, tx).await.unwrap_err();
         assert!(matches!(
