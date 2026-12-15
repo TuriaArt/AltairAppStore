@@ -37,7 +37,8 @@ pub use deps::{
     install_or_update_package_manager, parse_pm_version_output,
 };
 pub use elevated::{
-    ElevatedBatchEvent, ElevatedCommandSpec, run_elevated_batch, run_elevated_executable,
+    ElevatedBatchEvent, ElevatedCommandSpec, ElevatedStartupOp, ElevatedStartupSpec,
+    run_elevated_batch, run_elevated_executable, run_elevated_startup_ops,
 };
 pub use export::{export_powershell_bootstrap, export_winget_import_json};
 pub use github::{
@@ -48,10 +49,12 @@ pub use github::{
     download_github_release_asset_with_progress, extract_github_portable_zip,
     extract_sha256_from_release_body, fetch_github_releases, fetch_latest_release,
     fetch_release_by_tag, fetch_trusted_release_bytes, find_checksum_asset,
-    find_primary_portable_exe, is_version_newer_loose, list_compatible_windows_assets,
-    parse_winget_installer_sha256, pick_windows_asset, pick_windows_asset_with_options,
-    resolve_release_asset_sha256, sanitize_portable_folder_name, scan_portable_github_apps,
-    search_github_repositories, uninstall_github_portable_app, write_portable_receipt,
+    find_primary_portable_exe, github_asset_pattern_matches, is_version_newer_loose,
+    list_compatible_windows_assets, list_compatible_windows_assets_with_hints,
+    parse_winget_installer_sha256, pick_windows_asset, pick_windows_asset_with_hints,
+    pick_windows_asset_with_options, resolve_release_asset_sha256, sanitize_portable_folder_name,
+    scan_portable_github_apps, search_github_repositories, uninstall_github_portable_app,
+    write_portable_receipt,
 };
 pub use guards::{
     ConnectivityState, GuardBlock, GuardStatus, check_internet_connectivity, evaluate_guards,
@@ -59,7 +62,9 @@ pub use guards::{
     is_in_quiet_hours, is_internet_available, running_process_names,
 };
 pub use powershell::{find_pwsh7_path, is_pwsh7_executable, resolve_powershell_exe};
-pub use process::{strip_ansi_escapes, validate_package_identifier, validate_scoop_target};
+pub use process::{
+    ChildJobGuard, strip_ansi_escapes, validate_package_identifier, validate_scoop_target,
+};
 pub use provider::{
     InstallRequest, InventoryScanReport, PackageProvider, PackageUpdateInfo, ProgressEvent,
     ProviderDiagnosticEntry, ProviderError, ProviderHealthState, concise_error,
@@ -72,7 +77,7 @@ pub use registry::{
 pub use scheduler::{BACKGROUND_TASK_NAME, os_animations_disabled, sync_background_scheduler};
 pub use scoop::ScoopProvider;
 pub use self_update::{
-    AltairInstallChannel, SelfUpdateRelease, check_for_altair_update,
+    ALTAIR_GITHUB_REPO, AltairInstallChannel, SelfUpdateRelease, check_for_altair_update,
     cleanup_self_update_leftovers, current_altair_install_channel, detect_altair_install_channel,
     download_and_verify_self_update, install_downloaded_update_and_relaunch, is_newer_version,
     launch_scoop_altair_update_and_relaunch, parse_semver, parse_semver_tuple,
@@ -92,8 +97,8 @@ pub use tool_paths::{
     system_locale_tag,
 };
 pub use windows_startup::{
-    StartupAppEntry, StartupLocation, encode_startup_approved_bytes, list_startup_apps,
-    set_startup_app_enabled,
+    StartupAppEntry, StartupLocation, delete_startup_app_entry, encode_startup_approved_bytes,
+    list_startup_apps, set_startup_app_enabled,
 };
 pub use winget::{
     WingetPinEntry, WingetProvider, WingetSearchHit, WingetShowMetadata, classify_winget_status,
@@ -363,7 +368,14 @@ pub fn merge_installed_inventory(
                     .is_some_and(is_known_self_updating_id);
         }
         if is_altair_app_record(&reg) {
+            reg.source = altair_core::PackageSourceKind::GitHub;
             reg.is_self_updating = true;
+            if reg.winget_id.is_none() {
+                reg.winget_id = Some("Mayank.Altair".to_string());
+            }
+            if reg.publisher.trim().is_empty() {
+                reg.publisher = "Mayank Meena (@dcryptoniun)".to_string();
+            }
         }
         merged.push(reg);
     }
@@ -659,6 +671,7 @@ mod tests {
                 choco: Some("git".into()),
                 github_repo: None,
                 portable_available: true,
+                ..Default::default()
             },
             media: altair_core::AppMedia::default(),
             is_curated: true,
@@ -772,5 +785,16 @@ mod tests {
             "Google Chrome",
             PackageSourceKind::Winget
         )));
+
+        let altair_arp = make(
+            "arp::altair app store",
+            "Altair App Store",
+            PackageSourceKind::Unknown,
+        );
+        let merged = merge_installed_inventory(vec![], vec![], vec![altair_arp], &[]);
+        assert_eq!(merged.len(), 1);
+        assert_eq!(merged[0].source, PackageSourceKind::GitHub);
+        assert!(merged[0].is_self_updating);
+        assert_eq!(merged[0].winget_id.as_deref(), Some("Mayank.Altair"));
     }
 }
