@@ -1,6 +1,6 @@
 use crate::app::AltairApp;
 use crate::components::{badge_pill, filter_chip_with_hint, hover_card_div, sticky_page};
-use crate::state::AuditLogFilter;
+use crate::state::{AuditLogFilter, Screen};
 use altair_core::{AuditCategory, AuditLevel};
 use chrono::Local;
 use gpui_kit::assets::IconName;
@@ -14,7 +14,7 @@ use gpui_kit::*;
 pub fn render_logs(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -> impl IntoElement {
     let state = &app_root.state;
     let query = state.audit_search.trim().to_ascii_lowercase();
-    let filtered: Vec<_> = state
+    let all_filtered: Vec<_> = state
         .audit_logs
         .iter()
         .filter(|e| state.audit_filter.matches(e.category, e.level))
@@ -26,11 +26,20 @@ pub fn render_logs(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -> i
                     .as_deref()
                     .is_some_and(|t| t.to_ascii_lowercase().contains(&query))
         })
-        .take(300)
         .collect();
+    let total_filtered = all_filtered.len();
+    let show_all = state.logs_show_all;
+    let visible_count = if show_all {
+        total_filtered
+    } else {
+        total_filtered.min(300)
+    };
+    let filtered: Vec<_> = all_filtered.into_iter().take(visible_count).collect();
+    let v_show_all = view.clone();
 
     let v_export = view.clone();
     let v_clear = view.clone();
+    let v_sup = view.clone();
 
     let header = v_flex()
         .gap_3()
@@ -45,20 +54,56 @@ pub fn render_logs(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -> i
                     v_flex()
                         .gap_0p5()
                         .child(
-                            div()
-                                .text_xl()
-                                .font_bold()
-                                .text_color(cx.theme().foreground)
-                                .child("Audit Logs & History"),
+                            h_flex()
+                                .gap_2()
+                                .items_center()
+                                .child(
+                                    Button::new("logs-back-support")
+                                        .ghost()
+                                        .xsmall()
+                                        .icon(IconName::ArrowLeft)
+                                        .label(state.t("nav-support"))
+                                        .tooltip("Return to Help & Support")
+                                        .on_click(move |_, _, cx| {
+                                            v_sup.update(cx, |app, cx| {
+                                                app.navigate(Screen::Support, cx);
+                                            });
+                                        }),
+                                )
+                                .child(
+                                    div()
+                                        .text_xl()
+                                        .font_bold()
+                                        .text_color(cx.theme().foreground)
+                                        .child(state.t("logs-title")),
+                                ),
                         )
                         .child(
-                            div()
-                                .text_xs()
-                                .text_color(cx.theme().muted_foreground)
-                                .child(format!(
-                                    "{} recorded event(s) stored at {} (separate from Activity Queue terminal logs)",
-                                    state.audit_logs.len(),
-                                    state.paths.audit_log_path().display()
+                            h_flex()
+                                .gap_2()
+                                .items_center()
+                                .flex_wrap()
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(cx.theme().muted_foreground)
+                                        .child(state.tf(
+                                            "logs-subtitle",
+                                            &[(
+                                                "count",
+                                                altair_core::FluentValue::from(
+                                                    state.audit_logs.len() as i64,
+                                                ),
+                                            )],
+                                        )),
+                                )
+                                .child(badge_pill(
+                                    &match state.settings.audit_log_retention_days {
+                                        0 => "Retention: Manual".to_string(),
+                                        d => format!("Auto-prune: {d}d"),
+                                    },
+                                    cx.theme().primary,
+                                    cx.theme().primary.opacity(0.14),
                                 )),
                         ),
                 )
@@ -70,10 +115,11 @@ pub fn render_logs(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -> i
                                 .outline()
                                 .small()
                                 .icon(IconName::Download)
-                                .label("Export Log")
-                                .tooltip("Save audit log history to a .txt or .jsonl file")
+                                .label(state.t("logs-export"))
+                                .tooltip("Save Activity Logs history to a .txt or .jsonl file")
                                 .on_click(move |_, window, cx| {
-                                    v_export.update(cx, |app, cx| app.export_audit_logs(window, cx));
+                                    v_export
+                                        .update(cx, |app, cx| app.export_audit_logs(window, cx));
                                 }),
                         )
                         .child(
@@ -82,8 +128,8 @@ pub fn render_logs(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -> i
                                 .ghost()
                                 .small()
                                 .icon(IconName::Trash)
-                                .label("Clear History")
-                                .tooltip("Clear persistent audit history on disk")
+                                .label(state.t("logs-clear"))
+                                .tooltip("Clear persistent Activity Logs history on disk")
                                 .on_click(move |_, _, cx| {
                                     v_clear.update(cx, |app, cx| app.clear_audit_logs(cx));
                                 }),
@@ -158,7 +204,7 @@ pub fn render_logs(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -> i
             .border_color(cx.theme().border)
             .text_sm()
             .text_color(cx.theme().muted_foreground)
-            .child("No audit log events match the selected filter.")
+            .child(state.t("logs-empty"))
             .into_any_element()
     } else {
         v_flex()
@@ -246,10 +292,55 @@ pub fn render_logs(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -> i
                         ),
                 )
             }))
+            .when(total_filtered > 300, |this| {
+                this.child(
+                    h_flex()
+                        .justify_between()
+                        .items_center()
+                        .px_4()
+                        .py_2p5()
+                        .mt_1()
+                        .rounded(px(10.0))
+                        .bg(cx.theme().popover)
+                        .border_1()
+                        .border_color(cx.theme().border)
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(format!(
+                                    "Showing {visible_count} of {total_filtered} matching audit events"
+                                )),
+                        )
+                        .child(
+                            Button::new("logs-toggle-show-all")
+                                .outline()
+                                .xsmall()
+                                .label(if show_all {
+                                    "Collapse to Latest 300".to_string()
+                                } else {
+                                    format!("Show All ({total_filtered})")
+                                })
+                                .tooltip("Toggle showing all matching audit log entries")
+                                .on_click(move |_, _, cx| {
+                                    v_show_all.update(cx, |app, cx| {
+                                        app.state.logs_show_all = !app.state.logs_show_all;
+                                        cx.notify();
+                                    });
+                                }),
+                        ),
+                )
+            })
             .into_any_element()
     };
 
-    sticky_page(header, body, cx)
+    sticky_page(
+        "scroll-logs",
+        state.effective_reduced_motion(),
+        header,
+        body,
+        cx,
+    )
 }
 
 fn audit_filter_chip(

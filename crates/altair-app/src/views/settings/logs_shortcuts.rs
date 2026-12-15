@@ -8,7 +8,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _, h_flex, v_flex};
 use gpui_kit::*;
 
-use super::{field_label, settings_section, shortcut_row};
+use super::{field_label, settings_section, shortcut_row, toggle_row};
 
 pub(super) fn render_logs_queue_tab(
     app_root: &AltairApp,
@@ -26,21 +26,43 @@ pub(super) fn render_logs_queue_tab(
         .gap_4()
         .w_full()
         .child(settings_section(
-            "Activity Queue Auto-Removal",
+            &state.t("settings-queue-section"),
             v_flex()
                 .gap_3()
+                .child(toggle_row(
+                    "q-always-show-term",
+                    &state.t("settings-always-show-terminal"),
+                    s.always_show_queue_terminal,
+                    Some("On by default. Keeps the bottom Terminal Output drawer open whenever viewing Activity Queue."),
+                    cx,
+                    {
+                        let v = view.clone();
+                        move |enabled, cx| {
+                            v.update(cx, |app, cx| {
+                                app.state.settings.always_show_queue_terminal = enabled;
+                                app.state.terminal_drawer_open = enabled;
+                                app.state.save_settings();
+                                app.audit_setting_change(
+                                    "Always Show Queue Terminal",
+                                    if enabled { "Enabled" } else { "Disabled" },
+                                );
+                                cx.notify();
+                            });
+                        }
+                    },
+                ))
                 .child(
                     div()
                         .text_xs()
                         .text_color(cx.theme().muted_foreground)
-                        .child("Automatically removes aged task cards & terminal stream output from the Activity Queue screen after the selected interval. Persistent Audit Logs remain preserved."),
+                        .child(state.t("settings-queue-autoremove-desc")),
                 )
                 .child(
                     h_flex()
                         .gap_2()
                         .items_center()
                         .flex_wrap()
-                        .child(field_label("Auto-Remove After", cx))
+                        .child(field_label(&state.t("settings-auto-remove-label"), cx))
                         .children(
                             [
                                 (0u32, "Off (Manual)"),
@@ -77,7 +99,7 @@ pub(super) fn render_logs_queue_tab(
                         .gap_2()
                         .items_center()
                         .flex_wrap()
-                        .child(field_label("Removal Scope", cx))
+                        .child(field_label(&state.t("settings-removal-scope-label"), cx))
                         .children(
                             [
                                 QueueAutoClearScope::CompletedOnly,
@@ -112,7 +134,7 @@ pub(super) fn render_logs_queue_tab(
                                 .ghost()
                                 .xsmall()
                                 .icon(IconName::Trash)
-                                .label("Clear Completed Queue Now")
+                                .label(state.t("settings-btn-clear-queue-now"))
                                 .tooltip("Immediately remove all finished entries from Activity Queue")
                                 .on_click(move |_, _, cx| {
                                     v_clr_q.update(cx, |app, cx| {
@@ -125,18 +147,57 @@ pub(super) fn render_logs_queue_tab(
             cx,
         ))
         .child(settings_section(
-            "Persistent Audit Logs",
+            &state.t("settings-audit-section"),
             v_flex()
                 .gap_3()
-                .child(
+                .child({
+                    let audit_path = state.paths.audit_log_path().display().to_string();
                     div()
                         .text_xs()
                         .text_color(cx.theme().muted_foreground)
-                        .child(format!(
-                            "Currently storing {} event(s) at {} (tracks settings changes, installs, updates, uninstalls, ignores, pins, and errors).",
-                            state.audit_logs.len(),
-                            state.paths.audit_log_path().display()
-                        )),
+                        .child(state.tf(
+                            "settings-audit-summary",
+                            &[
+                                (
+                                    "count",
+                                    altair_core::FluentValue::from(state.audit_logs.len() as i64),
+                                ),
+                                ("path", altair_core::FluentValue::from(audit_path.as_str())),
+                            ],
+                        ))
+                })
+                .child(
+                    h_flex()
+                        .gap_2()
+                        .items_center()
+                        .flex_wrap()
+                        .child(field_label(&state.t("settings-audit-retention-label"), cx))
+                        .children(
+                            [
+                                (0u16, "Manual (Keep)"),
+                                (3, "3 days"),
+                                (7, "7 days"),
+                                (15, "15 days"),
+                                (30, "30 days"),
+                            ]
+                            .into_iter()
+                            .map(|(days, lbl)| {
+                                let v = view.clone();
+                                filter_chip_with_hint(
+                                    &format!("audit-ret-{days}"),
+                                    lbl,
+                                    s.audit_log_retention_days == days,
+                                    None,
+                                    Some("Automatically prune persistent Activity Logs older than this many days (default: 15 days)"),
+                                    cx,
+                                    move |_, cx| {
+                                        v.update(cx, |app, cx| {
+                                            app.set_audit_log_retention_days(days, cx);
+                                        });
+                                    },
+                                )
+                            }),
+                        ),
                 )
                 .child(
                     h_flex()
@@ -147,7 +208,7 @@ pub(super) fn render_logs_queue_tab(
                                 .primary()
                                 .small()
                                 .icon(IconName::ScrollText)
-                                .label("Open Audit Logs Page")
+                                .label(state.t("settings-btn-open-logs-page"))
                                 .tooltip("Browse, filter, and search recorded application & package history")
                                 .on_click(move |_, _, cx| {
                                     v_open_logs.update(cx, |app, cx| {
@@ -160,7 +221,7 @@ pub(super) fn render_logs_queue_tab(
                                 .outline()
                                 .small()
                                 .icon(IconName::Download)
-                                .label("Export Audit Log")
+                                .label(state.t("settings-btn-export-audit"))
                                 .tooltip("Save audit log history to a .txt or .jsonl file")
                                 .on_click(move |_, window, cx| {
                                     v_exp_logs.update(cx, |app, cx| app.export_audit_logs(window, cx));
@@ -172,7 +233,7 @@ pub(super) fn render_logs_queue_tab(
                                 .ghost()
                                 .small()
                                 .icon(IconName::Trash)
-                                .label("Clear Audit History")
+                                .label(state.t("settings-btn-clear-audit"))
                                 .tooltip("Erase stored audit history from disk")
                                 .on_click(move |_, _, cx| {
                                     v_clr_logs.update(cx, |app, cx| app.clear_audit_logs(cx));
@@ -191,17 +252,17 @@ pub(super) fn render_shortcuts_tab(app_root: &AltairApp, view: Entity<AltairApp>
         .gap_4()
         .w_full()
         .child(settings_section(
-            "Keyboard Shortcuts",
+            &state.t("settings-shortcuts-section"),
             v_flex()
                 .gap_3()
                 .child(
                     div()
                         .text_xs()
                         .text_color(cx.theme().muted_foreground)
-                        .child("Click 'Rebind' and press any key combination (e.g., Ctrl+B). Built-in navigation: Ctrl+1–Ctrl+9 switch screens (Ctrl+9: Startup Apps), Esc goes back from App Detail, F5 refreshes."),
+                        .child(state.t("settings-shortcuts-hint")),
                 )
                 .child(shortcut_row(
-                    "Toggle Sidebar (Collapse / Expand)",
+                    &state.t("settings-shortcut-sidebar"),
                     ShortcutAction::ToggleSidebar,
                     &s.shortcuts.toggle_sidebar,
                     state.capturing_shortcut,
@@ -209,7 +270,7 @@ pub(super) fn render_shortcuts_tab(app_root: &AltairApp, view: Entity<AltairApp>
                     cx,
                 ))
                 .child(shortcut_row(
-                    "Manual Inventory & Update Refresh",
+                    &state.t("settings-shortcut-refresh"),
                     ShortcutAction::Refresh,
                     &s.shortcuts.refresh,
                     state.capturing_shortcut,
@@ -217,7 +278,7 @@ pub(super) fn render_shortcuts_tab(app_root: &AltairApp, view: Entity<AltairApp>
                     cx,
                 ))
                 .child(shortcut_row(
-                    "Open Command Palette",
+                    &state.t("settings-shortcut-palette"),
                     ShortcutAction::CommandPalette,
                     &s.shortcuts.command_palette,
                     state.capturing_shortcut,
@@ -225,7 +286,7 @@ pub(super) fn render_shortcuts_tab(app_root: &AltairApp, view: Entity<AltairApp>
                     cx,
                 ))
                 .child(shortcut_row(
-                    "Focus Global Search Bar",
+                    &state.t("settings-shortcut-search"),
                     ShortcutAction::FocusSearch,
                     &s.shortcuts.focus_search,
                     state.capturing_shortcut,
@@ -238,14 +299,17 @@ pub(super) fn render_shortcuts_tab(app_root: &AltairApp, view: Entity<AltairApp>
                         Button::new("sc-reset")
                             .outline()
                             .xsmall()
-                            .label("Reset Shortcuts to Defaults")
+                            .label(state.t("settings-btn-reset-shortcuts"))
                             .tooltip("Restore default Ctrl+K, Ctrl+B, Ctrl+R, and Ctrl+F bindings")
                             .on_click(move |_, _, cx| {
                                 v_reset.update(cx, |app, cx| {
                                     app.state.settings.shortcuts = KeyboardShortcuts::default();
                                     app.state.capturing_shortcut = None;
                                     app.state.save_settings();
-                                    app.audit_setting_change("Keyboard Shortcuts", "Reset to Defaults");
+                                    app.audit_setting_change(
+                                        "Keyboard Shortcuts",
+                                        "Reset to Defaults",
+                                    );
                                     cx.notify();
                                 });
                             }),
@@ -254,7 +318,7 @@ pub(super) fn render_shortcuts_tab(app_root: &AltairApp, view: Entity<AltairApp>
             cx,
         ))
         .child(settings_section(
-            "Headless CLI & Automation Guide",
+            &state.t("settings-cli-section"),
             render_headless_cli_card(app_root, view, cx),
             cx,
         ))
@@ -384,7 +448,7 @@ fn render_headless_cli_card(app_root: &AltairApp, view: Entity<AltairApp>, cx: &
                                     Button::new("cli-path-toggle")
                                         .outline()
                                         .xsmall()
-                                        .label("Remove from PATH")
+                                        .label(state.t("settings-btn-remove-path"))
                                         .tooltip("Remove Altair's folder from HKCU\\Environment\\Path")
                                         .on_click(move |_, _, cx| {
                                             v_path.update(cx, |app, cx| {
@@ -395,7 +459,7 @@ fn render_headless_cli_card(app_root: &AltairApp, view: Entity<AltairApp>, cx: &
                                     Button::new("cli-path-toggle")
                                         .primary()
                                         .xsmall()
-                                        .label("Add to Windows PATH")
+                                        .label(state.t("settings-btn-add-path"))
                                         .tooltip("Register Altair's folder in HKCU\\Environment\\Path so `altair check`, `altair ui`, etc. work from any terminal")
                                         .on_click(move |_, _, cx| {
                                             v_path.update(cx, |app, cx| {
@@ -467,7 +531,7 @@ fn render_headless_cli_card(app_root: &AltairApp, view: Entity<AltairApp>, cx: &
                                 .outline()
                                 .xsmall()
                                 .icon(IconName::Copy)
-                                .label("Copy")
+                                .label(state.t("settings-btn-copy"))
                                 .tooltip("Copy CLI command to clipboard")
                                 .on_click(move |_, _, cx| {
                                     cx.write_to_clipboard(ClipboardItem::new_string(

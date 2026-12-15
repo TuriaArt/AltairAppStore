@@ -2,7 +2,7 @@ use crate::app::AltairApp;
 use crate::components::{active_task_pill, app_squircle_icon_with_cache, badge_pill, sticky_page};
 use crate::state::{AppDetailTab, Screen};
 use crate::toasts::ToastLevel;
-use altair_core::{BadgeKind, Category};
+use altair_core::{BadgeKind, Category, PackageSourceKind};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::progress::Progress;
@@ -32,7 +32,7 @@ pub fn render_app_detail(
     };
 
     let installed = state.find_installed_for_app(&app);
-    let installed_key = installed.map(|i| i.winget_id.clone().unwrap_or_else(|| i.id.clone()));
+    let installed_key = installed.map(|i| i.effective_package_id().to_string());
     let skipped_versions = installed_key
         .as_deref()
         .map(|k| state.skipped_versions_for_key(k))
@@ -321,8 +321,7 @@ pub fn render_app_detail(
                                         .into_any_element()
                                 } else if let Some(inst) = installed {
                                     let has_upd = inst.has_pending_update();
-                                    let id_for_uninst =
-                                        inst.winget_id.clone().unwrap_or_else(|| inst.id.clone());
+                                    let id_for_uninst = inst.effective_package_id().to_string();
                                     let name_for_uninst = inst.name.clone();
                                     let name_for_launch = inst.name.clone();
                                     let loc_for_launch = inst.install_location.clone();
@@ -547,6 +546,49 @@ pub fn render_app_detail(
                                                         }),
                                                 )
                                             })
+                                            .when(
+                                                installed.is_some_and(|i| i.source == PackageSourceKind::Unknown)
+                                                    && preferred_pkg_id.is_some(),
+                                                |this| {
+                                                    let v_gh = view.clone();
+                                                    let pid_gh = preferred_pkg_id.clone().unwrap_or_default();
+                                                    let hint_gh = installed
+                                                        .and_then(|i| state.suggested_github_hint_for(i))
+                                                        .map(str::to_string);
+                                                    let slug_gh = app.slug.clone();
+                                                    let repo_gh = github_repo.clone();
+                                                    this.child(
+                                                        Button::new("detail-track-gh")
+                                                            .outline()
+                                                            .xsmall()
+                                                            .icon(IconName::Github)
+                                                            .label(if repo_gh.is_some() {
+                                                                "GitHub Repo"
+                                                            } else {
+                                                                "Track GitHub"
+                                                            })
+                                                            .tooltip("Link a GitHub repository to check & install updates for this unmanaged app")
+                                                            .on_click(move |_, window, cx| {
+                                                                let p = pid_gh.clone();
+                                                                let h = hint_gh.clone();
+                                                                let s = slug_gh.clone();
+                                                                let r = repo_gh.clone();
+                                                                v_gh.update(cx, |this, cx| {
+                                                                    this.state.detail_tab = AppDetailTab::Sources;
+                                                                    this.sync_detail_github_input(
+                                                                        &p,
+                                                                        r.as_deref().or(h.as_deref()),
+                                                                        window,
+                                                                        cx,
+                                                                    );
+                                                                    if let Some(repo) = r.as_deref() {
+                                                                        this.fetch_release_notes_if_needed(&s, repo, cx);
+                                                                    }
+                                                                });
+                                                            }),
+                                                    )
+                                                },
+                                            )
                                             .when_some(preferred_pkg_id.clone(), |this, pid| {
                                                 let pid_sync = pid;
                                                 this.child(
@@ -615,7 +657,7 @@ pub fn render_app_detail(
                     AppDetailTab::Sources => 2,
                     AppDetailTab::Specs => 3,
                 })
-                .on_click(move |idx, _, cx| {
+                .on_click(move |idx, window, cx| {
                     let slug = app_slug4.clone();
                     let repo = github_repo.clone();
                     v_tabs.update(cx, |this, cx| {
@@ -627,7 +669,13 @@ pub fn render_app_detail(
                                 }
                                 AppDetailTab::WhatsNew
                             }
-                            2 => AppDetailTab::Sources,
+                            2 => {
+                                if let Some(pid) = &preferred_pkg_id {
+                                    let r = github_repo.as_deref();
+                                    this.sync_detail_github_input(pid, r, window, cx);
+                                }
+                                AppDetailTab::Sources
+                            }
                             _ => AppDetailTab::Specs,
                         };
                         cx.notify();
@@ -638,7 +686,14 @@ pub fn render_app_detail(
                 .child(Tab::new().label("Package Sources"))
                 .child(Tab::new().label("Technical Specs")),
         )
-        .child(render_detail_tab_body(state, &app, view, cx));
+        .child(render_detail_tab_body(app_root, &app, view, cx));
 
-    sticky_page(header, body, cx).into_any_element()
+    sticky_page(
+        "scroll-detail",
+        state.effective_reduced_motion(),
+        header,
+        body,
+        cx,
+    )
+    .into_any_element()
 }

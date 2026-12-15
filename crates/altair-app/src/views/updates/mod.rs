@@ -1,6 +1,6 @@
 use crate::app::AltairApp;
 use crate::components::{animate_pop_in, badge_pill, loading_banner, sticky_page};
-use crate::state::{AltairState, Screen, SettingsTab};
+use crate::state::{AltairState, Screen, SelfUpdateStatus, SettingsTab};
 use altair_core::UpdateMode;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -74,16 +74,24 @@ pub fn render_updates(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                                         .font_bold()
                                         .text_color(cx.theme().foreground)
                                         .child(if updates.is_empty() {
-                                            "All apps are up to date".to_string()
+                                            state.t("updates-all-up-to-date")
                                         } else {
-                                            format!("{} update(s) available", updates.len())
+                                            state.tf(
+                                                "updates-available-heading",
+                                                &[(
+                                                    "count",
+                                                    altair_core::FluentValue::from(
+                                                        updates.len() as i64,
+                                                    ),
+                                                )],
+                                            )
                                         }),
                                 )
                                 .child(
                                     div()
                                         .text_xs()
                                         .text_color(cx.theme().muted_foreground)
-                                        .child("Respects pinned versions, ignored packages, skipped versions, and self-updating apps."),
+                                        .child(state.t("updates-subtitle")),
                                 ),
                         )
                         .child(
@@ -95,9 +103,9 @@ pub fn render_updates(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                                         .icon(IconName::RefreshCw)
                                         .loading(state.scanning_inventory)
                                         .label(if state.scanning_inventory {
-                                            "Checking..."
+                                            state.t("updates-checking")
                                         } else {
-                                            "Check Now"
+                                            state.t("updates-check-now")
                                         })
                                         .tooltip("Refresh WinGet & Scoop upgrade lists right now")
                                         .on_click(move |_, _, cx| {
@@ -110,14 +118,14 @@ pub fn render_updates(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                                     let v_sel_all = view.clone();
                                     let all_keys: Vec<String> = updates
                                         .iter()
-                                        .map(|a| a.winget_id.as_deref().unwrap_or(&a.id).to_string())
+                                        .map(|a| a.effective_package_id().to_string())
                                         .collect();
                                     this.child(
                                         Button::new("upd-sel-all")
                                             .ghost()
                                             .xsmall()
                                             .icon(IconName::Check)
-                                            .label("Select All")
+                                            .label(state.t("action-select-all"))
                                             .tooltip("Select all pending updates for batch update or ignore")
                                             .on_click(move |_, _, cx| {
                                                 let keys = all_keys.clone();
@@ -133,11 +141,19 @@ pub fn render_updates(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                                         Button::new("upd-all")
                                             .primary()
                                             .icon(IconName::ArrowUp)
-                                            .label(format!("Update All ({})", updates.len()))
-                                            .tooltip("Queue all pending updates (batches machine-scope apps under one UAC prompt)")
-                                            .on_click(move |_, window, cx| {
+                                            .label(state.tf(
+                                                "updates-update-all",
+                                                &[(
+                                                    "count",
+                                                    altair_core::FluentValue::from(
+                                                        updates.len() as i64,
+                                                    ),
+                                                )],
+                                            ))
+                                            .tooltip("Preview all pending updates (scope, UAC, conflicts) before queueing")
+                                            .on_click(move |_, _, cx| {
                                                 v_all.update(cx, |app, cx| {
-                                                    app.enqueue_update_all(window, cx)
+                                                    app.open_update_plan_all(cx)
                                                 });
                                             }),
                                     )
@@ -207,6 +223,13 @@ pub fn render_updates(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                                         cx.theme().accent.opacity(0.14)
                                     },
                                 ))
+                                .when_some(state.scan_report.failed_summary(), |this, fail_msg| {
+                                    this.child(badge_pill(
+                                        &format!("Incomplete Scan ({fail_msg})"),
+                                        cx.theme().danger,
+                                        cx.theme().danger.opacity(0.16),
+                                    ))
+                                })
                                 .when(skipped_self_count > 0, |this| {
                                     this.child(badge_pill(
                                         &format!("{skipped_self_count} self-updater(s) skipped"),
@@ -214,6 +237,101 @@ pub fn render_updates(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                                         cx.theme().secondary,
                                     ))
                                 })
+                                .when(
+                                    skipped_self_count > 0
+                                        || matches!(
+                                            state.self_update,
+                                            SelfUpdateStatus::Available(_)
+                                                | SelfUpdateStatus::Downloading { .. }
+                                                | SelfUpdateStatus::ReadyToInstall { .. }
+                                        ),
+                                    |this| {
+                                        let v_self = view.clone();
+                                        let is_scoop_channel =
+                                            altair_pm::current_altair_install_channel(
+                                                state.paths.is_portable,
+                                            ) == altair_pm::AltairInstallChannel::Scoop;
+                                        let (btn_lbl, tip, is_checking, is_ready) =
+                                            match &state.self_update {
+                                                SelfUpdateStatus::Checking => (
+                                                    "Checking Altair...".to_string(),
+                                                    "Checking GitHub Releases for a newer Altair version",
+                                                    true,
+                                                    false,
+                                                ),
+                                                SelfUpdateStatus::Available(rel)
+                                                    if is_scoop_channel =>
+                                                {
+                                                    (
+                                                        format!(
+                                                            "Update Altair {} via Scoop",
+                                                            rel.tag_name
+                                                        ),
+                                                        "Close Altair, run `scoop update altair`, and relaunch cleanly",
+                                                        false,
+                                                        true,
+                                                    )
+                                                }
+                                                SelfUpdateStatus::Available(rel) => (
+                                                    format!("Download Altair {}", rel.tag_name),
+                                                    "Download and SHA-256 verify Altair's self-update package",
+                                                    false,
+                                                    true,
+                                                ),
+                                                SelfUpdateStatus::Downloading { percent, .. } => (
+                                                    format!("Updating Altair ({percent:.0}%)"),
+                                                    "Downloading & verifying Altair update",
+                                                    true,
+                                                    false,
+                                                ),
+                                                SelfUpdateStatus::ReadyToInstall { release, .. } => (
+                                                    format!("Install Altair v{}", release.version),
+                                                    "Install verified Altair update and relaunch",
+                                                    false,
+                                                    true,
+                                                ),
+                                                SelfUpdateStatus::UpToDate
+                                                | SelfUpdateStatus::Idle
+                                                | SelfUpdateStatus::Failed(_) => (
+                                                    "Check Altair Update".to_string(),
+                                                    "Check GitHub Releases directly via Altair's SHA-256 self-updater",
+                                                    false,
+                                                    false,
+                                                ),
+                                            };
+                                        let btn = Button::new("upd-self-update-btn")
+                                            .xsmall()
+                                            .icon(IconName::Download)
+                                            .loading(is_checking)
+                                            .label(btn_lbl)
+                                            .tooltip(tip)
+                                            .on_click(move |_, window, cx| {
+                                                v_self.update(cx, |app, cx| {
+                                                    match app.state.self_update.clone() {
+                                                        SelfUpdateStatus::Available(_)
+                                                            if altair_pm::current_altair_install_channel(
+                                                                app.state.paths.is_portable,
+                                                            ) == altair_pm::AltairInstallChannel::Scoop =>
+                                                        {
+                                                            app.apply_self_update_and_restart(
+                                                                window, cx,
+                                                            );
+                                                        }
+                                                        SelfUpdateStatus::Available(rel) => {
+                                                            app.start_self_update_download(rel, cx);
+                                                        }
+                                                        SelfUpdateStatus::ReadyToInstall { .. } => {
+                                                            app.apply_self_update_and_restart(window, cx);
+                                                        }
+                                                        _ => {
+                                                            app.check_for_self_update(true, cx);
+                                                        }
+                                                    }
+                                                });
+                                            });
+                                        this.child(if is_ready { btn.primary() } else { btn.outline() })
+                                    },
+                                )
                                 .child(
                                     h_flex()
                                         .gap_1p5()
@@ -322,10 +440,10 @@ pub fn render_updates(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                             .xsmall()
                             .icon(IconName::ArrowUp)
                             .label(format!("Update Selected ({count})"))
-                            .tooltip("Queue upgrades only for the checked updates")
-                            .on_click(move |_, window, cx| {
+                            .tooltip("Review selected updates (scope, UAC, conflicts) before queueing")
+                            .on_click(move |_, _, cx| {
                                 v_upd_sel.update(cx, |app, cx| {
-                                    app.enqueue_selected_update_rows(window, cx);
+                                    app.open_update_plan_selected(cx);
                                 });
                             }),
                     )
@@ -428,5 +546,11 @@ pub fn render_updates(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
         })
         .child(update_list);
 
-    sticky_page(header, body, cx)
+    sticky_page(
+        "scroll-updates",
+        state.effective_reduced_motion(),
+        header,
+        body,
+        cx,
+    )
 }

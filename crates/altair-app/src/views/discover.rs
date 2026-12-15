@@ -10,6 +10,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use std::collections::HashSet;
 
 const QUICK_CATEGORIES: &[Category] = &[
     Category::SystemUtilities,
@@ -21,44 +22,142 @@ const QUICK_CATEGORIES: &[Category] = &[
     Category::OpenSourceGems,
 ];
 
+const ESSENTIAL_PRIORITY_SLUGS: &[&str] = &[
+    "powertoys",
+    "everything",
+    "nanazip",
+    "vlc",
+    "localsend",
+    "sharex",
+    "bitwarden",
+    "obsidian",
+    "greenshot",
+    "flow-launcher",
+    "ear-trumpet",
+    "notepadplusplus",
+];
+
+fn deterministic_mix(seed: u64, rail_idx: u64, slug: &str) -> u64 {
+    let mut h = seed ^ (rail_idx.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+    for &b in slug.as_bytes() {
+        h ^= b as u64;
+        h = h.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    }
+    h ^= h >> 30;
+    h = h.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    h ^= h >> 27;
+    h = h.wrapping_mul(0x94D0_49BB_1331_11EB);
+    h ^ (h >> 31)
+}
+
+fn fill_discover_rail<'a>(
+    mut candidates: Vec<&'a CatalogApp>,
+    used_slugs: &mut HashSet<&'a str>,
+    seed: u64,
+    rail_idx: u64,
+    limit: usize,
+) -> Vec<&'a CatalogApp> {
+    candidates.retain(|a| !used_slugs.contains(a.slug.as_str()));
+    candidates.sort_by_key(|a| deterministic_mix(seed, rail_idx, &a.slug));
+    let mut out = Vec::with_capacity(limit);
+    for app in candidates {
+        if out.len() >= limit {
+            break;
+        }
+        if used_slugs.insert(app.slug.as_str()) {
+            out.push(app);
+        }
+    }
+    out
+}
+
+pub(crate) fn select_discover_rails(
+    curated: &[CatalogApp],
+    show_installed: bool,
+    is_installed: impl Fn(&CatalogApp) -> bool,
+    seed: u64,
+) -> (Vec<&CatalogApp>, Vec<&CatalogApp>, Vec<&CatalogApp>) {
+    let mut used = HashSet::new();
+    let eligible = |a: &&CatalogApp| show_installed || !is_installed(a);
+
+    // Rail 1: Essential Windows Upgrades — prefer core essentials, rotate & backfill from utilities/media so grid stays full.
+    let mut r1_pool: Vec<&CatalogApp> = Vec::new();
+    let mut priority_apps: Vec<&CatalogApp> = ESSENTIAL_PRIORITY_SLUGS
+        .iter()
+        .filter_map(|slug| curated.iter().find(|a| a.slug == *slug))
+        .filter(&eligible)
+        .collect();
+    priority_apps.sort_by_key(|a| deterministic_mix(seed, 0, &a.slug));
+    r1_pool.extend(priority_apps);
+    let mut fallback_r1: Vec<&CatalogApp> = curated
+        .iter()
+        .filter(&eligible)
+        .filter(|a| {
+            a.in_category(Category::SystemUtilities)
+                || a.in_category(Category::MediaEntertainment)
+                || a.in_category(Category::BrowsersPrivacy)
+        })
+        .collect();
+    fallback_r1.sort_by_key(|a| deterministic_mix(seed, 10, &a.slug));
+    for app in fallback_r1 {
+        if !r1_pool.iter().any(|p| p.slug == app.slug) {
+            r1_pool.push(app);
+        }
+    }
+    let mut upgrades = Vec::with_capacity(6);
+    for app in r1_pool {
+        if upgrades.len() >= 6 {
+            break;
+        }
+        if used.insert(app.slug.as_str()) {
+            upgrades.push(app);
+        }
+    }
+
+    // Rail 2: 100% Open Source Picks — deduplicated, rotated per inventory refresh, backfilled to 6.
+    let mut foss_candidates: Vec<&CatalogApp> = curated
+        .iter()
+        .filter(&eligible)
+        .filter(|a| a.has_badge(altair_core::BadgeKind::Foss))
+        .collect();
+    if foss_candidates
+        .iter()
+        .filter(|a| !used.contains(a.slug.as_str()))
+        .count()
+        < 6
+    {
+        foss_candidates.extend(curated.iter().filter(&eligible));
+    }
+    let foss_picks = fill_discover_rail(foss_candidates, &mut used, seed, 1, 6);
+
+    // Rail 3: AI & Developer Workstation — deduplicated, rotated per inventory refresh, backfilled to 6.
+    let mut aidev_candidates: Vec<&CatalogApp> = curated
+        .iter()
+        .filter(&eligible)
+        .filter(|a| {
+            a.in_category(Category::AiLocalModels) || a.in_category(Category::DeveloperTerminal)
+        })
+        .collect();
+    if aidev_candidates
+        .iter()
+        .filter(|a| !used.contains(a.slug.as_str()))
+        .count()
+        < 6
+    {
+        aidev_candidates.extend(curated.iter().filter(&eligible));
+    }
+    let ai_dev = fill_discover_rail(aidev_candidates, &mut used, seed, 2, 6);
+
+    (upgrades, foss_picks, ai_dev)
+}
+
 /// Screen 1: Discover (Curated Home Storefront).
 pub fn render_discover(state: &AltairState, view: Entity<AltairApp>, cx: &App) -> impl IntoElement {
     let compact = state.settings.card_density == CardDensity::Compact;
     let packs = &state.starter_packs;
     let spotlight_pack = packs.get(state.spotlight_index % packs.len().max(1));
 
-    let show_installed = state.settings.show_installed_on_discover;
-    let upgrades: Vec<&CatalogApp> = state
-        .curated_apps
-        .iter()
-        .filter(|a| {
-            matches!(
-                a.slug.as_str(),
-                "powertoys" | "everything" | "nanazip" | "vlc" | "localsend" | "sharex"
-            )
-        })
-        .filter(|a| show_installed || state.find_installed_for_app(a).is_none())
-        .collect();
-
-    let foss_picks: Vec<&CatalogApp> = state
-        .curated_apps
-        .iter()
-        .filter(|a| a.has_badge(altair_core::BadgeKind::Foss))
-        .filter(|a| show_installed || state.find_installed_for_app(a).is_none())
-        .take(6)
-        .collect();
-
-    let ai_dev: Vec<&CatalogApp> = state
-        .curated_apps
-        .iter()
-        .filter(|a| {
-            a.in_category(Category::AiLocalModels) || a.in_category(Category::DeveloperTerminal)
-        })
-        .filter(|a| show_installed || state.find_installed_for_app(a).is_none())
-        .take(6)
-        .collect();
-
-    let pending_updates = state.actionable_updates().len();
+    let pending_updates = state.actionable_updates_count();
     let v_go_upd = view.clone();
     let v_disc_ref = view.clone();
 
@@ -85,10 +184,22 @@ pub fn render_discover(state: &AltairState, view: Entity<AltairApp>, cx: &App) -
                             div()
                                 .text_xs()
                                 .text_color(cx.theme().muted_foreground)
-                                .child(format!(
-                                    "{} curated apps • {} installed on PC",
-                                    state.catalog_stats.curated_count,
-                                    state.installed.len()
+                                .child(state.tf(
+                                    "discover-stats",
+                                    &[
+                                        (
+                                            "curated",
+                                            altair_core::FluentValue::from(
+                                                state.catalog_stats.curated_count as i64,
+                                            ),
+                                        ),
+                                        (
+                                            "installed",
+                                            altair_core::FluentValue::from(
+                                                state.installed.len() as i64
+                                            ),
+                                        ),
+                                    ],
                                 )),
                         )
                         .when(pending_updates > 0, |this| {
@@ -97,7 +208,13 @@ pub fn render_discover(state: &AltairState, view: Entity<AltairApp>, cx: &App) -
                                     .outline()
                                     .xsmall()
                                     .icon(IconName::ArrowUp)
-                                    .label(format!("{pending_updates} update(s) ready"))
+                                    .label(state.tf(
+                                        "discover-updates-pill",
+                                        &[(
+                                            "count",
+                                            altair_core::FluentValue::from(pending_updates as i64),
+                                        )],
+                                    ))
                                     .tooltip("Jump to Updates & Auto-Update Center")
                                     .on_click(move |_, _, cx| {
                                         v_go_upd.update(cx, |app, cx| {
@@ -114,9 +231,9 @@ pub fn render_discover(state: &AltairState, view: Entity<AltairApp>, cx: &App) -
                         .icon(IconName::RefreshCw)
                         .loading(state.scanning_inventory)
                         .label(if state.scanning_inventory {
-                            "Refreshing..."
+                            state.t("library-rescanning")
                         } else {
-                            "Refresh"
+                            state.t("action-refresh")
                         })
                         .tooltip("Rescan installed Windows apps & check updates (F5)")
                         .on_click(move |_, _, cx| {
@@ -133,10 +250,10 @@ pub fn render_discover(state: &AltairState, view: Entity<AltairApp>, cx: &App) -
                 .flex_wrap()
                 .child(filter_chip_with_hint(
                     "disc-chip-all",
-                    "All Categories",
-                    true,
+                    "Browse All Applications",
+                    false,
                     Some(IconName::LayoutGrid),
-                    Some("Browse full catalog across all 12 categories"),
+                    Some("Open full catalog across all categories in Browse"),
                     cx,
                     {
                         let v = view.clone();
@@ -341,18 +458,16 @@ pub fn render_discover(state: &AltairState, view: Entity<AltairApp>, cx: &App) -
                                     .gap_3()
                                     .child(h_flex().gap_2().children(
                                         pack.app_slugs.iter().take(6).filter_map(|slug| {
-                                            state.curated_apps.iter().find(|a| &a.slug == slug).map(
-                                                |a| {
-                                                    app_squircle_icon_with_cache(
-                                                        a,
-                                                        state
-                                                            .icon_paths
-                                                            .get(&a.slug)
-                                                            .map(|p| p.as_path()),
-                                                        34.0,
-                                                    )
-                                                },
-                                            )
+                                            state.curated_app_by_slug(slug).map(|a| {
+                                                app_squircle_icon_with_cache(
+                                                    a,
+                                                    state
+                                                        .icon_paths
+                                                        .get(&a.slug)
+                                                        .map(|p| p.as_path()),
+                                                    34.0,
+                                                )
+                                            })
                                         }),
                                     ))
                                     .child(
@@ -394,7 +509,7 @@ pub fn render_discover(state: &AltairState, view: Entity<AltairApp>, cx: &App) -
             "disc-upgrades",
             "Essential Windows Upgrades",
             Some("Clean replacements for everyday Windows tasks"),
-            &upgrades,
+            &state.discover_rails_cache.upgrades,
             state,
             view.clone(),
             compact,
@@ -405,7 +520,7 @@ pub fn render_discover(state: &AltairState, view: Entity<AltairApp>, cx: &App) -
             "disc-foss",
             "100% Open Source Picks",
             Some("Auditable, community-maintained software"),
-            &foss_picks,
+            &state.discover_rails_cache.foss_picks,
             state,
             view.clone(),
             compact,
@@ -416,14 +531,20 @@ pub fn render_discover(state: &AltairState, view: Entity<AltairApp>, cx: &App) -
             "disc-aidev",
             "AI & Developer Workstation",
             Some("Local LLMs, Rust editors, and CLI tools"),
-            &ai_dev,
+            &state.discover_rails_cache.ai_dev,
             state,
             view,
             compact,
             cx,
         ));
 
-    sticky_page(header, body, cx)
+    sticky_page(
+        "scroll-discover",
+        state.effective_reduced_motion(),
+        header,
+        body,
+        cx,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -431,7 +552,7 @@ fn render_rail(
     prefix: &str,
     title: &str,
     subtitle: Option<&str>,
-    apps: &[&CatalogApp],
+    app_indices: &[usize],
     state: &AltairState,
     view: Entity<AltairApp>,
     compact: bool,
@@ -445,8 +566,9 @@ fn render_rail(
                 .grid()
                 .grid_cols(3)
                 .gap_3()
-                .children(apps.iter().map(|&app| {
-                    let installed = state.find_installed_for_app(app);
+                .children(app_indices.iter().filter_map(|&curated_idx| {
+                    let app = state.curated_apps.get(curated_idx)?;
+                    let installed = state.discover_installed_for_curated(curated_idx);
                     let active_task = state.active_task_for_app(app);
                     let is_selected = state.selected_catalog_slugs.contains(&app.slug);
                     let slug_sel = app.slug.clone();
@@ -455,7 +577,7 @@ fn render_rail(
                     let v_sel = view.clone();
                     let v_open = view.clone();
                     let v_act = view.clone();
-                    render_app_card_with_selection(
+                    Some(render_app_card_with_selection(
                         prefix,
                         app,
                         state.icon_paths.get(&app.slug).map(|p| p.as_path()),
@@ -489,7 +611,96 @@ fn render_rail(
                                 CardAction::Update => this.enqueue_upgrade_by_slug(&s, window, cx),
                             });
                         },
-                    )
+                    ))
                 })),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::select_discover_rails;
+    use altair_core::{AppMedia, BadgeKind, CatalogApp, Category, PackageSources};
+    use std::collections::HashSet;
+
+    fn mock_app(slug: &str, cat: Category, foss: bool) -> CatalogApp {
+        CatalogApp {
+            slug: slug.to_string(),
+            name: slug.to_string(),
+            publisher: "Org".to_string(),
+            summary: String::new(),
+            description: String::new(),
+            categories: vec![cat.slug().to_string()],
+            tags: Vec::new(),
+            badges: if foss { vec![BadgeKind::Foss] } else { vec![] },
+            license: "MIT".to_string(),
+            homepage: String::new(),
+            repository: None,
+            version: "1.0.0".to_string(),
+            size_mb: None,
+            installer_type: String::new(),
+            self_updating: false,
+            no_admin_required: true,
+            sources: PackageSources::default(),
+            media: AppMedia::default(),
+            is_curated: true,
+            popularity_score: 0,
+            updated_at: None,
+        }
+    }
+
+    #[test]
+    fn discover_backfills_hidden_installed_apps_and_rotates_with_seed() {
+        let mut catalog = Vec::new();
+        for slug in [
+            "powertoys",
+            "everything",
+            "nanazip",
+            "vlc",
+            "localsend",
+            "sharex",
+        ] {
+            catalog.push(mock_app(slug, Category::SystemUtilities, true));
+        }
+        for i in 0..24 {
+            let cat = if i % 2 == 0 {
+                Category::SystemUtilities
+            } else {
+                Category::DeveloperTerminal
+            };
+            catalog.push(mock_app(&format!("extra-{i}"), cat, true));
+        }
+        let installed: HashSet<&str> = ["powertoys", "everything", "nanazip"].into_iter().collect();
+
+        let (r1, r2, r3) = select_discover_rails(
+            &catalog,
+            false,
+            |a| installed.contains(a.slug.as_str()),
+            101,
+        );
+        assert_eq!(r1.len(), 6);
+        assert_eq!(r2.len(), 6);
+        assert_eq!(r3.len(), 6);
+
+        let all_shown: Vec<&str> = r1
+            .iter()
+            .chain(r2.iter())
+            .chain(r3.iter())
+            .map(|a| a.slug.as_str())
+            .collect();
+        for slug in &all_shown {
+            assert!(!installed.contains(slug));
+        }
+        let unique: HashSet<&str> = all_shown.iter().copied().collect();
+        assert_eq!(unique.len(), 18);
+
+        let (r1_next, _, _) = select_discover_rails(
+            &catalog,
+            false,
+            |a| installed.contains(a.slug.as_str()),
+            102,
+        );
+        let s1: Vec<&str> = r1.iter().map(|a| a.slug.as_str()).collect();
+        let s2: Vec<&str> = r1_next.iter().map(|a| a.slug.as_str()).collect();
+        assert_ne!(s1, s2);
+    }
 }

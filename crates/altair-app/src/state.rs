@@ -15,6 +15,16 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+/// Cached Discover storefront rail selections and installed-app index lookups.
+#[derive(Debug, Clone, Default)]
+pub struct DiscoverRailsCache {
+    pub upgrades: Vec<usize>,
+    pub foss_picks: Vec<usize>,
+    pub ai_dev: Vec<usize>,
+    pub curated_installed_idx: Vec<Option<usize>>,
+    pub curated_by_slug: HashMap<String, usize>,
+}
+
 /// Top-level navigation destinations in the Altair window shell.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Screen {
@@ -27,10 +37,9 @@ pub enum Screen {
     Updates,
     Queue,
     Logs,
-    Changelog,
     Settings,
     Support,
-    Sponsor,
+    About,
 }
 
 /// Rich active-queue summary shown directly inside the TitleBar instead of an overlapping floating overlay.
@@ -229,6 +238,23 @@ pub struct InstallerHostChange {
     pub new_host: String,
 }
 
+/// Preview row shown in the Bulk Update Plan modal before user-initiated batch updates are queued.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UpdatePlanEntry {
+    pub app_slug: Option<String>,
+    pub app_name: String,
+    pub package_id: String,
+    pub source: PackageSourceKind,
+    pub installed_version: String,
+    pub available_version: String,
+    pub scope: Option<altair_core::InstallScope>,
+    pub expects_uac: bool,
+    pub is_running: bool,
+    pub host_change: Option<InstallerHostChange>,
+    pub special_note: Option<String>,
+    pub selected: bool,
+}
+
 /// Identifies which global keyboard shortcut is currently being rebound in Settings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShortcutAction {
@@ -260,6 +286,7 @@ pub struct AltairState {
     pub terminal_drawer_expanded: bool,
     pub terminal_task_filter: Option<u64>,
     pub queue_filter: QueueFilter,
+    pub discover_refresh_seed: u64,
 
     // Browse filters
     pub browse_category: Option<Category>,
@@ -279,6 +306,7 @@ pub struct AltairState {
     pub available_versions: HashMap<String, Vec<String>>,
     pub loading_versions: Option<String>,
     pub detail_options_open: bool,
+    pub detail_versions_show_all: bool,
     pub selected_install_version: Option<String>,
     pub expanded_update_notes: HashSet<String>,
     pub update_release_notes: HashMap<String, String>,
@@ -291,10 +319,12 @@ pub struct AltairState {
     // Catalog & Inventory data
     pub curated_apps: Vec<CatalogApp>,
     pub browse_results: Vec<CatalogApp>,
+    pub discover_rails_cache: DiscoverRailsCache,
     pub starter_packs: Vec<StarterPack>,
     pub custom_packs: Vec<AltairBundle>,
     pub imported_pack_preview: Option<AltairBundle>,
     pub pack_builder_open: bool,
+    pub pack_picker_show_all: bool,
     pub pack_draft_id: Option<String>,
     pub pack_draft_apps: Vec<BundleAppEntry>,
     pub pack_builder_query: String,
@@ -306,6 +336,8 @@ pub struct AltairState {
     pub catalog_stats: CatalogStats,
     pub installed: Vec<InstalledApp>,
     pub updates: Vec<PackageUpdateInfo>,
+    pub scan_report: altair_pm::InventoryScanReport,
+    pub pending_update_plan: Option<Vec<UpdatePlanEntry>>,
     pub guard_status: GuardStatus,
     pub offline_override: bool,
     pub running_processes: HashSet<String>,
@@ -314,6 +346,7 @@ pub struct AltairState {
     pub auto_update_startup_done: bool,
     pub last_auto_check_at: Option<DateTime<Utc>>,
     pub library_filter: LibraryFilter,
+    pub library_show_all: bool,
     pub selected_library_ids: HashSet<String>,
     pub selected_catalog_slugs: HashSet<String>,
     pub selected_update_ids: HashSet<String>,
@@ -329,6 +362,15 @@ pub struct AltairState {
     pub live_winget_query: String,
     pub live_winget_results: Vec<CatalogApp>,
     pub live_search_seq: u64,
+    pub searching_github: bool,
+    pub live_github_query: String,
+    pub live_github_results: Vec<CatalogApp>,
+    pub live_github_error: Option<String>,
+    pub github_search_seq: u64,
+    pub registry_github_hints: HashMap<String, String>,
+    pub github_repo_statuses: HashMap<String, String>,
+    pub checking_github_repo: Option<String>,
+    pub support_faq_expanded: Option<usize>,
     pub last_refresh_at: Option<String>,
     pub capturing_shortcut: Option<ShortcutAction>,
     pub settings_tab: SettingsTab,
@@ -342,6 +384,7 @@ pub struct AltairState {
     pub next_audit_id: u64,
     pub audit_filter: AuditLogFilter,
     pub audit_search: String,
+    pub logs_show_all: bool,
     pub pm_dependencies: Vec<altair_pm::PackageManagerStatus>,
     pub checking_pm_deps: bool,
     pub installing_pm_dep: Option<altair_pm::PackageManagerKind>,
@@ -351,6 +394,8 @@ pub struct AltairState {
     // Altair self-updater, catalog sync & smooth in-app toasts
     pub self_update: SelfUpdateStatus,
     pub remote_changelog: Option<String>,
+    pub about_changelog_expanded: bool,
+    pub about_libraries_expanded: bool,
     pub syncing_remote_catalog: bool,
     pub synthesized_detail_apps: HashMap<String, CatalogApp>,
     pub screen_anim_gen: u64,
@@ -367,7 +412,8 @@ pub struct AltairState {
 
 /// Builds a shared `reqwest::Client`, honoring optional user HTTP(S)/SOCKS proxy configuration.
 pub fn build_http_client(proxy_url: Option<&str>) -> reqwest::Client {
-    let mut builder = reqwest::Client::builder().user_agent("Altair-App-Store/0.3");
+    let mut builder = reqwest::Client::builder()
+        .user_agent(concat!("Altair-App-Store/", env!("CARGO_PKG_VERSION")));
     if let Some(raw) = proxy_url.map(str::trim).filter(|s| !s.is_empty())
         && let Ok(proxy) = reqwest::Proxy::all(raw)
     {
@@ -486,6 +532,7 @@ impl AltairState {
 
         // Instant startup inventory from Windows Registry ARP before WinGet finishes
         let reg_apps = altair_pm::scan_registry_installed_apps();
+        let registry_github_hints = altair_pm::scan_registry_github_hints();
         let initial_installed =
             altair_pm::merge_installed_inventory(Vec::new(), Vec::new(), reg_apps, &curated_apps);
 
@@ -493,7 +540,11 @@ impl AltairState {
         let browse_raw_sources = settings.raw_search_all_sources;
         let guard_status = altair_pm::evaluate_guards(&settings);
         let running_processes = altair_pm::running_process_names();
-        let audit_logs = load_audit_entries(&paths.audit_log_path());
+        let audit_logs = altair_core::prune_audit_log_by_age(
+            &paths.audit_log_path(),
+            settings.audit_log_retention_days,
+        )
+        .unwrap_or_else(|_| load_audit_entries(&paths.audit_log_path()));
         let next_audit_id = audit_logs.iter().map(|e| e.id).max().unwrap_or(0) + 1;
         let os_locale = altair_pm::system_locale_tag();
         let localizer = Localizer::new(
@@ -502,7 +553,10 @@ impl AltairState {
             Some(&paths.locales_dir()),
         );
 
-        Ok(Self {
+        let terminal_drawer_open = settings.always_show_queue_terminal;
+        let discover_refresh_seed = Utc::now().timestamp_millis().max(1) as u64;
+
+        let mut state = Self {
             paths,
             settings,
             os_locale,
@@ -517,10 +571,11 @@ impl AltairState {
             search_text: String::new(),
             spotlight_index: 0,
             command_palette_open: false,
-            terminal_drawer_open: false,
+            terminal_drawer_open,
             terminal_drawer_expanded: false,
             terminal_task_filter: None,
             queue_filter: QueueFilter::All,
+            discover_refresh_seed,
             browse_category: None,
             filter_foss: false,
             filter_portable: false,
@@ -536,6 +591,7 @@ impl AltairState {
             available_versions: HashMap::new(),
             loading_versions: None,
             detail_options_open: false,
+            detail_versions_show_all: false,
             selected_install_version: None,
             expanded_update_notes: HashSet::new(),
             update_release_notes: HashMap::new(),
@@ -546,10 +602,12 @@ impl AltairState {
             lightbox_media: None,
             browse_results: curated_apps.clone(),
             curated_apps,
+            discover_rails_cache: DiscoverRailsCache::default(),
             starter_packs,
             custom_packs,
             imported_pack_preview: None,
             pack_builder_open: false,
+            pack_picker_show_all: false,
             pack_draft_id: None,
             pack_draft_apps: Vec::new(),
             pack_builder_query: String::new(),
@@ -561,6 +619,8 @@ impl AltairState {
             catalog_stats,
             installed: initial_installed,
             updates: Vec::new(),
+            scan_report: altair_pm::InventoryScanReport::default(),
+            pending_update_plan: None,
             guard_status,
             offline_override: false,
             running_processes,
@@ -569,6 +629,7 @@ impl AltairState {
             auto_update_startup_done: false,
             last_auto_check_at: None,
             library_filter: LibraryFilter::All,
+            library_show_all: false,
             selected_library_ids: HashSet::new(),
             selected_catalog_slugs: HashSet::new(),
             selected_update_ids: HashSet::new(),
@@ -584,6 +645,15 @@ impl AltairState {
             live_winget_query: String::new(),
             live_winget_results: Vec::new(),
             live_search_seq: 0,
+            searching_github: false,
+            live_github_query: String::new(),
+            live_github_results: Vec::new(),
+            live_github_error: None,
+            github_search_seq: 0,
+            registry_github_hints,
+            github_repo_statuses: HashMap::new(),
+            checking_github_repo: None,
+            support_faq_expanded: None,
             last_refresh_at: None,
             capturing_shortcut: None,
             settings_tab: SettingsTab::General,
@@ -595,6 +665,7 @@ impl AltairState {
             next_audit_id,
             audit_filter: AuditLogFilter::All,
             audit_search: String::new(),
+            logs_show_all: false,
             pm_dependencies: Vec::new(),
             checking_pm_deps: false,
             installing_pm_dep: None,
@@ -602,6 +673,8 @@ impl AltairState {
             cli_install_dir: String::new(),
             self_update: SelfUpdateStatus::Idle,
             remote_changelog: None,
+            about_changelog_expanded: false,
+            about_libraries_expanded: false,
             syncing_remote_catalog: false,
             synthesized_detail_apps: HashMap::new(),
             screen_anim_gen: 1,
@@ -612,7 +685,9 @@ impl AltairState {
             next_task_id: 1,
             queue_paused: false,
             download_semaphore,
-        })
+        };
+        state.refresh_discover_cache();
+        Ok(state)
     }
 
     /// Translates `key` via the loaded Fluent localization bundle with automatic `en-US` fallback.
@@ -691,6 +766,40 @@ impl AltairState {
             }
         }
 
+        if has_query
+            && matches!(self.browse_source, Some(PackageSourceKind::GitHub))
+            && self.browse_category.is_none()
+            && !self.filter_foss
+            && !self.filter_portable
+            && !self.filter_no_admin
+            && !self.filter_verified
+        {
+            let mut seen_gh: HashSet<String> = self
+                .browse_results
+                .iter()
+                .filter_map(|a| {
+                    a.sources
+                        .github_repo
+                        .as_deref()
+                        .map(str::to_ascii_lowercase)
+                })
+                .collect();
+            for live in &self.live_github_results {
+                if !catalog_app_matches_query(live, trimmed) {
+                    continue;
+                }
+                let gh_key = live
+                    .sources
+                    .github_repo
+                    .as_deref()
+                    .map(str::to_ascii_lowercase)
+                    .unwrap_or_else(|| live.slug.clone());
+                if seen_gh.insert(gh_key) {
+                    self.browse_results.push(live.clone());
+                }
+            }
+        }
+
         if !self.settings.show_installed_on_browse {
             self.browse_results.retain(|app| {
                 !self
@@ -699,6 +808,71 @@ impl AltairState {
                     .any(|inst| catalog_app_matches_installed(app, inst))
             });
         }
+    }
+
+    /// Recomputes cached Discover rail indices and O(1) curated installed/slug lookup maps.
+    pub fn refresh_discover_cache(&mut self) {
+        let mut curated_by_slug = HashMap::with_capacity(self.curated_apps.len());
+        let mut curated_installed_idx = Vec::with_capacity(self.curated_apps.len());
+        for (ix, app) in self.curated_apps.iter().enumerate() {
+            curated_by_slug.insert(app.slug.clone(), ix);
+            let matched = self
+                .installed
+                .iter()
+                .position(|inst| catalog_app_matches_installed(app, inst));
+            curated_installed_idx.push(matched);
+        }
+
+        let (upgrades_refs, foss_refs, ai_refs) = crate::views::discover::select_discover_rails(
+            &self.curated_apps,
+            self.settings.show_installed_on_discover,
+            |app| {
+                curated_by_slug
+                    .get(&app.slug)
+                    .and_then(|&ix| curated_installed_idx.get(ix).copied().flatten())
+                    .is_some()
+            },
+            self.discover_refresh_seed,
+        );
+
+        let upgrades = upgrades_refs
+            .into_iter()
+            .filter_map(|a| curated_by_slug.get(&a.slug).copied())
+            .collect();
+        let foss_picks = foss_refs
+            .into_iter()
+            .filter_map(|a| curated_by_slug.get(&a.slug).copied())
+            .collect();
+        let ai_dev = ai_refs
+            .into_iter()
+            .filter_map(|a| curated_by_slug.get(&a.slug).copied())
+            .collect();
+
+        self.discover_rails_cache = DiscoverRailsCache {
+            upgrades,
+            foss_picks,
+            ai_dev,
+            curated_installed_idx,
+            curated_by_slug,
+        };
+    }
+
+    /// Looks up a curated app by slug in O(1) via `discover_rails_cache`.
+    pub fn curated_app_by_slug(&self, slug: &str) -> Option<&CatalogApp> {
+        self.discover_rails_cache
+            .curated_by_slug
+            .get(slug)
+            .and_then(|&ix| self.curated_apps.get(ix))
+    }
+
+    /// Looks up the installed entry matching `curated_apps[curated_idx]` in O(1).
+    pub fn discover_installed_for_curated(&self, curated_idx: usize) -> Option<&InstalledApp> {
+        self.discover_rails_cache
+            .curated_installed_idx
+            .get(curated_idx)
+            .copied()
+            .flatten()
+            .and_then(|inst_ix| self.installed.get(inst_ix))
     }
 
     /// Resolves a `CatalogApp` by slug across curated, browse, live WinGet results,
@@ -715,6 +889,12 @@ impl AltairState {
                     .find(|a| a.slug == slug)
                     .cloned()
             })
+            .or_else(|| {
+                self.live_github_results
+                    .iter()
+                    .find(|a| a.slug == slug)
+                    .cloned()
+            })
             .or_else(|| self.synthesized_detail_apps.get(slug).cloned())
             .or_else(|| {
                 self.db
@@ -722,6 +902,34 @@ impl AltairState {
                     .ok()
                     .and_then(|db| db.get_by_slug(slug).ok().flatten())
             })
+    }
+
+    /// Returns an effective GitHub `owner/repo` linked to `inst` (user custom override, then catalog).
+    pub fn custom_or_catalog_github_repo(&self, inst: &InstalledApp) -> Option<String> {
+        let eff_id = inst.effective_package_id();
+        if let Some(custom) = self
+            .settings
+            .custom_github_repo_for(eff_id)
+            .or_else(|| self.settings.custom_github_repo_for(&inst.id))
+        {
+            return Some(custom.to_string());
+        }
+        if let Some(slug) = &inst.catalog_slug
+            && let Some(app) = self.curated_app_by_slug(slug)
+            && let Some(repo) = &app.sources.github_repo
+        {
+            return Some(repo.clone());
+        }
+        None
+    }
+
+    /// Returns an ARP Registry URL hint (`github.com/owner/repo`) for an unmanaged installed app if present.
+    pub fn suggested_github_hint_for(&self, inst: &InstalledApp) -> Option<&str> {
+        let norm = altair_pm::normalize_app_name(&inst.name);
+        self.registry_github_hints
+            .get(&inst.id.to_ascii_lowercase())
+            .or_else(|| self.registry_github_hints.get(&norm))
+            .map(String::as_str)
     }
 
     /// Resolves a curated/SQLite slug or registers a synthesized `CatalogApp` for any installed app
@@ -732,7 +940,7 @@ impl AltairState {
         {
             return slug.clone();
         }
-        let target_id = inst.winget_id.as_deref().unwrap_or(&inst.id);
+        let target_id = inst.effective_package_id();
         if let Some(curated) = self.curated_apps.iter().find(|a| {
             [
                 a.sources.winget.as_deref(),
@@ -745,7 +953,11 @@ impl AltairState {
         }) {
             return curated.slug.clone();
         }
-        let synth = installed_app_to_catalog_app(inst);
+        let mut synth = installed_app_to_catalog_app(inst);
+        if let Some(repo) = self.custom_or_catalog_github_repo(inst) {
+            synth.repository = Some(format!("https://github.com/{repo}"));
+            synth.sources.github_repo = Some(repo);
+        }
         let slug = synth.slug.clone();
         self.synthesized_detail_apps.insert(slug.clone(), synth);
         slug
@@ -788,13 +1000,32 @@ impl AltairState {
             .find(|inst| catalog_app_matches_installed(app, inst))
     }
 
-    /// Finds an installed entry matching a package ID (`winget_id` or `id`).
+    /// Finds every installed entry matching `app` (supports side-by-side Scoop + WinGet installs).
+    pub fn find_all_installed_for_app(&self, app: &CatalogApp) -> Vec<&InstalledApp> {
+        self.installed
+            .iter()
+            .filter(|inst| catalog_app_matches_installed(app, inst))
+            .collect()
+    }
+
+    /// Finds an installed entry matching a package ID (`effective_package_id`, `winget_id`, or `id`).
     pub fn find_installed_by_package_id(&self, pkg_id: &str) -> Option<&InstalledApp> {
         self.installed.iter().find(|inst| {
-            inst.winget_id
-                .as_deref()
-                .is_some_and(|w| w.eq_ignore_ascii_case(pkg_id))
+            inst.effective_package_id().eq_ignore_ascii_case(pkg_id)
                 || inst.id.eq_ignore_ascii_case(pkg_id)
+        })
+    }
+
+    /// Finds an installed entry matching a specific `(source, pkg_id)` pair.
+    pub fn find_installed_by_source_and_id(
+        &self,
+        source: PackageSourceKind,
+        pkg_id: &str,
+    ) -> Option<&InstalledApp> {
+        self.installed.iter().find(|inst| {
+            inst.source == source
+                && (inst.effective_package_id().eq_ignore_ascii_case(pkg_id)
+                    || inst.id.eq_ignore_ascii_case(pkg_id))
         })
     }
 
@@ -848,19 +1079,20 @@ impl AltairState {
 
     /// Finds an active queue task for an installed application row.
     pub fn active_task_for_installed(&self, inst: &InstalledApp) -> Option<&QueueTask> {
+        let eff_id = inst.effective_package_id();
         self.queue.iter().find(|t| {
             if !t.status.is_active() {
                 return false;
             }
-            if inst.catalog_slug.is_some() && t.app_slug == inst.catalog_slug {
-                return true;
-            }
-            if let Some(wg) = &inst.winget_id
-                && wg.eq_ignore_ascii_case(&t.package_id)
+            if t.source == inst.source
+                && (t.package_id.eq_ignore_ascii_case(eff_id)
+                    || t.package_id.eq_ignore_ascii_case(&inst.id))
             {
                 return true;
             }
-            inst.id.eq_ignore_ascii_case(&t.package_id)
+            inst.catalog_slug.is_some()
+                && t.app_slug == inst.catalog_slug
+                && t.source == inst.source
         })
     }
 
@@ -904,61 +1136,70 @@ impl AltairState {
 
     /// Returns the newest matching queue task for `inst` if that newest task has `Failed` status.
     pub fn latest_failed_task_for_installed(&self, inst: &InstalledApp) -> Option<&QueueTask> {
+        let eff_id = inst.effective_package_id();
         self.queue
             .iter()
             .find(|t| {
-                if inst.catalog_slug.is_some() && t.app_slug == inst.catalog_slug {
-                    return true;
-                }
-                if let Some(wg) = &inst.winget_id
-                    && wg.eq_ignore_ascii_case(&t.package_id)
-                {
-                    return true;
-                }
-                inst.id.eq_ignore_ascii_case(&t.package_id)
+                (t.source == inst.source
+                    && (t.package_id.eq_ignore_ascii_case(eff_id)
+                        || t.package_id.eq_ignore_ascii_case(&inst.id)))
+                    || (inst.catalog_slug.is_some()
+                        && t.app_slug == inst.catalog_slug
+                        && t.source == inst.source)
             })
             .filter(|t| t.status == QueueTaskStatus::Failed)
+    }
+
+    /// Returns `true` if `app` currently represents an actionable pending update.
+    fn is_actionable_update(&self, app: &InstalledApp) -> bool {
+        if !app.has_pending_update() {
+            return false;
+        }
+        if self.settings.auto_ignore_self_updaters && app.is_self_updating {
+            return false;
+        }
+        let id_key = app.effective_package_id();
+        if self.is_recently_completed(id_key) {
+            return false;
+        }
+        if self
+            .settings
+            .pinned_packages
+            .iter()
+            .any(|p| p.eq_ignore_ascii_case(id_key))
+            || self
+                .settings
+                .ignored_packages
+                .iter()
+                .any(|p| p.eq_ignore_ascii_case(id_key))
+        {
+            return false;
+        }
+        if let Some(avail) = &app.available_version
+            && self
+                .settings
+                .skipped_versions
+                .iter()
+                .any(|(pkg, ver)| pkg.eq_ignore_ascii_case(id_key) && ver == avail)
+        {
+            return false;
+        }
+        true
+    }
+
+    /// Allocation-free count of actionable updates.
+    pub fn actionable_updates_count(&self) -> usize {
+        self.installed
+            .iter()
+            .filter(|app| self.is_actionable_update(app))
+            .count()
     }
 
     /// Number of actionable updates (excluding pinned, ignored, and skipped versions).
     pub fn actionable_updates(&self) -> Vec<&InstalledApp> {
         self.installed
             .iter()
-            .filter(|app| {
-                if !app.has_pending_update() {
-                    return false;
-                }
-                if self.settings.auto_ignore_self_updaters && app.is_self_updating {
-                    return false;
-                }
-                let id_key = app.winget_id.as_deref().unwrap_or(&app.id);
-                if self.is_recently_completed(id_key) {
-                    return false;
-                }
-                if self
-                    .settings
-                    .pinned_packages
-                    .iter()
-                    .any(|p| p.eq_ignore_ascii_case(id_key))
-                    || self
-                        .settings
-                        .ignored_packages
-                        .iter()
-                        .any(|p| p.eq_ignore_ascii_case(id_key))
-                {
-                    return false;
-                }
-                if let Some(avail) = &app.available_version
-                    && self
-                        .settings
-                        .skipped_versions
-                        .iter()
-                        .any(|(pkg, ver)| pkg.eq_ignore_ascii_case(id_key) && ver == avail)
-                {
-                    return false;
-                }
-                true
-            })
+            .filter(|app| self.is_actionable_update(app))
             .collect()
     }
 
@@ -1102,18 +1343,57 @@ impl AltairState {
         } else {
             recent_errors.join("\n")
         };
+        let scan_health = if self.scan_report.providers.is_empty() {
+            "Not yet scanned".to_string()
+        } else {
+            self.scan_report
+                .providers
+                .iter()
+                .map(|p| {
+                    let base = format!(
+                        "{} (inv={}, upd={})",
+                        p.label,
+                        p.inventory_state.label(),
+                        p.update_state.label()
+                    );
+                    match &p.error_summary {
+                        Some(err) => format!("{base}: {err}"),
+                        None => base,
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join("; ")
+        };
         format!(
-            "### Altair Diagnostics\n- **App Version:** v{} ({})\n- **Elevated:** {}\n- **Connectivity:** {} (override={})\n- **Package Managers:** {}\n- **Installed / Pending Updates:** {} / {}\n\n### Recent Queue Errors\n{}\n",
+            "### Altair Diagnostics\n- **App Version:** v{} ({})\n- **Elevated:** {}\n- **Connectivity:** {} (override={})\n- **Package Managers:** {}\n- **Provider Scan Health:** {}\n- **Installed / Pending Updates:** {} / {}\n\n### Recent Queue Errors\n{}\n",
             env!("CARGO_PKG_VERSION"),
             mode,
             elevated,
             self.guard_status.connectivity.label(),
             self.offline_override,
             pms,
+            scan_health,
             self.installed.len(),
             self.actionable_updates().len(),
             errors_block
         )
+    }
+
+    /// Explains why an `Unknown`-source app appears as Unmanaged instead of assuming user fault.
+    pub fn unmanaged_explanation(&self) -> &'static str {
+        use altair_pm::ProviderHealthState;
+        if let Some(wg) = self.scan_report.entry_for(PackageSourceKind::Winget) {
+            if wg.inventory_state == ProviderHealthState::ScanFailed {
+                return "WinGet scan failed — package match may be incomplete (see Updates / Dependencies)";
+            }
+            if wg.inventory_state == ProviderHealthState::Disabled {
+                return "WinGet provider is disabled in Settings";
+            }
+            if wg.inventory_state == ProviderHealthState::Unavailable {
+                return "WinGet CLI is unavailable on this system";
+            }
+        }
+        "No matching WinGet, Scoop, or Chocolatey package ID (detected via Windows Registry)"
     }
 
     pub fn sync_installed_flags(&mut self) {
@@ -1122,7 +1402,7 @@ impl AltairState {
             .retain(|_, at| now.saturating_duration_since(*at) < Duration::from_secs(45));
         let recently_completed = &self.recently_completed_updates;
         for app in &mut self.installed {
-            let key = app.winget_id.as_deref().unwrap_or(&app.id);
+            let key = app.effective_package_id().to_string();
             if recently_completed.contains_key(&key.trim().to_ascii_lowercase()) {
                 app.available_version = None;
             }
@@ -1130,13 +1410,14 @@ impl AltairState {
                 .settings
                 .pinned_packages
                 .iter()
-                .any(|p| p.eq_ignore_ascii_case(key));
+                .any(|p| p.eq_ignore_ascii_case(&key));
             app.is_ignored = self
                 .settings
                 .ignored_packages
                 .iter()
-                .any(|p| p.eq_ignore_ascii_case(key));
+                .any(|p| p.eq_ignore_ascii_case(&key));
         }
+        self.refresh_discover_cache();
     }
 
     /// Checks whether an installed application appears to have an active running process.
@@ -1198,7 +1479,7 @@ pub fn catalog_app_matches_query(app: &CatalogApp, query: &str) -> bool {
 
 /// Deterministic detail slug for non-curated installed applications.
 pub fn installed_synthetic_slug(inst: &InstalledApp) -> String {
-    let raw_key = inst.winget_id.as_deref().unwrap_or(&inst.id);
+    let raw_key = inst.effective_package_id();
     let sanitized: String = raw_key
         .to_ascii_lowercase()
         .chars()
@@ -1209,7 +1490,7 @@ pub fn installed_synthetic_slug(inst: &InstalledApp) -> String {
 
 /// Converts an installed system/package-manager record into a rich `CatalogApp` for App Detail.
 pub fn installed_app_to_catalog_app(inst: &InstalledApp) -> CatalogApp {
-    let raw_key = inst.winget_id.as_deref().unwrap_or(&inst.id);
+    let raw_key = inst.effective_package_id();
     let slug = inst
         .catalog_slug
         .clone()
@@ -1300,6 +1581,60 @@ pub fn installed_app_to_catalog_app(inst: &InstalledApp) -> CatalogApp {
     }
 }
 
+/// Converts a live GitHub repository search hit into a browsable & installable `CatalogApp`.
+pub fn github_hit_to_catalog_app(hit: altair_pm::GitHubRepoSearchHit) -> CatalogApp {
+    let slug_clean: String = hit
+        .full_name
+        .to_ascii_lowercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    let slug = format!("gh-{}", slug_clean.trim_matches('-'));
+    let summary = if hit.description.trim().is_empty() {
+        format!("GitHub repository {} ({} ★)", hit.full_name, hit.stars)
+    } else {
+        hit.description.clone()
+    };
+    let mut tags = vec!["github".to_string()];
+    tags.extend(hit.topics.into_iter().take(6));
+    let mut badges = vec![BadgeKind::Foss];
+    if hit.stars >= 500 {
+        badges.push(BadgeKind::Verified);
+    }
+    CatalogApp {
+        slug,
+        name: hit.name,
+        publisher: hit.owner,
+        summary,
+        description: format!(
+            "Live GitHub repository discovery: {} ({} stars). Inspect the What's New or Sources tab to check releases & download verified Windows assets (HTTPS API — no git.exe required).",
+            hit.full_name, hit.stars
+        ),
+        categories: vec!["utilities".to_string()],
+        tags,
+        badges,
+        license: hit.license_spdx.unwrap_or_default(),
+        homepage: hit.homepage.unwrap_or_else(|| hit.html_url.clone()),
+        repository: Some(hit.html_url),
+        version: String::new(),
+        size_mb: None,
+        installer_type: "GitHub Release".to_string(),
+        self_updating: false,
+        no_admin_required: false,
+        sources: PackageSources {
+            winget: None,
+            scoop: None,
+            choco: None,
+            github_repo: Some(hit.full_name),
+            portable_available: true,
+        },
+        media: AppMedia::default(),
+        is_curated: false,
+        popularity_score: hit.stars.min(100_000),
+        updated_at: None,
+    }
+}
+
 /// Maps a live `winget search` row into a browsable & installable `CatalogApp`.
 pub fn winget_hit_to_catalog_app(hit: WingetSearchHit) -> CatalogApp {
     let slug = format!(
@@ -1363,15 +1698,24 @@ pub fn winget_hit_to_catalog_app(hit: WingetSearchHit) -> CatalogApp {
 
 fn catalog_app_matches_installed(app: &CatalogApp, inst: &InstalledApp) -> bool {
     let wg_lower = app.sources.winget.as_deref().map(str::to_ascii_lowercase);
+    let scoop_match = app.sources.scoop.as_deref().is_some_and(|sc| {
+        inst.source == PackageSourceKind::Scoop
+            && (inst.id.eq_ignore_ascii_case(sc)
+                || sc
+                    .rsplit('/')
+                    .next()
+                    .is_some_and(|bare| inst.id.eq_ignore_ascii_case(bare)))
+    });
+    let choco_match = app.sources.choco.as_deref().is_some_and(|ch| {
+        inst.source == PackageSourceKind::Chocolatey && inst.id.eq_ignore_ascii_case(ch)
+    });
     inst.catalog_slug.as_deref() == Some(app.slug.as_str())
         || (wg_lower.is_some()
+            && inst.source != PackageSourceKind::Scoop
+            && inst.source != PackageSourceKind::Chocolatey
             && inst.winget_id.as_deref().map(str::to_ascii_lowercase) == wg_lower)
-        || (app.sources.scoop.is_some()
-            && inst.source == PackageSourceKind::Scoop
-            && Some(inst.id.as_str()) == app.sources.scoop.as_deref())
-        || (app.sources.choco.is_some()
-            && inst.source == PackageSourceKind::Chocolatey
-            && Some(inst.id.as_str()) == app.sources.choco.as_deref())
+        || scoop_match
+        || choco_match
         || inst.id.eq_ignore_ascii_case(&app.slug)
         || installed_synthetic_slug(inst) == app.slug
 }
@@ -1542,10 +1886,7 @@ pub fn apply_completed_update_to_installed(
     kind: QueueTaskKind,
 ) {
     for inst in installed {
-        let matches = inst
-            .winget_id
-            .as_deref()
-            .is_some_and(|w| w.eq_ignore_ascii_case(package_id))
+        let matches = inst.effective_package_id().eq_ignore_ascii_case(package_id)
             || inst.id.eq_ignore_ascii_case(package_id);
         if matches {
             if kind == QueueTaskKind::Update

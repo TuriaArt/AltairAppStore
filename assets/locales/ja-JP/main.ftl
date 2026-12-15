@@ -1,0 +1,271 @@
+# Altair App Store — 日本語ローカライズ (ja-JP)
+
+## Navigation & Shell
+nav-section-store = ストア
+nav-section-manage = 管理
+nav-section-app = アプリ
+nav-discover = 見つける
+nav-browse = 一覧から探す
+nav-packs = スターターパック
+nav-library = ライブラリ
+nav-updates = アップデート
+nav-queue = 実行キュー
+nav-startup = スタートアップ
+nav-logs = アクティビティログ
+nav-settings = 設定
+nav-support = サポート
+nav-about = このアプリについて
+
+## TitleBar & Common Actions
+tb-search-placeholder = アプリ名・ツール・WinGet IDを検索...
+tb-commands = コマンド ({ $shortcut })
+tb-sponsor = スポンサー
+tb-star-github = GitHubでスター
+tb-whats-new = 新着情報
+tb-check-updates = 更新を確認
+action-get = 入手
+action-install = インストール
+action-update = 更新
+action-installed = インストール済み
+action-uninstall = アンインストール
+action-details = 詳細
+action-launch = 開く
+action-cancel = キャンセル
+action-retry = 再試行
+action-retry-admin = 管理者として再試行
+action-pin = 固定
+action-unpin = 固定解除
+action-ignore = 無視
+action-unignore = 無視を解除
+action-refresh = 更新
+action-save = 保存
+action-clear = クリア
+action-select-all = すべて選択
+action-select-visible = 表示中を選択
+action-install-selected = 選択をインストール ({ $count })
+action-update-selected = 選択を更新 ({ $count })
+action-ignore-selected = 選択を無視 ({ $count })
+action-add-to-pack = パックに保存
+
+## Discover & Browse
+discover-stats = 厳選アプリ { $curated }件 • このPCに { $installed }件導入済み
+discover-updates-pill = { $count }件の更新があります
+browse-title-all = すべてのアプリ
+browse-summary = { $matched }件一致（厳選 { $curated }件 • 総インデックス { $total }件）
+browse-rescan = 再スキャン
+browse-sync-index = WinGetインデックス同期
+
+## Updates
+updates-all-up-to-date = すべてのアプリが最新です
+updates-available-heading = { $count }件のアップデートがあります
+updates-subtitle = バージョン固定・無視リスト・スキップ済みバージョン・自動更新アプリを自動で考慮します。
+updates-check-now = 今すぐ確認
+updates-checking = 確認中...
+updates-update-all = すべて更新 ({ $count })
+
+## Settings
+settings-title = 設定
+settings-subtitle = 外観・アップデート方針・インストール設定・表示言語・ショートカットを調整できます。
+settings-tab-general = 一般・トレイ
+settings-tab-appearance = 外観
+settings-tab-updates = 更新と保護ガード
+settings-tab-packages = パッケージ・フック
+settings-tab-logs = ログ・キュー
+settings-tab-shortcuts = ショートカット
+settings-language-section = 言語・ローカライズ
+settings-language-label = 表示言語
+settings-language-auto = システム自動 ({ $resolved })
+settings-language-hint = Fluent (.ftl) 翻訳を使用し、未翻訳の項目は英語にフォールバックします。%LocalAppData% に独自の .ftl を置くと再ビルドなしで反映されます。
+settings-language-open-folder = 言語フォルダを開く
+settings-language-reload = 翻訳を再読み込み
+
+
+## ライブラリ
+library-title = インストール済みアプリ
+library-summary = { $shown }件表示中（Windows上で合計{ $total }件検出）
+library-rescan = 一覧を再読み込み
+library-rescanning = 更新中...
+library-export-bundle = バンドルを書き出す
+library-show-all = すべて表示 ({ $count })
+library-collapse = 上位150件に戻す
+library-cleanup-title = クリーンアンインストール — { $app } の残留フォルダ { $count }件（合計 { $mb } MB）
+
+## 実行キュー
+queue-title = 実行キュー・ログ
+queue-subtitle = パッケージ処理のリアルタイム進捗、下部固定ターミナル、完了項目の自動整理。
+queue-empty = キューは空です。アプリをインストールまたは更新すると、ここに進捗とコマンド出力が表示されます。
+queue-clear-completed = 完了済みを消去
+queue-copy-diag = 診断情報をコピー
+queue-terminal-title = リアルタイム端末ログ
+
+## スタートアップ
+startup-title = Windowsスタートアップアプリ
+startup-rescan = スタートアップ再スキャン
+
+## 操作ログ
+logs-title = アクティビティログと履歴
+logs-export = ログを書き出す
+logs-clear = 履歴を消去
+logs-empty = 条件に一致するアクティビティ履歴はありません。
+
+## パック・サポート・更新履歴
+packs-title = スターターパック・カスタムバンドル
+packs-subtitle = よく使うアプリをまとめて .toml で保存・共有したり、ワンクリックで一括導入できます。
+support-title = ヘルプ・不具合報告・機能リクエスト
+support-subtitle = 不具合や改善アイデアがあればGitHubからお気軽にお知らせください。すべての報告に目を通しています。
+changelog-title = Altair 本体アップデート・変更履歴
+
+## アプリ情報
+about-subtitle = RustとGPUIで作られたオープンソースのWindows向けアプリストア — 作者:
+about-free-forever = 基本機能はずっと無料。課金要素やテレメトリ（情報収集）は一切ありません。
+about-tile-build = ビルドと実行環境
+about-tile-license = ライセンスとプライバシー
+about-tile-catalog = カタログと安全性
+about-tile-help = ヘルプと連絡先
+about-changelog-heading = 更新履歴と新機能
+about-libs-heading = 利用ライブラリ・SDK一覧
+about-libs-subtitle = Altair App Storeを支えるオープンソースのRustクレート、Windows API、パッケージ管理ツール。
+about-expand = 開く
+about-collapse = 閉じる
+
+## 詳細設定
+settings-stored-at = 保存先: { $path }
+settings-stored-portable = 保存先: { $path }（ポータブル版）
+settings-profile-debug = プロファイル: デバッグ分離モード
+settings-profile-release = プロファイル: リリース版
+settings-help-translate = 翻訳に協力する
+settings-startup-section = 起動・トレイ・通知
+settings-autostart = Windowsログイン時にAltairを自動起動する
+settings-startup-mode = 起動時の表示
+settings-start-window = 通常ウィンドウで開く
+settings-start-tray = トレイに最小化して起動
+settings-close-tray = ウィンドウを閉じてもシステムトレイに常駐する
+settings-tray-dots = トレイアイコンにステータスバッジを表示する
+settings-enable-toasts = デスクトップおよびアプリ内通知を有効にする
+settings-toast-placement = 通知の表示位置
+settings-toast-duration = 通知の表示時間
+settings-banner-timer = 上部バナーの自動消去
+settings-manual-only = 手動のみ
+settings-startup-registered = Windowsスタートアップ: 登録済み
+settings-startup-not-registered = Windowsスタートアップ: 未登録
+settings-priv-admin = 実行権限: 管理者（UIPI有効）
+settings-priv-user = 実行権限: 標準ユーザー
+settings-relaunch-admin = 管理者として再起動
+settings-test-notification = テスト通知を送る
+settings-hide-tray = トレイへしまう
+settings-quit-altair = Altairを終了
+settings-storefront-section = ストア表示と一覧設定
+settings-show-installed-discover = 「見つける」にもインストール済みアプリを表示する
+settings-show-installed-browse = 「一覧から探す」にもインストール済みアプリを表示する
+settings-skip-self-updaters = 自動更新機能を持つアプリをスキップ（Discord、VS Code、Chromeなど）
+settings-appearance-section = 外観・カラー・アニメーション
+settings-themes-label = 標準・カスタム (.toml) テーマ
+settings-import-theme = .tomlテーマを読み込む
+settings-backdrop-label = ウィンドウ背景効果
+settings-backdrop-mica = Mica (Win11)
+settings-backdrop-acrylic = アクリル
+settings-backdrop-solid = 単色
+settings-density-label = カード表示密度
+settings-density-compact = コンパクト
+settings-density-comfortable = 標準
+settings-density-spacious = ゆったり
+settings-search-width-label = 検索バー幅
+settings-font-scale-label = 文字サイズ倍率
+settings-accent-label = アクセントカラー
+settings-accent-default = テーマ標準
+settings-accent-apply = Hexを適用
+settings-reduced-motion = モーションを軽減（アニメーションを無効化）
+settings-os-motion = Windowsのアニメーション設定に従う
+settings-sync-win-accent = Windowsのテーマカラーと連動する
+settings-fetch-icons = アプリアイコンを自動取得してキャッシュする
+settings-fetch-shots = 詳細画面のスクリーンショットを自動で取得する
+settings-updates-section = 自動更新・スケジュール・スマートガード
+settings-auto-update-detect = 更新が見つかり次第自動でアップデートする
+settings-update-policy-label = 更新ポリシー
+settings-policy-manual = 手動のみ
+settings-policy-notify = 通知を受け取る
+settings-policy-silent = 自動バックグラウンド更新
+settings-check-schedule-label = 確認間隔
+settings-bg-scheduler = Windowsタスクスケジューラで定期確認を実行する（アプリ終了中も動作）
+settings-self-update-label = Altair本体の更新
+settings-btn-check-altair = 本体の更新を確認
+settings-guard-gaming = ゲームや全画面アプリ起動中は自動更新を一時停止
+settings-guard-metered = 従量制課金ネットワーク（テザリング等）では停止
+settings-guard-battery = バッテリー節約中（残量30%未満）は停止
+settings-guard-quiet = サイレント時間帯（{ $start }–{ $end }）
+settings-quiet-window-label = 時間帯の指定
+settings-auto-elevate = 管理者権限が必要なパッケージをまとめて一括UAC許可する
+settings-recheck-now = 状態を今すぐ再確認
+settings-ignored-section = 無視したアプリ・スキップ中のバージョン
+settings-providers-deps-section = プロバイダ・ソース・システム依存ツール
+settings-providers-deps-subtitle = 取得元の有効化、ライブスキャン状態の確認、ツールフォルダ表示、WinGet・PowerShell・Scoop・Chocolatey・Gitの導入・更新をまとめて管理します。
+settings-btn-rescan-inventory = 在庫・更新を再スキャン
+settings-btn-repair-winget = WinGetソースを修復
+settings-btn-repairing = 修復中...
+settings-btn-sync-pins = WinGetピンを同期
+settings-btn-syncing = 同期中...
+settings-btn-check-deps = ツールを再確認
+settings-btn-checking = 確認中...
+settings-source-github = GitHub Releases直接取得（リリースノート＆個人開発OSS）
+settings-install-defaults-section = インストール設定・通信・キャッシュ・フック
+settings-scope-label = 既定のスコープ
+settings-scope-user = ユーザー（可能な限りUAC不要）
+settings-scope-machine = マシン全体（全ユーザー）
+settings-arch-label = アーキテクチャ
+settings-arch-auto = 自動
+settings-prefer-scoop = 利用可能ならポータブル版（Scoop）を優先する
+settings-no-desktop-lnk = インストール後にデスクトップへショートカットを作らない
+settings-no-startmenu-lnk = インストール後にスタートメニューへ登録しない
+settings-interactive-installs = 既定でインストーラ画面を表示する（非サイレント）
+settings-skip-hash = カスタム/直接パッケージのSHA-256検証をスキップする
+settings-clean-uninstall = アンインストール後に残存フォルダの掃除を確認する
+settings-parallel-queue-label = 同時実行数
+settings-btn-clear-cache = キャッシュ削除
+settings-cache-limit-label = キャッシュ上限
+settings-proxy-label = HTTPプロキシURL
+settings-btn-apply-proxy = プロキシ適用
+settings-catalog-url-label = カタログURL
+settings-btn-check-catalog = カタログ更新を確認
+settings-prefer-pwsh7 = 昇格実行やフックにPowerShell 7 (pwsh.exe)を優先使用する
+settings-auto-sync-catalog = 起動時に外部カタログ（altair-catalog）を自動同期する
+settings-enable-hooks = インストール・更新前後にPowerShellフックスクリプトを実行する
+settings-btn-save-hooks = フックを保存
+settings-queue-section = 実行キューのターミナルと自動整理
+settings-always-show-terminal = 実行キュー画面でターミナル出力欄を常に表示する
+settings-queue-autoremove-desc = 完了したキュー履歴を指定時間後に自動消去します（アクティビティログ自体は消えません）。
+settings-auto-remove-label = 自動消去まで
+settings-removal-scope-label = 消去対象
+settings-btn-clear-queue-now = 完了分を今すぐ消去
+settings-audit-section = 永続アクティビティログ
+settings-audit-summary = { $path } に { $count } 件の履歴を保存中（設定変更・導入・更新・削除・エラーを記録）。
+settings-btn-open-logs-page = アクティビティログを開く
+settings-btn-export-audit = アクティビティを保存
+settings-btn-clear-audit = アクティビティ履歴を消去
+settings-shortcuts-section = キーボードショートカット
+settings-shortcuts-hint = 「Rebind」を押してからキー入力（例: Ctrl+B）。標準操作: Ctrl+1〜9で画面切替、Escで戻る、F5で更新。
+settings-shortcut-sidebar = サイドバーを開閉
+settings-shortcut-refresh = アプリ一覧と更新を手動リフレッシュ
+settings-shortcut-palette = コマンドパレットを開く
+settings-shortcut-search = 検索バーにフォーカス
+settings-btn-reset-shortcuts = ショートカットを初期値に戻す
+settings-cli-section = ヘッドレスCLIと自動化ガイド
+settings-btn-add-path = WindowsのPATHに追加
+settings-btn-remove-path = PATHから削除
+settings-btn-copy = コピー
+
+logs-subtitle = { $count } 件の操作イベント — インストール・更新・設定変更の記録（キュー端末出力や診断ログとは別管理）。
+support-activity-logs-title = アクティビティログ
+support-activity-logs-desc = アプリの導入・更新・削除・設定変更・エラーなどの永続的な操作履歴です（リアルタイムのキュー出力や障害診断ログとは別に保存されます）。
+support-activity-logs-open = アクティビティログを開く
+about-tile-help-sub = 不具合報告・操作履歴・診断
+settings-btn-open-folder = フォルダを開く
+settings-audit-retention-label = ログの自動削除期間
+support-faq-title = よくある質問 (FAQ)
+support-faq-subtitle = SmartScreen、管理者権限(UAC)、GitHub Releases 追跡、未管理アプリの更新確認、クリーンアンインストールについての解説です。
+about-repos-heading = 関連リポジトリ
+about-repos-subtitle = Altair App Store を支える公式サイトとコミュニティカタログのリポジトリです。
+about-repo-website-title = Altair 公式サイト
+about-repo-website-desc = Astro 製ダウンロードポータル、CLI ドキュメント、更新履歴 (altair.gerstudio.com)。
+about-repo-catalog-title = コミュニティカタログ
+about-repo-catalog-desc = 厳選された Windows アプリ定義、スターターパック、SHA-256 検証済み SQLite フィード。
+about-repo-open-btn = リポジトリを開く

@@ -1,0 +1,271 @@
+# Altair App Store — Tradução Português do Brasil (pt-BR)
+
+## Navigation & Shell
+nav-section-store = Loja
+nav-section-manage = Gerenciar
+nav-section-app = Aplicativo
+nav-discover = Descobrir
+nav-browse = Explorar
+nav-packs = Pacotes Iniciais
+nav-library = Biblioteca
+nav-updates = Atualizações
+nav-queue = Fila de Atividades
+nav-startup = Apps na Inicialização
+nav-logs = Registros de Atividade
+nav-settings = Configurações
+nav-support = Suporte
+nav-about = Sobre
+
+## TitleBar & Common Actions
+tb-search-placeholder = Buscar apps, ferramentas ou IDs WinGet...
+tb-commands = Comandos ({ $shortcut })
+tb-sponsor = Apoiar
+tb-star-github = Favoritar no GitHub
+tb-whats-new = Novidades
+tb-check-updates = Buscar atualizações
+action-get = Baixar
+action-install = Instalar
+action-update = Atualizar
+action-installed = Instalado
+action-uninstall = Desinstalar
+action-details = Detalhes
+action-launch = Abrir
+action-cancel = Cancelar
+action-retry = Tentar novamente
+action-retry-admin = Tentar como Admin
+action-pin = Fixar
+action-unpin = Desafixar
+action-ignore = Ignorar
+action-unignore = Parar de ignorar
+action-refresh = Atualizar
+action-save = Salvar
+action-clear = Limpar
+action-select-all = Selecionar tudo
+action-select-visible = Selecionar visíveis
+action-install-selected = Instalar selecionados ({ $count })
+action-update-selected = Atualizar selecionados ({ $count })
+action-ignore-selected = Ignorar selecionados ({ $count })
+action-add-to-pack = Salvar no pacote
+
+## Discover & Browse
+discover-stats = { $curated } apps selecionados • { $installed } instalados neste PC
+discover-updates-pill = { $count } atualização(ões) pronta(s)
+browse-title-all = Todos os aplicativos
+browse-summary = { $matched } apps encontrados ({ $curated } selecionados • { $total } indexados)
+browse-rescan = Reanalisar
+browse-sync-index = Sincronizar WinGet
+
+## Updates
+updates-all-up-to-date = Todos os seus apps estão atualizados
+updates-available-heading = { $count } atualização(ões) disponível(is)
+updates-subtitle = Respeita versões fixadas, pacotes ignorados, versões puladas e apps que se atualizam sozinhos.
+updates-check-now = Verificar agora
+updates-checking = Verificando...
+updates-update-all = Atualizar tudo ({ $count })
+
+## Settings
+settings-title = Configurações
+settings-subtitle = Ajuste aparência, regras de atualização, padrões de instalação, idioma e atalhos.
+settings-tab-general = Geral & Bandeja
+settings-tab-appearance = Aparência
+settings-tab-updates = Atualizações & Proteções
+settings-tab-packages = Pacotes & Hooks
+settings-tab-logs = Registros & Fila
+settings-tab-shortcuts = Atalhos
+settings-language-section = Idioma & Localização
+settings-language-label = Idioma de exibição
+settings-language-auto = Automático do sistema ({ $resolved })
+settings-language-hint = Usa traduções Fluent (.ftl) com inglês como reserva automática. Coloque arquivos .ftl próprios em %LocalAppData% para testar na hora.
+settings-language-open-folder = Abrir pasta de idiomas
+settings-language-reload = Recarregar traduções
+
+
+## Biblioteca
+library-title = Apps Instalados
+library-summary = { $shown } exibidos ({ $total } detectados no Windows)
+library-rescan = Atualizar Inventário
+library-rescanning = Atualizando...
+library-export-bundle = Exportar Pacote
+library-show-all = Mostrar Todos ({ $count })
+library-collapse = Recolher para 150
+library-cleanup-title = Limpeza Pós-Desinstalação — { $count } pasta(s) restante(s) de { $app } ({ $mb } MB no total)
+
+## Fila de Atividades
+queue-title = Fila de Atividades e Logs
+queue-subtitle = Operações em tempo real, terminal fixo embaixo e limpeza automática da fila.
+queue-empty = A fila está vazia. Instale ou atualize qualquer app para acompanhar o progresso e o terminal aqui.
+queue-clear-completed = Limpar Concluídos
+queue-copy-diag = Copiar Diagnóstico
+queue-terminal-title = TERMINAL EM TEMPO REAL
+
+## Inicialização
+startup-title = Apps na Inicialização do Windows
+startup-rescan = Reanalisar Inicialização
+
+## Registros de Auditoria
+logs-title = Registros de Atividade e Histórico
+logs-export = Exportar Log
+logs-clear = Limpar Histórico
+logs-empty = Nenhum evento de atividade corresponde ao filtro escolhido.
+
+## Pacotes, Suporte e Novidades
+packs-title = Pacotes Iniciais e Coleções Próprias
+packs-subtitle = Monte seus próprios pacotes de apps, salve arquivos .toml ou importe e instale tudo com um clique.
+support-title = Ajuda, Bugs e Sugestões
+support-subtitle = Encontrou um erro ou tem uma ideia para o Altair? Abra um chamado no GitHub — lemos todos os relatos.
+changelog-title = Atualização do Altair e Novidades
+
+## Sobre
+about-subtitle = Loja de aplicativos para Windows de código aberto feita em Rust puro com GPUI por
+about-free-forever = Todos os recursos principais continuam gratuitos para sempre — sem assinaturas e zero telemetria.
+about-tile-build = Compilação e ambiente
+about-tile-license = Licença e privacidade
+about-tile-catalog = Catálogo e segurança
+about-tile-help = Ajuda e feedback
+about-changelog-heading = Histórico de versões e novidades
+about-libs-heading = Bibliotecas e SDKs de terceiros
+about-libs-subtitle = Crates Rust de código aberto, APIs nativas do Windows e ferramentas que alimentam o Altair App Store.
+about-expand = Mostrar
+about-collapse = Recolher
+
+## Configurações completas
+settings-stored-at = Salvo em { $path }
+settings-stored-portable = Salvo em { $path } (Modo Portátil)
+settings-profile-debug = Perfil: Debug isolado
+settings-profile-release = Perfil: Release
+settings-help-translate = Ajudar a traduzir
+settings-startup-section = Inicialização, bandeja e notificações
+settings-autostart = Iniciar o Altair automaticamente ao entrar no Windows
+settings-startup-mode = Modo de inicialização
+settings-start-window = Abrir janela ao iniciar
+settings-start-tray = Iniciar minimizado na bandeja
+settings-close-tray = Minimizar para a bandeja do sistema ao fechar a janela
+settings-tray-dots = Mostrar pontos de status no ícone da bandeja
+settings-enable-toasts = Ativar notificações na área de trabalho e no app
+settings-toast-placement = Posição das notificações
+settings-toast-duration = Duração do aviso
+settings-banner-timer = Tempo do banner superior
+settings-manual-only = Somente manual
+settings-startup-registered = Inicialização no Windows: Ativa
+settings-startup-not-registered = Inicialização no Windows: Não registrada
+settings-priv-admin = Privilégios: Administrador (UIPI ativo)
+settings-priv-user = Privilégios: Usuário padrão
+settings-relaunch-admin = Reiniciar como Admin
+settings-test-notification = Testar notificação
+settings-hide-tray = Ocultar na bandeja
+settings-quit-altair = Sair do Altair
+settings-storefront-section = Exibição do catálogo e loja
+settings-show-installed-discover = Mostrar apps já instalados em Descobrir
+settings-show-installed-browse = Mostrar apps já instalados em Explorar
+settings-skip-self-updaters = Ignorar apps com atualização própria (Discord, VS Code, Chrome)
+settings-appearance-section = Aparência, cores e animações
+settings-themes-label = Temas integrados e .toml personalizados
+settings-import-theme = Importar tema .toml
+settings-backdrop-label = Fundo da janela
+settings-backdrop-mica = Mica (Win11)
+settings-backdrop-acrylic = Acrílico
+settings-backdrop-solid = Sólido
+settings-density-label = Densidade dos cartões
+settings-density-compact = Compacto
+settings-density-comfortable = Confortável
+settings-density-spacious = Espaçoso
+settings-search-width-label = Barra de busca
+settings-font-scale-label = Escala da fonte
+settings-accent-label = Cor de destaque
+settings-accent-default = Padrão do tema
+settings-accent-apply = Aplicar Hex
+settings-reduced-motion = Movimento reduzido (desativar transições)
+settings-os-motion = Respeitar as configurações de animação do Windows
+settings-sync-win-accent = Sincronizar cor de destaque com o Windows
+settings-fetch-icons = Baixar e guardar ícones reais automaticamente
+settings-fetch-shots = Baixar capturas automaticamente ao abrir Detalhes
+settings-updates-section = Atualizações automáticas, agenda e proteções
+settings-auto-update-detect = Atualizar apps automaticamente assim que novas versões forem detectadas
+settings-update-policy-label = Política de atualização
+settings-policy-manual = Somente manual
+settings-policy-notify = Avisar quando houver
+settings-policy-silent = Automática silenciosa
+settings-check-schedule-label = Frequência
+settings-bg-scheduler = Ativar verificações em segundo plano pelo Agendador de Tarefas do Windows
+settings-self-update-label = Auto-atualização do Altair
+settings-btn-check-altair = Verificar atualização do Altair
+settings-guard-gaming = Pausar atualizações durante jogos ou tela cheia
+settings-guard-metered = Pausar em redes Wi-Fi ou móveis limitadas
+settings-guard-battery = Pausar na economia de bateria (<30%)
+settings-guard-quiet = Horário silencioso ({ $start }–{ $end })
+settings-quiet-window-label = Janela silenciosa
+settings-auto-elevate = Elevar pacotes que exigem Admin em um único aviso UAC
+settings-recheck-now = Verificar agora
+settings-ignored-section = Atualizações ignoradas e versões puladas
+settings-providers-deps-section = Provedores, Fontes e Dependências do Sistema
+settings-providers-deps-subtitle = Ative fontes de pacotes, acompanhe a saúde ao vivo, abra pastas de ferramentas e gerencie WinGet, PowerShell, Scoop, Chocolatey e Git.
+settings-btn-rescan-inventory = Atualizar inventário
+settings-btn-repair-winget = Reparar WinGet
+settings-btn-repairing = Reparando...
+settings-btn-sync-pins = Sincronizar pins WinGet
+settings-btn-syncing = Sincronizando...
+settings-btn-check-deps = Checar dependências
+settings-btn-checking = Checando...
+settings-source-github = GitHub Releases diretas (Notas de versão e software livre)
+settings-install-defaults-section = Padrões de instalação, rede, cache e hooks
+settings-scope-label = Escopo padrão
+settings-scope-user = Usuário (sem UAC quando possível)
+settings-scope-machine = Máquina (Todos os usuários)
+settings-arch-label = Arquitetura
+settings-arch-auto = Auto
+settings-prefer-scoop = Preferir portátil (Scoop) quando disponível
+settings-no-desktop-lnk = Não adicionar atalhos na Área de Trabalho após instalar
+settings-no-startmenu-lnk = Não adicionar atalhos no Menu Iniciar após instalar
+settings-interactive-installs = Executar instaladores em modo interativo por padrão
+settings-skip-hash = Pular verificação SHA-256 para pacotes diretos ou personalizados
+settings-clean-uninstall = Buscar sobras de pastas após desinstalar um aplicativo
+settings-parallel-queue-label = Fila paralela
+settings-btn-clear-cache = Limpar cache
+settings-cache-limit-label = Limite do cache
+settings-proxy-label = URL de proxy HTTP
+settings-btn-apply-proxy = Aplicar proxy
+settings-catalog-url-label = URL do catálogo
+settings-btn-check-catalog = Checar atualização do catálogo
+settings-prefer-pwsh7 = Preferir PowerShell 7 (pwsh.exe) em tarefas elevadas e hooks
+settings-auto-sync-catalog = Sincronizar catálogo remoto (altair-catalog) ao iniciar
+settings-enable-hooks = Ativar hooks PowerShell pré e pós-instalação
+settings-btn-save-hooks = Salvar hooks
+settings-queue-section = Terminal da fila e limpeza automática
+settings-always-show-terminal = Sempre mostrar a saída do terminal na Fila de Atividades
+settings-queue-autoremove-desc = Remove tarefas antigas já concluídas da fila após o intervalo definido, preservando os registros de atividade.
+settings-auto-remove-label = Remover após
+settings-removal-scope-label = O que remover
+settings-btn-clear-queue-now = Limpar concluídas agora
+settings-audit-section = Registros Persistentes de Atividade
+settings-audit-summary = Armazenando { $count } evento(s) em { $path } (alterações, instalações, atualizações, remoções e erros).
+settings-btn-open-logs-page = Abrir Registros de Atividade
+settings-btn-export-audit = Exportar atividade
+settings-btn-clear-audit = Limpar histórico de atividade
+settings-shortcuts-section = Atalhos de teclado
+settings-shortcuts-hint = Clique em 'Rebind' e pressione uma combinação (ex: Ctrl+B). Nativos: Ctrl+1–Ctrl+9 alternam telas, Esc volta, F5 atualiza.
+settings-shortcut-sidebar = Mostrar / ocultar barra lateral
+settings-shortcut-refresh = Atualizar inventário e checar versões
+settings-shortcut-palette = Abrir paleta de comandos
+settings-shortcut-search = Focar barra de pesquisa
+settings-btn-reset-shortcuts = Restaurar atalhos padrão
+settings-cli-section = Guia de CLI e automação
+settings-btn-add-path = Adicionar ao PATH do Windows
+settings-btn-remove-path = Remover do PATH
+settings-btn-copy = Copiar
+
+logs-subtitle = { $count } evento(s) registrado(s) — histórico de instalações, atualizações e ajustes (separado do terminal da Fila e logs de diagnóstico).
+support-activity-logs-title = Registros de Atividade
+support-activity-logs-desc = Histórico persistente de instalações, atualizações, desinstalações, ajustes e erros (armazenado à parte da saída do terminal da Fila e diagnósticos de falha).
+support-activity-logs-open = Abrir Registros de Atividade
+about-tile-help-sub = Suporte, Atividade e Diagnósticos
+settings-btn-open-folder = Abrir pasta
+settings-audit-retention-label = Limpar registros após
+support-faq-title = Perguntas Frequentes (FAQ)
+support-faq-subtitle = Respostas rápidas sobre SmartScreen, elevação UAC, rastreamento via GitHub Releases, apps não gerenciados e desinstalação limpa.
+about-repos-heading = Repositórios Relacionados
+about-repos-subtitle = Site oficial e repositório de catálogo comunitário que integram a Altair App Store.
+about-repo-website-title = Site da Altair
+about-repo-website-desc = Portal oficial em Astro com downloads, guia de CLI e histórico de versões (altair.gerstudio.com).
+about-repo-catalog-title = Catálogo Comunitário
+about-repo-catalog-desc = Manifestos curados para Windows, Pacotes Iniciais e feeds SQLite verificados via SHA-256.
+about-repo-open-btn = Abrir Repositório

@@ -104,6 +104,7 @@ impl AltairApp {
                                 }
                             }
                             app.state.refresh_browse_results();
+                            app.state.refresh_discover_cache();
                             app.log_audit(
                                 AuditCategory::System,
                                 AuditLevel::Success,
@@ -760,11 +761,16 @@ impl AltairApp {
                 let mut elevated_batch: Vec<QueueTask> = Vec::new();
                 let mut skipped_running = 0usize;
                 let mut skipped_admin = 0usize;
+                let mut saw_altair_update = false;
                 for app in pending {
+                    if app.is_altair_app() {
+                        saw_altair_update = true;
+                        continue;
+                    }
                     if self.state.active_task_for_installed(app).is_some() {
                         continue;
                     }
-                    let pkg_id = app.winget_id.clone().unwrap_or_else(|| app.id.clone());
+                    let pkg_id = app.effective_package_id().to_string();
                     let stopped_previously = self
                         .state
                         .queue
@@ -843,6 +849,14 @@ impl AltairApp {
                 }
                 if !elevated_batch.is_empty() {
                     self.enqueue_tasks_elevated_cx(elevated_batch, cx);
+                }
+                if saw_altair_update
+                    && matches!(
+                        self.state.self_update,
+                        SelfUpdateStatus::Idle | SelfUpdateStatus::Failed(_)
+                    )
+                {
+                    self.check_for_self_update(false, cx);
                 }
                 if queued > 0 || skipped_running > 0 || skipped_admin > 0 {
                     let mut parts = Vec::new();
@@ -1058,8 +1072,28 @@ impl AltairApp {
         .detach();
     }
 
-    /// Launches the downloaded self-update helper and quits Altair so the replacement succeeds.
+    /// Launches the downloaded self-update helper (or Scoop detached updater) and quits Altair.
     pub fn apply_self_update_and_restart(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        if altair_pm::current_altair_install_channel(self.state.paths.is_portable)
+            == altair_pm::AltairInstallChannel::Scoop
+        {
+            match altair_pm::launch_scoop_altair_update_and_relaunch(
+                self.state.settings.prefer_pwsh7,
+            ) {
+                Ok(()) => {
+                    self.quitting = true;
+                    cx.quit();
+                }
+                Err(err) => {
+                    let msg = format!("Could not launch Scoop updater: {err}");
+                    self.state.self_update = SelfUpdateStatus::Failed(msg.clone());
+                    self.push_toast(Some("Self-Update Error"), msg, Some(ToastLevel::Error), cx);
+                    cx.notify();
+                }
+            }
+            return;
+        }
+
         let SelfUpdateStatus::ReadyToInstall {
             downloaded_path, ..
         } = &self.state.self_update
@@ -1084,7 +1118,115 @@ impl AltairApp {
         }
     }
 
-    pub(super) fn refresh_remote_changelog(&self, cx: &mut Context<Self>) {
+    /// Safely handles a user-initiated queue/Updates action targeting Altair App Store itself.
+    /// Never runs in-process `winget upgrade` / `scoop update` on the active Altair binary.
+    pub fn trigger_altair_self_update_from_queue(
+        &mut self,
+        allow_immediate_restart: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let channel = altair_pm::current_altair_install_channel(self.state.paths.is_portable);
+        if channel == altair_pm::AltairInstallChannel::Scoop {
+            if !allow_immediate_restart {
+                self.push_toast(
+                    Some("Altair Self-Update Deferred"),
+                    "Other queued updates were started first. Click Update on Altair once the queue finishes to run `scoop update altair` safely.",
+                    Some(ToastLevel::Info),
+                    cx,
+                );
+                return;
+            }
+            match altair_pm::launch_scoop_altair_update_and_relaunch(
+                self.state.settings.prefer_pwsh7,
+            ) {
+                Ok(()) => {
+                    self.quitting = true;
+                    cx.quit();
+                }
+                Err(err) => {
+                    self.push_toast(
+                        Some("Scoop Self-Update Error"),
+                        format!("Could not hand off to `scoop update altair`: {err}"),
+                        Some(ToastLevel::Error),
+                        cx,
+                    );
+                }
+            }
+            return;
+        }
+
+        match self.state.self_update.clone() {
+            SelfUpdateStatus::ReadyToInstall {
+                downloaded_path, ..
+            } => {
+                if !allow_immediate_restart {
+                    self.push_toast(
+                        Some("Altair Update Ready"),
+                        "Verified Altair update is ready — other queued updates are running first. Use Install & Restart when ready.",
+                        Some(ToastLevel::Info),
+                        cx,
+                    );
+                    return;
+                }
+                match altair_pm::install_downloaded_update_and_relaunch(
+                    &downloaded_path,
+                    self.state.paths.is_portable,
+                ) {
+                    Ok(()) => {
+                        self.quitting = true;
+                        cx.quit();
+                    }
+                    Err(err) => {
+                        let msg = format!("Could not launch updater: {err}");
+                        self.state.self_update = SelfUpdateStatus::Failed(msg.clone());
+                        self.push_toast(
+                            Some("Self-Update Error"),
+                            msg,
+                            Some(ToastLevel::Error),
+                            cx,
+                        );
+                        cx.notify();
+                    }
+                }
+            }
+            SelfUpdateStatus::Available(rel) => {
+                self.start_self_update_download(rel, cx);
+                self.push_toast(
+                    Some("Self-Update Started"),
+                    "Downloading & SHA-256 verifying Altair's self-update package.",
+                    Some(ToastLevel::Info),
+                    cx,
+                );
+            }
+            SelfUpdateStatus::Downloading { .. } => {
+                self.push_toast(
+                    Some("Self-Update In Progress"),
+                    "Altair's verified update package is already downloading.",
+                    Some(ToastLevel::Info),
+                    cx,
+                );
+            }
+            SelfUpdateStatus::Checking => {
+                self.push_toast(
+                    Some("Checking for Update"),
+                    "Already checking GitHub Releases for Altair's latest verified installer.",
+                    Some(ToastLevel::Info),
+                    cx,
+                );
+            }
+            SelfUpdateStatus::Idle | SelfUpdateStatus::UpToDate | SelfUpdateStatus::Failed(_) => {
+                self.check_for_self_update(true, cx);
+                self.push_toast(
+                    Some("Altair Self-Update"),
+                    "Checking GitHub Releases directly to apply Altair's update safely without interrupting the process.",
+                    Some(ToastLevel::Info),
+                    cx,
+                );
+            }
+        }
+    }
+
+    pub fn refresh_remote_changelog(&self, cx: &mut Context<Self>) {
         let http = self.state.http.clone();
         let (tx, rx) = tokio::sync::oneshot::channel();
         self.state.runtime.spawn(async move {
@@ -1225,6 +1367,9 @@ impl AltairApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if kind.tool_id().is_none() {
+            return;
+        }
         let prompt = format!("Select executable or script for {}", kind.display_name());
         let rx = cx.prompt_for_paths(PathPromptOptions {
             files: true,
@@ -1243,6 +1388,7 @@ impl AltairApp {
                     PackageManagerKind::PowerShell7 => {
                         &mut app.state.settings.tool_custom_paths.pwsh7
                     }
+                    PackageManagerKind::WindowsPowerShell => return,
                     PackageManagerKind::Scoop => &mut app.state.settings.tool_custom_paths.scoop,
                     PackageManagerKind::Chocolatey => {
                         &mut app.state.settings.tool_custom_paths.chocolatey
@@ -1271,6 +1417,7 @@ impl AltairApp {
         let target = match kind {
             PackageManagerKind::Winget => &mut self.state.settings.tool_custom_paths.winget,
             PackageManagerKind::PowerShell7 => &mut self.state.settings.tool_custom_paths.pwsh7,
+            PackageManagerKind::WindowsPowerShell => return,
             PackageManagerKind::Scoop => &mut self.state.settings.tool_custom_paths.scoop,
             PackageManagerKind::Chocolatey => &mut self.state.settings.tool_custom_paths.chocolatey,
             PackageManagerKind::Git => &mut self.state.settings.tool_custom_paths.git,
@@ -1313,70 +1460,294 @@ impl AltairApp {
         let (tx, rx) = tokio::sync::oneshot::channel();
 
         rt.spawn(async move {
+            use altair_pm::{
+                InventoryScanReport, ProviderDiagnosticEntry, ProviderHealthState, concise_error,
+            };
+            let checked_hms = Local::now().format("%H:%M:%S").to_string();
             let mut extra_installed = Vec::new();
             let mut all_upds = Vec::new();
+            let mut provider_entries = Vec::new();
 
-            if use_winget {
+            if !use_winget {
+                provider_entries.push(ProviderDiagnosticEntry {
+                    source: PackageSourceKind::Winget,
+                    label: "WinGet".to_string(),
+                    inventory_state: ProviderHealthState::Disabled,
+                    update_state: ProviderHealthState::Disabled,
+                    inventory_count: 0,
+                    update_count: 0,
+                    error_summary: None,
+                    last_checked_hms: Some(checked_hms.clone()),
+                });
+            } else {
                 let wg = WingetProvider::new();
-                if wg.is_available().await {
-                    extra_installed.extend(wg.list_installed().await.unwrap_or_default());
-                    if online {
-                        all_upds.extend(wg.list_updates().await.unwrap_or_default());
-                    }
+                if !wg.is_available().await {
+                    provider_entries.push(ProviderDiagnosticEntry {
+                        source: PackageSourceKind::Winget,
+                        label: "WinGet".to_string(),
+                        inventory_state: ProviderHealthState::Unavailable,
+                        update_state: ProviderHealthState::Unavailable,
+                        inventory_count: 0,
+                        update_count: 0,
+                        error_summary: Some("winget executable did not respond".to_string()),
+                        last_checked_hms: Some(checked_hms.clone()),
+                    });
+                } else {
+                    let mut wg_err: Option<String> = None;
+                    let (inv_state, inv_count) = match wg.list_installed().await {
+                        Ok(apps) => {
+                            let c = apps.len();
+                            extra_installed.extend(apps);
+                            (ProviderHealthState::Ready, c)
+                        }
+                        Err(err) => {
+                            let msg = concise_error(&err);
+                            tracing::warn!(error = %err, "winget list failed during inventory refresh");
+                            wg_err = Some(msg);
+                            (ProviderHealthState::ScanFailed, 0)
+                        }
+                    };
+                    let (upd_state, upd_count) = if !online {
+                        (ProviderHealthState::OfflineSkipped, 0)
+                    } else {
+                        match wg.list_updates().await {
+                            Ok(upds) => {
+                                let c = upds.len();
+                                all_upds.extend(upds);
+                                (ProviderHealthState::Ready, c)
+                            }
+                            Err(err) => {
+                                let msg = concise_error(&err);
+                                tracing::warn!(error = %err, "winget upgrade failed during inventory refresh");
+                                if wg_err.is_none() {
+                                    wg_err = Some(msg);
+                                }
+                                (ProviderHealthState::ScanFailed, 0)
+                            }
+                        }
+                    };
+                    provider_entries.push(ProviderDiagnosticEntry {
+                        source: PackageSourceKind::Winget,
+                        label: "WinGet".to_string(),
+                        inventory_state: inv_state,
+                        update_state: upd_state,
+                        inventory_count: inv_count,
+                        update_count: upd_count,
+                        error_summary: wg_err,
+                        last_checked_hms: Some(checked_hms.clone()),
+                    });
                 }
             }
-            if use_scoop {
+
+            if !use_scoop {
+                provider_entries.push(ProviderDiagnosticEntry {
+                    source: PackageSourceKind::Scoop,
+                    label: "Scoop".to_string(),
+                    inventory_state: ProviderHealthState::Disabled,
+                    update_state: ProviderHealthState::Disabled,
+                    inventory_count: 0,
+                    update_count: 0,
+                    error_summary: None,
+                    last_checked_hms: Some(checked_hms.clone()),
+                });
+            } else {
                 let scoop = ScoopProvider::new();
-                if scoop.is_available().await {
+                if !scoop.is_available().await {
+                    provider_entries.push(ProviderDiagnosticEntry {
+                        source: PackageSourceKind::Scoop,
+                        label: "Scoop".to_string(),
+                        inventory_state: ProviderHealthState::Unavailable,
+                        update_state: ProviderHealthState::Unavailable,
+                        inventory_count: 0,
+                        update_count: 0,
+                        error_summary: None,
+                        last_checked_hms: Some(checked_hms.clone()),
+                    });
+                } else {
                     if manual && online {
                         let _ = ScoopProvider::refresh_buckets().await;
                     }
-                    extra_installed.extend(scoop.list_installed().await.unwrap_or_default());
-                    all_upds.extend(scoop.list_updates().await.unwrap_or_default());
-                }
-            }
-            if use_choco {
-                let choco = ChocoProvider::new();
-                if choco.is_available().await {
-                    extra_installed.extend(choco.list_installed().await.unwrap_or_default());
-                    if online {
-                        all_upds.extend(choco.list_updates().await.unwrap_or_default());
-                    }
+                    let mut scoop_err: Option<String> = None;
+                    let (inv_state, inv_count) = match scoop.list_installed().await {
+                        Ok(apps) => {
+                            let c = apps.len();
+                            extra_installed.extend(apps);
+                            (ProviderHealthState::Ready, c)
+                        }
+                        Err(err) => {
+                            let msg = concise_error(&err);
+                            tracing::warn!(error = %err, "scoop list failed during inventory refresh");
+                            scoop_err = Some(msg);
+                            (ProviderHealthState::ScanFailed, 0)
+                        }
+                    };
+                    let (upd_state, upd_count) = match scoop.list_updates().await {
+                        Ok(upds) => {
+                            let c = upds.len();
+                            all_upds.extend(upds);
+                            (ProviderHealthState::Ready, c)
+                        }
+                        Err(err) => {
+                            let msg = concise_error(&err);
+                            tracing::warn!(error = %err, "scoop updates check failed during inventory refresh");
+                            if scoop_err.is_none() {
+                                scoop_err = Some(msg);
+                            }
+                            (ProviderHealthState::ScanFailed, 0)
+                        }
+                    };
+                    provider_entries.push(ProviderDiagnosticEntry {
+                        source: PackageSourceKind::Scoop,
+                        label: "Scoop".to_string(),
+                        inventory_state: inv_state,
+                        update_state: upd_state,
+                        inventory_count: inv_count,
+                        update_count: upd_count,
+                        error_summary: scoop_err,
+                        last_checked_hms: Some(checked_hms.clone()),
+                    });
                 }
             }
 
-            let (reg, guards, procs) = tokio::task::spawn_blocking(move || {
+            if !use_choco {
+                provider_entries.push(ProviderDiagnosticEntry {
+                    source: PackageSourceKind::Chocolatey,
+                    label: "Chocolatey".to_string(),
+                    inventory_state: ProviderHealthState::Disabled,
+                    update_state: ProviderHealthState::Disabled,
+                    inventory_count: 0,
+                    update_count: 0,
+                    error_summary: None,
+                    last_checked_hms: Some(checked_hms.clone()),
+                });
+            } else {
+                let choco = ChocoProvider::new();
+                if !choco.is_available().await {
+                    provider_entries.push(ProviderDiagnosticEntry {
+                        source: PackageSourceKind::Chocolatey,
+                        label: "Chocolatey".to_string(),
+                        inventory_state: ProviderHealthState::Unavailable,
+                        update_state: ProviderHealthState::Unavailable,
+                        inventory_count: 0,
+                        update_count: 0,
+                        error_summary: None,
+                        last_checked_hms: Some(checked_hms.clone()),
+                    });
+                } else {
+                    let mut choco_err: Option<String> = None;
+                    let (inv_state, inv_count) = match choco.list_installed().await {
+                        Ok(apps) => {
+                            let c = apps.len();
+                            extra_installed.extend(apps);
+                            (ProviderHealthState::Ready, c)
+                        }
+                        Err(err) => {
+                            let msg = concise_error(&err);
+                            tracing::warn!(error = %err, "choco list failed during inventory refresh");
+                            choco_err = Some(msg);
+                            (ProviderHealthState::ScanFailed, 0)
+                        }
+                    };
+                    let (upd_state, upd_count) = if !online {
+                        (ProviderHealthState::OfflineSkipped, 0)
+                    } else {
+                        match choco.list_updates().await {
+                            Ok(upds) => {
+                                let c = upds.len();
+                                all_upds.extend(upds);
+                                (ProviderHealthState::Ready, c)
+                            }
+                            Err(err) => {
+                                let msg = concise_error(&err);
+                                tracing::warn!(error = %err, "choco outdated failed during inventory refresh");
+                                if choco_err.is_none() {
+                                    choco_err = Some(msg);
+                                }
+                                (ProviderHealthState::ScanFailed, 0)
+                            }
+                        }
+                    };
+                    provider_entries.push(ProviderDiagnosticEntry {
+                        source: PackageSourceKind::Chocolatey,
+                        label: "Chocolatey".to_string(),
+                        inventory_state: inv_state,
+                        update_state: upd_state,
+                        inventory_count: inv_count,
+                        update_count: upd_count,
+                        error_summary: choco_err,
+                        last_checked_hms: Some(checked_hms.clone()),
+                    });
+                }
+            }
+
+            let (reg, reg_hints, guards, procs) = tokio::task::spawn_blocking(move || {
                 (
                     altair_pm::scan_registry_installed_apps(),
+                    altair_pm::scan_registry_github_hints(),
                     altair_pm::evaluate_guards(&settings_snapshot),
                     altair_pm::running_process_names(),
                 )
             })
             .await
             .unwrap_or_default();
+            provider_entries.push(ProviderDiagnosticEntry {
+                source: PackageSourceKind::Unknown,
+                label: "Windows Registry (ARP)".to_string(),
+                inventory_state: ProviderHealthState::Ready,
+                update_state: ProviderHealthState::Ready,
+                inventory_count: reg.len(),
+                update_count: 0,
+                error_summary: None,
+                last_checked_hms: Some(checked_hms),
+            });
+            let scan_report = InventoryScanReport {
+                providers: provider_entries,
+            };
             let merged = altair_pm::merge_installed_inventory(
                 extra_installed,
                 all_upds.clone(),
                 reg,
                 &curated,
             );
-            let _ = tx.send((merged, all_upds, guards, procs));
+            let _ = tx.send((merged, reg_hints, all_upds, guards, procs, scan_report));
         });
 
         cx.spawn(async move |this, cx| {
-            if let Ok((merged, wg_upds, guards, procs)) = rx.await {
+            if let Ok((merged, reg_hints, wg_upds, guards, procs, scan_report)) = rx.await {
                 let _ = this.update(cx, |app, cx| {
                     app.state.installed = merged;
+                    app.state.registry_github_hints = reg_hints;
                     app.state.updates = wg_upds;
+                    app.state.scan_report = scan_report;
                     app.state.guard_status = guards;
                     app.state.running_processes = procs;
+                    app.state.discover_refresh_seed =
+                        app.state.discover_refresh_seed.wrapping_add(1).max(1);
                     app.state.sync_installed_flags();
                     app.state.scanning_inventory = false;
                     app.state.last_refresh_at = Some(Local::now().format("%H:%M:%S").to_string());
                     app.state.last_auto_check_at = Some(Utc::now());
                     let upd_count = app.state.actionable_updates().len();
                     app.sync_tray_status();
-                    if manual {
+                    if app.state.settings.enable_github_releases && app.state.is_effective_online()
+                    {
+                        app.check_custom_github_updates(cx);
+                    }
+                    if let Some(fail_msg) = app.state.scan_report.failed_summary() {
+                        app.log_audit(
+                            AuditCategory::System,
+                            AuditLevel::Warning,
+                            "Provider Scan Incomplete",
+                            None,
+                            &fail_msg,
+                        );
+                        if manual {
+                            app.set_status_banner(
+                                format!("Partial scan completed with errors: {fail_msg}"),
+                                cx,
+                            );
+                        }
+                    } else if manual {
                         app.state.checked_host_versions.clear();
                         app.set_status_banner(
                             format!(
@@ -1429,7 +1800,7 @@ impl AltairApp {
             let Some(avail) = app.available_version.clone() else {
                 continue;
             };
-            let pkg_id = app.winget_id.clone().unwrap_or_else(|| app.id.clone());
+            let pkg_id = app.effective_package_id().to_string();
             let pkg_lower = pkg_id.trim().to_ascii_lowercase();
             if pkg_lower.is_empty()
                 || self.state.checked_host_versions.get(&pkg_lower) == Some(&avail)
@@ -1594,15 +1965,8 @@ impl AltairApp {
 
         rt.spawn(async move {
             let result: anyhow::Result<usize> = async {
-                let bytes = http
-                    .get(altair_catalog::WINGET_SOURCE2_URL)
-                    .send()
-                    .await?
-                    .error_for_status()?
-                    .bytes()
-                    .await?;
-                let extracted = altair_catalog::extract_db_from_msix_bytes(&bytes, &dest_db)?;
-                let packages = altair_catalog::parse_winget_sqlite(&extracted, None)?;
+                let packages =
+                    altair_catalog::download_and_parse_source2(&http, &dest_db, None).await?;
                 let mut guard = db
                     .lock()
                     .map_err(|_| anyhow::anyhow!("Catalog lock poisoned"))?;
@@ -1626,6 +1990,7 @@ impl AltairApp {
                             }
                             app.state.browse_raw_sources = true;
                             app.state.refresh_browse_results();
+                            app.state.refresh_discover_cache();
                             let msg = format!("Imported {count} packages from WinGet source2.msix");
                             app.log_audit(
                                 AuditCategory::System,
@@ -1764,5 +2129,333 @@ impl AltairApp {
             }
         })
         .detach();
+    }
+
+    /// Checks a single custom/linked GitHub repo against `installed_version`, handling all error
+    /// states cleanly (`disabled`, `offline`, `404`, `rate-limited`, `no-releases`, `no-asset`).
+    pub fn check_single_github_repo_update(
+        &mut self,
+        pkg_key: &str,
+        repo: &str,
+        installed_version: &str,
+        app_slug: &str,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.state.settings.enable_github_releases {
+            self.state.github_repo_statuses.insert(
+                pkg_key.to_string(),
+                "GitHub Releases disabled in Settings".to_string(),
+            );
+            cx.notify();
+            return;
+        }
+        if !self.state.is_effective_online() {
+            self.state.github_repo_statuses.insert(
+                pkg_key.to_string(),
+                "Offline — connect to internet to check GitHub Releases".to_string(),
+            );
+            cx.notify();
+            return;
+        }
+
+        let pkg_owned = pkg_key.to_string();
+        let repo_owned = repo.to_string();
+        let inst_ver_owned = installed_version.to_string();
+        let slug_owned = app_slug.to_string();
+        self.state.checking_github_repo = Some(pkg_owned.clone());
+        cx.notify();
+
+        let rt = self.state.runtime.clone();
+        let http = self.state.http.clone();
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        rt.spawn(async move {
+            let res =
+                altair_pm::check_github_repo_update(&http, &repo_owned, &inst_ver_owned).await;
+            let _ = tx.send(res);
+        });
+
+        cx.spawn(async move |this, cx| {
+            if let Ok(res) = rx.await {
+                let _ = this.update(cx, |app, cx| {
+                    app.state.checking_github_repo = None;
+                    apply_github_check_outcome(&mut app.state, &pkg_owned, &slug_owned, res);
+                    app.state.sync_installed_flags();
+                    app.sync_tray_status();
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    /// Background check across all user-linked GitHub repositories (e.g., Unmanaged ARP apps).
+    pub fn check_custom_github_updates(&mut self, cx: &mut Context<Self>) {
+        if !self.state.settings.enable_github_releases
+            || !self.state.is_effective_online()
+            || self.state.settings.custom_github_repos.is_empty()
+        {
+            return;
+        }
+
+        let mut targets: Vec<(String, String, String, String)> = Vec::new();
+        for inst in &self.state.installed {
+            let eff_id = inst.effective_package_id().to_string();
+            if let Some(repo) = self
+                .state
+                .settings
+                .custom_github_repo_for(&eff_id)
+                .or_else(|| self.state.settings.custom_github_repo_for(&inst.id))
+            {
+                let slug = inst
+                    .catalog_slug
+                    .clone()
+                    .unwrap_or_else(|| crate::state::installed_synthetic_slug(inst));
+                targets.push((
+                    eff_id,
+                    repo.to_string(),
+                    inst.installed_version.clone(),
+                    slug,
+                ));
+            }
+        }
+        if targets.is_empty() {
+            return;
+        }
+
+        let rt = self.state.runtime.clone();
+        let http = self.state.http.clone();
+        let (tx, rx) = tokio::sync::oneshot::channel();
+
+        rt.spawn(async move {
+            let mut results = Vec::with_capacity(targets.len());
+            for (pkg_key, repo, inst_ver, slug) in targets {
+                let outcome = altair_pm::check_github_repo_update(&http, &repo, &inst_ver).await;
+                let rate_limited = matches!(
+                    &outcome,
+                    Ok(altair_pm::GitHubCheckOutcome::RateLimited { .. })
+                );
+                results.push((pkg_key, slug, outcome));
+                if rate_limited {
+                    break;
+                }
+            }
+            let _ = tx.send(results);
+        });
+
+        cx.spawn(async move |this, cx| {
+            if let Ok(results) = rx.await {
+                let _ = this.update(cx, |app, cx| {
+                    for (pkg_key, slug, outcome) in results {
+                        apply_github_check_outcome(&mut app.state, &pkg_key, &slug, outcome);
+                    }
+                    app.state.sync_installed_flags();
+                    app.sync_tray_status();
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    /// Queries GitHub Repositories via HTTPS REST API (works without `git.exe`).
+    pub fn trigger_live_github_search(
+        &mut self,
+        query: &str,
+        debounce_ms: u64,
+        cx: &mut Context<Self>,
+    ) {
+        self.state.github_search_seq = self.state.github_search_seq.wrapping_add(1);
+        let seq = self.state.github_search_seq;
+        let trimmed = query.trim().to_string();
+
+        if !self.state.settings.enable_github_releases {
+            self.state.searching_github = false;
+            self.state.live_github_results.clear();
+            self.state.live_github_error =
+                Some("GitHub Releases source is currently disabled in Settings.".to_string());
+            self.state.refresh_browse_results();
+            return;
+        }
+        if !self.state.is_effective_online() {
+            self.state.searching_github = false;
+            self.state.live_github_error = Some(
+                "Offline — internet connection required for GitHub repository search.".to_string(),
+            );
+            return;
+        }
+        if trimmed.len() < 2 {
+            self.state.searching_github = false;
+            self.state.live_github_query.clear();
+            self.state.live_github_results.clear();
+            self.state.live_github_error = None;
+            self.state.refresh_browse_results();
+            return;
+        }
+        if self.state.live_github_query.eq_ignore_ascii_case(&trimmed)
+            && !self.state.live_github_results.is_empty()
+        {
+            return;
+        }
+
+        self.state.searching_github = true;
+        self.state.live_github_error = None;
+        let rt = self.state.runtime.clone();
+        let http = self.state.http.clone();
+        let (tx, rx) = tokio::sync::oneshot::channel();
+
+        rt.spawn(async move {
+            if debounce_ms > 0 {
+                tokio::time::sleep(Duration::from_millis(debounce_ms)).await;
+            }
+            let res = altair_pm::search_github_repositories(&http, &trimmed).await;
+            let _ = tx.send((trimmed, res));
+        });
+
+        cx.spawn(async move |this, cx| {
+            if let Ok((searched_q, res)) = rx.await {
+                let _ = this.update(cx, |app, cx| {
+                    if app.state.github_search_seq != seq {
+                        return;
+                    }
+                    app.state.searching_github = false;
+                    match res {
+                        Ok(hits) => {
+                            app.state.live_github_query = searched_q;
+                            app.state.live_github_error = None;
+                            app.state.live_github_results = hits
+                                .into_iter()
+                                .map(crate::state::github_hit_to_catalog_app)
+                                .collect();
+                        }
+                        Err(err) => {
+                            app.state.live_github_error = Some(err.to_string());
+                        }
+                    }
+                    app.state.refresh_browse_results();
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+}
+
+fn apply_github_check_outcome(
+    state: &mut crate::state::AltairState,
+    pkg_key: &str,
+    slug: &str,
+    res: anyhow::Result<altair_pm::GitHubCheckOutcome>,
+) {
+    use altair_pm::GitHubCheckOutcome;
+    match res {
+        Ok(GitHubCheckOutcome::UpdateAvailable {
+            latest_version,
+            release,
+            asset: _,
+            sha256,
+        }) => {
+            state.github_repo_statuses.insert(
+                pkg_key.to_string(),
+                format!("Update available: v{latest_version}"),
+            );
+            state.release_notes.insert(slug.to_string(), release);
+            if let Some(pair) = sha256 {
+                state.release_sha256.insert(slug.to_string(), pair);
+            }
+            for inst in &mut state.installed {
+                if inst.effective_package_id().eq_ignore_ascii_case(pkg_key)
+                    || inst.id.eq_ignore_ascii_case(pkg_key)
+                {
+                    if inst.available_version.is_none() || inst.source == PackageSourceKind::Unknown
+                    {
+                        inst.available_version = Some(latest_version.clone());
+                    }
+                    let app_name = inst.name.clone();
+                    let cur_ver = inst.installed_version.clone();
+                    if !state.updates.iter().any(|u| {
+                        u.source == PackageSourceKind::GitHub
+                            && u.package_id.eq_ignore_ascii_case(pkg_key)
+                    }) && inst.source == PackageSourceKind::Unknown
+                    {
+                        state.updates.push(altair_pm::PackageUpdateInfo {
+                            package_id: pkg_key.to_string(),
+                            name: app_name,
+                            current_version: cur_ver,
+                            available_version: latest_version.clone(),
+                            source: PackageSourceKind::GitHub,
+                        });
+                    }
+                }
+            }
+        }
+        Ok(GitHubCheckOutcome::UpToDate {
+            current_version,
+            latest_version,
+            release,
+        }) => {
+            state.github_repo_statuses.insert(
+                pkg_key.to_string(),
+                format!("Up to date (local v{current_version} vs latest v{latest_version})"),
+            );
+            state.release_notes.insert(slug.to_string(), release);
+        }
+        Ok(GitHubCheckOutcome::UnknownInstalledVersion {
+            latest_version,
+            release,
+            asset,
+        }) => {
+            let asset_note = asset
+                .map(|a| format!(" • Asset: {}", a.name))
+                .unwrap_or_else(|| " • No Windows x64 asset".to_string());
+            state.github_repo_statuses.insert(
+                pkg_key.to_string(),
+                format!("Latest release v{latest_version} (local version unknown){asset_note}"),
+            );
+            state.release_notes.insert(slug.to_string(), release);
+        }
+        Ok(GitHubCheckOutcome::PrereleaseOnly {
+            latest_tag,
+            release,
+        }) => {
+            state.github_repo_statuses.insert(
+                pkg_key.to_string(),
+                format!("Only pre-releases published (latest tag {latest_tag})"),
+            );
+            state.release_notes.insert(slug.to_string(), release);
+        }
+        Ok(GitHubCheckOutcome::NoReleasesPublished) => {
+            state.github_repo_statuses.insert(
+                pkg_key.to_string(),
+                "Repository has no published GitHub Releases yet".to_string(),
+            );
+        }
+        Ok(GitHubCheckOutcome::RepoNotFound) => {
+            state.github_repo_statuses.insert(
+                pkg_key.to_string(),
+                "Repository not found or private (HTTP 404)".to_string(),
+            );
+        }
+        Ok(GitHubCheckOutcome::RateLimited { reset_hint }) => {
+            let hint = reset_hint.unwrap_or_else(|| "try again later".to_string());
+            state.github_repo_statuses.insert(
+                pkg_key.to_string(),
+                format!("GitHub API rate limit reached ({hint})"),
+            );
+        }
+        Ok(GitHubCheckOutcome::NoCompatibleWindowsAsset {
+            latest_version,
+            release,
+        }) => {
+            state.github_repo_statuses.insert(
+                pkg_key.to_string(),
+                format!("Release v{latest_version} has no compatible Windows x64 asset"),
+            );
+            state.release_notes.insert(slug.to_string(), release);
+        }
+        Err(err) => {
+            state
+                .github_repo_statuses
+                .insert(pkg_key.to_string(), format!("Check failed: {err}"));
+        }
     }
 }

@@ -1,10 +1,11 @@
 use crate::app::AltairApp;
 use crate::components::{altair_logo, badge_pill, hover_card_div, sticky_page};
-use crate::state::AltairState;
+use crate::state::{AltairState, Screen};
 use crate::toasts::ToastLevel;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{ActiveTheme as _, StyledExt as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _, h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 const BUG_REPORT_URL: &str =
@@ -48,7 +49,7 @@ pub fn render_support(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                                         .text_2xl()
                                         .font_bold()
                                         .text_color(cx.theme().foreground)
-                                        .child("Help, Issues & Feature Requests"),
+                                        .child(state.t("support-title")),
                                 ),
                         ),
                 )
@@ -57,7 +58,7 @@ pub fn render_support(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                         .text_sm()
                         .text_color(cx.theme().muted_foreground)
                         .max_w(px(720.0))
-                        .child("Found a bug, installer hiccup, or have an idea to make Altair better? Open a structured ticket directly on GitHub—every report is read and tracked."),
+                        .child(state.t("support-subtitle")),
                 ),
         );
 
@@ -110,6 +111,107 @@ pub fn render_support(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                     cx,
                 )),
         )
+        .child({
+            let v_open_logs = view.clone();
+            let v_exp_logs = view.clone();
+            let v_clr_logs = view.clone();
+            let event_count = state.audit_logs.len();
+            div()
+                .p_5()
+                .rounded(px(12.0))
+                .bg(cx.theme().popover)
+                .border_1()
+                .border_color(cx.theme().border)
+                .child(
+                    h_flex()
+                        .justify_between()
+                        .items_center()
+                        .flex_wrap()
+                        .gap_3()
+                        .child(
+                            v_flex()
+                                .flex_1()
+                                .min_w(px(260.0))
+                                .gap_1()
+                                .child(
+                                    h_flex()
+                                        .gap_2()
+                                        .items_center()
+                                        .child(
+                                            div()
+                                                .text_sm()
+                                                .font_semibold()
+                                                .text_color(cx.theme().foreground)
+                                                .child(state.t("support-activity-logs-title")),
+                                        )
+                                        .child(badge_pill(
+                                            &format!("{event_count} events"),
+                                            cx.theme().primary,
+                                            cx.theme().primary.opacity(0.14),
+                                        ))
+                                        .child(badge_pill(
+                                            &match state.settings.audit_log_retention_days {
+                                                0 => "Retention: Manual".to_string(),
+                                                d => format!("Auto-prune: {d}d"),
+                                            },
+                                            cx.theme().muted_foreground,
+                                            cx.theme().secondary,
+                                        )),
+                                )
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(cx.theme().muted_foreground)
+                                        .child(state.t("support-activity-logs-desc")),
+                                ),
+                        )
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .flex_wrap()
+                                .child(
+                                    Button::new("sup-activity-open")
+                                        .primary()
+                                        .small()
+                                        .icon(IconName::ScrollText)
+                                        .label(state.t("support-activity-logs-open"))
+                                        .tooltip("Browse, filter, and search persistent Activity Logs")
+                                        .on_click(move |_, _, cx| {
+                                            v_open_logs.update(cx, |app, cx| {
+                                                app.navigate(Screen::Logs, cx);
+                                            });
+                                        }),
+                                )
+                                .child(
+                                    Button::new("sup-activity-export")
+                                        .outline()
+                                        .small()
+                                        .icon(IconName::Download)
+                                        .label(state.t("logs-export"))
+                                        .tooltip("Export Activity Logs to .txt or .jsonl")
+                                        .on_click(move |_, window, cx| {
+                                            v_exp_logs.update(cx, |app, cx| {
+                                                app.export_audit_logs(window, cx);
+                                            });
+                                        }),
+                                )
+                                .child(
+                                    Button::new("sup-activity-clear")
+                                        .danger()
+                                        .ghost()
+                                        .small()
+                                        .icon(IconName::Trash)
+                                        .label(state.t("logs-clear"))
+                                        .tooltip("Clear persistent Activity Logs history on disk")
+                                        .on_click(move |_, _, cx| {
+                                            v_clr_logs.update(cx, |app, cx| {
+                                                app.clear_audit_logs(cx);
+                                            });
+                                        }),
+                                ),
+                        ),
+                )
+        })
         .child(
             div()
                 .p_5()
@@ -125,6 +227,8 @@ pub fn render_support(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                         .gap_3()
                         .child(
                             v_flex()
+                                .flex_1()
+                                .min_w(px(260.0))
                                 .gap_0p5()
                                 .child(
                                     div()
@@ -138,7 +242,7 @@ pub fn render_support(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                                         .text_xs()
                                         .text_color(cx.theme().muted_foreground)
                                         .child(format!(
-                                            "Altair v{} • App Data: {}",
+                                            "Altair v{} • App Data: {} (crash & debug runtime logs stored separately from Activity Logs)",
                                             env!("CARGO_PKG_VERSION"),
                                             data_dir.display()
                                         )),
@@ -148,9 +252,11 @@ pub fn render_support(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                             h_flex()
                                 .gap_2()
                                 .flex_wrap()
-                                .child(
+                                .child({
+                                    let v_diag = view.clone();
                                     Button::new("sup-copy-diag")
                                         .outline()
+                                        .small()
                                         .icon(IconName::Copy)
                                         .label("Copy Diagnostics")
                                         .tooltip("Copy Altair version, PM status, and recent errors for GitHub issues")
@@ -158,7 +264,7 @@ pub fn render_support(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                                             cx.write_to_clipboard(ClipboardItem::new_string(
                                                 diag_text.clone(),
                                             ));
-                                            view.update(cx, |app, cx| {
+                                            v_diag.update(cx, |app, cx| {
                                                 app.push_toast(
                                                     None,
                                                     "Copied diagnostic summary to clipboard",
@@ -166,11 +272,12 @@ pub fn render_support(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                                                     cx,
                                                 );
                                             });
-                                        }),
-                                )
+                                        })
+                                })
                                 .child(
                                     Button::new("sup-open-logs")
                                         .outline()
+                                        .small()
                                         .icon(IconName::FolderOpen)
                                         .label("Open Logs Folder")
                                         .tooltip("Open local Altair logs directory in File Explorer")
@@ -179,20 +286,172 @@ pub fn render_support(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                                         }),
                                 )
                                 .child(
-                                    Button::new("sup-open-docs")
+                                    Button::new("sup-open-website")
                                         .outline()
+                                        .small()
                                         .icon(IconName::Globe)
-                                        .label("Website & Docs (altair.gerstudio.com)")
-                                        .tooltip("Open online documentation in your browser")
+                                        .label("Website (altair.gerstudio.com)")
+                                        .tooltip("Open Altair App Store website in your browser")
+                                        .on_click(|_, _, cx| {
+                                            cx.open_url("https://altair.gerstudio.com");
+                                        }),
+                                )
+                                .child(
+                                    Button::new("sup-open-docs")
+                                        .primary()
+                                        .small()
+                                        .icon(IconName::BookOpen)
+                                        .label("Documentation")
+                                        .tooltip("Open online documentation at altair.gerstudio.com/docs")
                                         .on_click(|_, _, cx| {
                                             cx.open_url("https://altair.gerstudio.com/docs");
                                         }),
                                 ),
                         ),
                 ),
-        );
+        )
+        .child({
+            let faqs: &[(&str, &str)] = &[
+                (
+                    "Why does Windows Defender SmartScreen or an antivirus flag Altair?",
+                    "Altair App Store is 100% open-source and currently unsigned until OV/Trusted code signing is funded. Every official release is scanned by ClamAV and VirusTotal v3 in GitHub Actions and ships with SHA256SUMS.txt plus GitHub SLSA Build Provenance attestations so you can verify exact binary hashes before running.",
+                ),
+                (
+                    "Why do some apps ask for UAC Admin while Scoop installs do not?",
+                    "Machine-wide installers (Chocolatey or All-Users WinGet installers) require Administrator privileges, which Altair batches cleanly through a single UAC prompt using altair-elevator.exe. User-scoped Scoop packages install cleanly into your user folder without touching Administrator permissions.",
+                ),
+                (
+                    "What are 'Unmanaged' apps and how can I track updates via GitHub?",
+                    "Unmanaged apps are programs found in Windows Add/Remove Programs that weren't matched to WinGet, Scoop, or Chocolatey. Open any Unmanaged app's Details page (or click Track GitHub in Library) to link its GitHub repository (owner/repo). GitHub Releases checks use HTTPS directly—Git for Windows does not need to be installed.",
+                ),
+                (
+                    "What is the difference between Queue Terminal, Activity Logs, and Diagnostic Logs?",
+                    "The Activity Queue Terminal shows live streaming CLI output for active tasks; Persistent Activity Logs (auto-pruned after 15 days by default, configurable in Settings → Logs & Queue) record historical installs, updates, and setting edits; Diagnostic Logs store runtime crash/tracing files.",
+                ),
+                (
+                    "Why did a package fail with 0x8A150114 or warn '! Host Changed'?",
+                    "WinGet error 0x8A150114 means the publisher's manifest sets UpgradeBehavior: deny—use Clean Upgrade in the Queue row to replace cleanly. '! Host Changed' alerts you when a Scoop or WinGet package's download domain changed between versions.",
+                ),
+                (
+                    "How does Clean Uninstall protect shared apps and user folders?",
+                    "After uninstalling an app, Altair scans AppData and read-only ProgramData while cross-checking remaining installed software and running processes. NTFS junctions and symlinks are always refused, shared publisher directories default unchecked, and only your checked Safe folders are removed.",
+                ),
+            ];
 
-    sticky_page(header, body, cx)
+            div()
+                .p_5()
+                .rounded(px(12.0))
+                .bg(cx.theme().popover)
+                .border_1()
+                .border_color(cx.theme().border)
+                .child(
+                    v_flex()
+                        .gap_3()
+                        .child(
+                            v_flex()
+                                .gap_0p5()
+                                .child(
+                                    h_flex()
+                                        .gap_2()
+                                        .items_center()
+                                        .child(
+                                            div()
+                                                .text_base()
+                                                .font_semibold()
+                                                .text_color(cx.theme().foreground)
+                                                .child(state.t("support-faq-title")),
+                                        )
+                                        .child(badge_pill(
+                                            &format!("{} topics", faqs.len()),
+                                            cx.theme().accent,
+                                            cx.theme().accent.opacity(0.14),
+                                        )),
+                                )
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(cx.theme().muted_foreground)
+                                        .child(state.t("support-faq-subtitle")),
+                                ),
+                        )
+                        .children(faqs.iter().enumerate().map(|(idx, (q, a))| {
+                            let expanded = state.support_faq_expanded == Some(idx);
+                            let v_faq = view.clone();
+                            let border = cx.theme().border;
+                            let accent = cx.theme().accent;
+                            div()
+                                .id(SharedString::from(format!("sup-faq-{idx}")))
+                                .p_3p5()
+                                .rounded(px(10.0))
+                                .bg(cx.theme().secondary)
+                                .border_1()
+                                .border_color(if expanded {
+                                    accent.opacity(0.55)
+                                } else {
+                                    border.opacity(0.75)
+                                })
+                                .cursor_pointer()
+                                .hover(move |s| s.border_color(accent.opacity(0.5)))
+                                .on_click(move |_, _, cx| {
+                                    v_faq.update(cx, |app, cx| {
+                                        app.state.support_faq_expanded =
+                                            if app.state.support_faq_expanded == Some(idx) {
+                                                None
+                                            } else {
+                                                Some(idx)
+                                            };
+                                        cx.notify();
+                                    });
+                                })
+                                .child(
+                                    v_flex()
+                                        .gap_2()
+                                        .child(
+                                            h_flex()
+                                                .justify_between()
+                                                .items_center()
+                                                .gap_3()
+                                                .child(
+                                                    div()
+                                                        .flex_1()
+                                                        .text_sm()
+                                                        .font_medium()
+                                                        .text_color(cx.theme().foreground)
+                                                        .child(*q),
+                                                )
+                                                .child(
+                                                    Icon::new(if expanded {
+                                                        IconName::ChevronUp
+                                                    } else {
+                                                        IconName::ChevronDown
+                                                    })
+                                                    .xsmall()
+                                                    .text_color(cx.theme().muted_foreground),
+                                                ),
+                                        )
+                                        .when(expanded, |this| {
+                                            this.child(
+                                                div()
+                                                    .pt_1()
+                                                    .border_t_1()
+                                                    .border_color(border.opacity(0.5))
+                                                    .text_xs()
+                                                    .text_color(cx.theme().muted_foreground)
+                                                    .child(*a),
+                                            )
+                                        }),
+                                )
+                        })),
+                )
+        });
+
+    sticky_page(
+        "scroll-support",
+        state.effective_reduced_motion(),
+        header,
+        body,
+        cx,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -215,31 +474,39 @@ fn action_card(
         btn.outline()
     };
 
-    hover_card_div(id, cx).p_5().rounded(px(12.0)).child(
-        v_flex()
-            .gap_3()
-            .justify_between()
-            .child(
-                v_flex()
-                    .gap_1p5()
-                    .child(
-                        div()
-                            .text_base()
-                            .font_semibold()
-                            .text_color(cx.theme().foreground)
-                            .child(title.to_string()),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(cx.theme().muted_foreground)
-                            .child(desc.to_string()),
-                    ),
-            )
-            .child(
-                h_flex()
-                    .justify_start()
-                    .child(btn.on_click(move |_, _, cx| cx.open_url(target_url))),
-            ),
-    )
+    hover_card_div(id, cx)
+        .p_5()
+        .rounded(px(12.0))
+        .cursor_pointer()
+        .on_click(move |_, _, cx| cx.open_url(target_url))
+        .child(
+            v_flex()
+                .gap_3()
+                .justify_between()
+                .child(
+                    v_flex()
+                        .gap_1p5()
+                        .child(
+                            div()
+                                .text_base()
+                                .font_semibold()
+                                .text_color(cx.theme().foreground)
+                                .child(title.to_string()),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(desc.to_string()),
+                        ),
+                )
+                .child(
+                    h_flex()
+                        .justify_start()
+                        .child(btn.on_click(move |_, _, cx| {
+                            cx.stop_propagation();
+                            cx.open_url(target_url);
+                        })),
+                ),
+        )
 }

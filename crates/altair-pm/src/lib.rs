@@ -23,8 +23,10 @@ pub mod winget;
 
 pub use choco::{ChocoProvider, parse_choco_outdated_output};
 pub use cleanup::{
-    LeftoverConfidence, LeftoverEntry, normalize_verbatim_path, revalidate_and_remove_leftover,
-    scan_leftovers, scan_leftovers_in_roots, validate_candidate_within_roots,
+    InstalledComponentRef, LeftoverConfidence, LeftoverEntry, LeftoverSafety, LeftoverScanRoot,
+    normalize_verbatim_path, revalidate_and_remove_leftover, scan_leftovers,
+    scan_leftovers_in_root_specs, scan_leftovers_in_roots, scan_leftovers_with_context,
+    validate_candidate_within_roots,
 };
 pub use cli_path::{
     append_dir_to_path, current_exe_dir, is_cli_in_user_path, path_contains_dir,
@@ -37,9 +39,11 @@ pub use deps::{
 pub use elevated::{ElevatedBatchEvent, ElevatedCommandSpec, run_elevated_batch};
 pub use export::{export_powershell_bootstrap, export_winget_import_json};
 pub use github::{
-    GitHubReleaseAsset, GitHubReleaseInfo, extract_sha256_from_release_body, fetch_latest_release,
-    find_checksum_asset, parse_winget_installer_sha256, pick_windows_asset,
-    resolve_release_asset_sha256,
+    GitHubCheckOutcome, GitHubReleaseAsset, GitHubReleaseInfo, GitHubRepoSearchHit,
+    check_github_repo_update, download_github_release_asset, extract_github_portable_zip,
+    extract_sha256_from_release_body, fetch_latest_release, fetch_trusted_release_bytes,
+    find_checksum_asset, is_version_newer_loose, parse_winget_installer_sha256, pick_windows_asset,
+    resolve_release_asset_sha256, search_github_repositories,
 };
 pub use guards::{
     ConnectivityState, GuardBlock, GuardStatus, check_internet_connectivity, evaluate_guards,
@@ -49,16 +53,18 @@ pub use guards::{
 pub use powershell::{find_pwsh7_path, is_pwsh7_executable, resolve_powershell_exe};
 pub use process::{strip_ansi_escapes, validate_package_identifier, validate_scoop_target};
 pub use provider::{
-    InstallRequest, PackageProvider, PackageUpdateInfo, ProgressEvent, ProviderError, concise_error,
+    InstallRequest, InventoryScanReport, PackageProvider, PackageUpdateInfo, ProgressEvent,
+    ProviderDiagnosticEntry, ProviderError, ProviderHealthState, concise_error,
 };
-pub use registry::{normalize_app_name, scan_registry_installed_apps};
+pub use registry::{normalize_app_name, scan_registry_github_hints, scan_registry_installed_apps};
 pub use scheduler::{BACKGROUND_TASK_NAME, os_animations_disabled, sync_background_scheduler};
 pub use scoop::ScoopProvider;
 pub use self_update::{
-    SelfUpdateRelease, check_for_altair_update, cleanup_self_update_leftovers,
+    AltairInstallChannel, SelfUpdateRelease, check_for_altair_update,
+    cleanup_self_update_leftovers, current_altair_install_channel, detect_altair_install_channel,
     download_and_verify_self_update, install_downloaded_update_and_relaunch, is_newer_version,
-    parse_semver, parse_semver_tuple, parse_sha256sums_for, pick_self_update_asset,
-    validate_release_asset_url, verify_sha256_bytes,
+    launch_scoop_altair_update_and_relaunch, parse_semver, parse_semver_tuple,
+    parse_sha256sums_for, pick_self_update_asset, validate_release_asset_url, verify_sha256_bytes,
 };
 pub use shortcuts_guard::{
     ShortcutSnapshot, capture_shortcut_snapshot, diff_new_shortcuts, prune_new_shortcuts,
@@ -79,10 +85,11 @@ pub use windows_startup::{
 };
 pub use winget::{
     WingetPinEntry, WingetProvider, WingetSearchHit, classify_winget_status, extract_mb_downloaded,
-    extract_url_host, format_winget_error_message, parse_winget_installer_url,
-    parse_winget_list_table, parse_winget_pin_table, parse_winget_search_table,
-    parse_winget_upgrade_table, parse_winget_versions_table, read_msi_failure_detail,
-    run_install_hook, winget_hresult_hint,
+    extract_url_host, format_winget_error_message, is_chocolatey_winget_conflict,
+    is_clean_upgrade_error, parse_winget_installer_url, parse_winget_list_table,
+    parse_winget_pin_table, parse_winget_search_table, parse_winget_upgrade_table,
+    parse_winget_versions_table, read_msi_failure_detail, run_install_hook,
+    try_parse_winget_list_table, try_parse_winget_upgrade_table, winget_hresult_hint,
 };
 
 use altair_core::{CatalogApp, InstallScope, InstalledApp};
@@ -149,7 +156,12 @@ pub fn is_known_self_updating_id(package_id: &str) -> bool {
             | "dropbox.dropbox"
             | "github.githubdesktop"
             | "epicgames.epicgameslauncher"
-    )
+    ) || altair_core::is_altair_package_id(&lower)
+}
+
+/// Returns `true` when `app` represents Altair App Store itself across WinGet, Scoop, or Registry.
+pub fn is_altair_app_record(app: &InstalledApp) -> bool {
+    app.is_altair_app()
 }
 
 /// Merges Registry ARP entries with `winget list`, `winget upgrade`, and curated catalog adoption matching.
@@ -184,10 +196,22 @@ pub fn merge_installed_inventory(
     }
 
     let mut catalog_by_winget: HashMap<String, &CatalogApp> = HashMap::new();
+    let mut catalog_by_scoop: HashMap<String, &CatalogApp> = HashMap::new();
+    let mut catalog_by_choco: HashMap<String, &CatalogApp> = HashMap::new();
     let mut catalog_by_norm_name: HashMap<String, &CatalogApp> = HashMap::new();
     for app in curated_apps {
         if let Some(wg) = &app.sources.winget {
             catalog_by_winget.insert(wg.to_ascii_lowercase(), app);
+        }
+        if let Some(sc) = &app.sources.scoop {
+            let lower = sc.to_ascii_lowercase();
+            catalog_by_scoop.insert(lower.clone(), app);
+            if let Some((_, bare)) = lower.split_once('/') {
+                catalog_by_scoop.entry(bare.to_string()).or_insert(app);
+            }
+        }
+        if let Some(ch) = &app.sources.choco {
+            catalog_by_choco.insert(ch.to_ascii_lowercase(), app);
         }
         catalog_by_norm_name.insert(normalize_app_name(&app.name), app);
     }
@@ -240,7 +264,33 @@ pub fn merge_installed_inventory(
         if let Some(upd) = updates_by_source_id.get(&(app.source, app.id.to_ascii_lowercase())) {
             app.available_version = Some(upd.available_version.clone());
         }
-        if let Some(wg_id) = app.winget_id.as_ref().map(|s| s.to_ascii_lowercase()) {
+        let is_non_winget_pm = matches!(
+            app.source,
+            altair_core::PackageSourceKind::Scoop | altair_core::PackageSourceKind::Chocolatey
+        );
+        let native_key = app.id.to_ascii_lowercase();
+        let matched_cat = match app.source {
+            altair_core::PackageSourceKind::Scoop => catalog_by_scoop
+                .get(&native_key)
+                .copied()
+                .or_else(|| catalog_by_norm_name.get(&norm).copied()),
+            altair_core::PackageSourceKind::Chocolatey => catalog_by_choco
+                .get(&native_key)
+                .copied()
+                .or_else(|| catalog_by_norm_name.get(&norm).copied()),
+            _ => app
+                .winget_id
+                .as_deref()
+                .and_then(|wg| catalog_by_winget.get(&wg.to_ascii_lowercase()).copied())
+                .or_else(|| catalog_by_norm_name.get(&norm).copied()),
+        };
+
+        if let Some(wg_id) = app
+            .winget_id
+            .as_ref()
+            .filter(|_| !is_non_winget_pm)
+            .map(|s| s.to_ascii_lowercase())
+        {
             if app.available_version.is_none()
                 && let Some(upd) = updates_by_id.get(&wg_id)
             {
@@ -249,25 +299,25 @@ pub fn merge_installed_inventory(
             if is_known_self_updating_id(&wg_id) {
                 app.is_self_updating = true;
             }
-            if let Some(cat) = catalog_by_winget.get(&wg_id) {
-                app.catalog_slug = Some(cat.slug.clone());
-                app.is_self_updating = app.is_self_updating || cat.self_updating;
-                if app.publisher.is_empty() {
-                    app.publisher = cat.publisher.clone();
-                }
-            }
-        } else if let Some(cat) = catalog_by_norm_name.get(&norm) {
+        }
+        if let Some(cat) = matched_cat {
             app.catalog_slug = Some(cat.slug.clone());
-            app.winget_id = cat.sources.winget.clone();
-            app.is_self_updating = cat.self_updating
-                || cat
-                    .sources
-                    .winget
+            // Never overwrite Scoop/Chocolatey identifiers with a WinGet ID from the catalog.
+            if !is_non_winget_pm && app.winget_id.is_none() {
+                app.winget_id = cat.sources.winget.clone();
+            }
+            app.is_self_updating = app.is_self_updating
+                || cat.self_updating
+                || app
+                    .winget_id
                     .as_deref()
                     .is_some_and(is_known_self_updating_id);
             if app.publisher.is_empty() {
                 app.publisher = cat.publisher.clone();
             }
+        }
+        if is_altair_app_record(&app) {
+            app.is_self_updating = true;
         }
         merged.push(app);
     }
@@ -287,6 +337,9 @@ pub fn merge_installed_inventory(
                     .winget
                     .as_deref()
                     .is_some_and(is_known_self_updating_id);
+        }
+        if is_altair_app_record(&reg) {
+            reg.is_self_updating = true;
         }
         merged.push(reg);
     }
@@ -555,5 +608,145 @@ mod tests {
             "7zip.install",
             None
         ));
+    }
+
+    #[test]
+    fn merge_preserves_native_ids_for_scoop_and_chocolatey_catalog_matches() {
+        let curated = vec![CatalogApp {
+            slug: "git".into(),
+            name: "Git".into(),
+            publisher: "The Git Development Community".into(),
+            summary: String::new(),
+            description: String::new(),
+            categories: vec![],
+            tags: vec![],
+            badges: vec![],
+            license: String::new(),
+            homepage: String::new(),
+            repository: None,
+            version: "2.48.0".into(),
+            size_mb: None,
+            installer_type: String::new(),
+            self_updating: false,
+            no_admin_required: false,
+            sources: altair_core::PackageSources {
+                winget: Some("Git.Git".into()),
+                scoop: Some("main/git".into()),
+                choco: Some("git".into()),
+                github_repo: None,
+                portable_available: true,
+            },
+            media: altair_core::AppMedia::default(),
+            is_curated: true,
+            popularity_score: 100,
+            updated_at: None,
+        }];
+        let scoop_git = InstalledApp {
+            id: "git".into(),
+            name: "git".into(),
+            publisher: "Scoop".into(),
+            installed_version: "2.47.0".into(),
+            available_version: Some("2.48.0".into()),
+            source: PackageSourceKind::Scoop,
+            winget_id: None,
+            catalog_slug: None,
+            install_location: None,
+            uninstall_command: None,
+            install_scope: Some(InstallScope::User),
+            is_pinned: false,
+            is_ignored: false,
+            is_self_updating: false,
+            estimated_size_kb: None,
+            install_date: None,
+        };
+        let wg_git = InstalledApp {
+            id: "Git.Git".into(),
+            name: "Git".into(),
+            publisher: "Git".into(),
+            installed_version: "2.47.0".into(),
+            available_version: Some("2.48.0".into()),
+            source: PackageSourceKind::Winget,
+            winget_id: Some("Git.Git".into()),
+            catalog_slug: None,
+            install_location: None,
+            uninstall_command: None,
+            install_scope: Some(InstallScope::Machine),
+            is_pinned: false,
+            is_ignored: false,
+            is_self_updating: false,
+            estimated_size_kb: None,
+            install_date: None,
+        };
+
+        let merged = merge_installed_inventory(vec![scoop_git, wg_git], vec![], vec![], &curated);
+        assert_eq!(merged.len(), 2);
+        let scoop_res = merged
+            .iter()
+            .find(|a| a.source == PackageSourceKind::Scoop)
+            .unwrap();
+        assert_eq!(scoop_res.catalog_slug.as_deref(), Some("git"));
+        assert_eq!(scoop_res.winget_id, None);
+        assert_eq!(scoop_res.effective_package_id(), "git");
+
+        let wg_res = merged
+            .iter()
+            .find(|a| a.source == PackageSourceKind::Winget)
+            .unwrap();
+        assert_eq!(wg_res.catalog_slug.as_deref(), Some("git"));
+        assert_eq!(wg_res.effective_package_id(), "Git.Git");
+    }
+
+    #[test]
+    fn is_altair_app_detects_winget_scoop_and_name_without_false_positives() {
+        let make = |id: &str, name: &str, source: PackageSourceKind| InstalledApp {
+            id: id.into(),
+            name: name.into(),
+            publisher: String::new(),
+            installed_version: "0.5.7".into(),
+            available_version: None,
+            source,
+            winget_id: (source == PackageSourceKind::Winget).then(|| id.into()),
+            catalog_slug: None,
+            install_location: None,
+            uninstall_command: None,
+            install_scope: None,
+            is_pinned: false,
+            is_ignored: false,
+            is_self_updating: false,
+            estimated_size_kb: None,
+            install_date: None,
+        };
+
+        assert!(is_altair_app_record(&make(
+            "Mayank.Altair",
+            "Altair App Store",
+            PackageSourceKind::Winget
+        )));
+        assert!(is_altair_app_record(&make(
+            "dcryptoniun.AltairAppStore",
+            "Altair",
+            PackageSourceKind::Winget
+        )));
+        assert!(is_altair_app_record(&make(
+            "altair",
+            "altair",
+            PackageSourceKind::Scoop
+        )));
+        assert!(is_altair_app_record(&make(
+            "ARP\\Altair",
+            "Altair App Store",
+            PackageSourceKind::Unknown
+        )));
+        // Regression guard: Chrome/Discord must not match is_altair_app_record.
+        assert!(!is_altair_app_record(&make(
+            "Discord.Discord",
+            "Discord",
+            PackageSourceKind::Winget
+        )));
+        assert!(!is_altair_app_record(&make(
+            "Google.Chrome",
+            "Google Chrome",
+            PackageSourceKind::Winget
+        )));
     }
 }

@@ -4,7 +4,7 @@ impl AltairApp {
     pub(super) fn render_sidebar(&self, cx: &mut Context<Self>) -> AnyElement {
         let collapsed = self.state.sidebar_collapsed;
         let view = cx.entity();
-        let update_count = self.state.actionable_updates().len();
+        let update_count = self.state.actionable_updates_count();
         let active_queue = self
             .state
             .queue
@@ -13,7 +13,8 @@ impl AltairApp {
             .count();
 
         let nav_item = |label: String, icon: IconName, target: Screen, badge: Option<usize>| {
-            let active = self.state.screen == target;
+            let active = self.state.screen == target
+                || (target == Screen::Support && self.state.screen == Screen::Logs);
             let is_updates = target == Screen::Updates;
             let is_queue = target == Screen::Queue;
             let v = view.clone();
@@ -170,24 +171,12 @@ impl AltairApp {
                             IconName::Inbox,
                             Screen::Queue,
                             Some(active_queue),
-                        ))
-                        .child(nav_item(
-                            self.state.t("nav-logs"),
-                            IconName::ScrollText,
-                            Screen::Logs,
-                            None,
                         )),
                 ),
             )
             .child(
                 SidebarGroup::new(self.state.t("nav-section-app")).child(
                     AltairSidebarMenu::new()
-                        .child(nav_item(
-                            self.state.t("nav-changelog"),
-                            IconName::Sparkles,
-                            Screen::Changelog,
-                            self.state.has_ready_self_update_badge(),
-                        ))
                         .child(nav_item(
                             self.state.t("nav-settings"),
                             IconName::Settings,
@@ -201,10 +190,10 @@ impl AltairApp {
                             None,
                         ))
                         .child(nav_item(
-                            self.state.t("nav-sponsor"),
-                            IconName::Heart,
-                            Screen::Sponsor,
-                            None,
+                            self.state.t("nav-about"),
+                            IconName::Info,
+                            Screen::About,
+                            self.state.has_ready_self_update_badge(),
                         )),
                 ),
             )
@@ -297,7 +286,7 @@ impl AltairApp {
                                         .tooltip("Support open-source Altair App Store development")
                                         .on_click(move |_, _, cx| {
                                             v_sup.update(cx, |app, cx| {
-                                                app.navigate(Screen::Sponsor, cx);
+                                                app.navigate(Screen::About, cx);
                                             });
                                         }),
                                 ),
@@ -492,7 +481,7 @@ impl AltairApp {
         view: &Entity<Self>,
         cx: &App,
     ) -> Option<AnyElement> {
-        if self.state.screen == Screen::Changelog {
+        if self.state.screen == Screen::About {
             return None;
         }
         let SelfUpdateStatus::ReadyToInstall { release, .. } = &self.state.self_update else {
@@ -529,7 +518,8 @@ impl AltairApp {
                             .label("Changelog")
                             .on_click(move |_, _, cx| {
                                 v_chg.update(cx, |app, cx| {
-                                    app.navigate(Screen::Changelog, cx);
+                                    app.state.about_changelog_expanded = true;
+                                    app.navigate(Screen::About, cx);
                                 });
                             }),
                     )
@@ -566,6 +556,13 @@ impl AltairApp {
             return None;
         }
         let total_mb = entries.iter().map(|e| e.size_bytes).sum::<u64>() as f64 / (1024.0 * 1024.0);
+        let safe_selected = entries.iter().filter(|e| e.can_delete()).count();
+        let selected_mb = entries
+            .iter()
+            .filter(|e| e.can_delete())
+            .map(|e| e.size_bytes)
+            .sum::<u64>() as f64
+            / (1024.0 * 1024.0);
         let v_del = view.clone();
         let v_lib = view.clone();
         let v_dis = view.clone();
@@ -586,8 +583,8 @@ impl AltairApp {
                     .font_semibold()
                     .text_color(cx.theme().foreground)
                     .child(format!(
-                        "Clean Uninstall: {} leftover folder(s) found for {app_name} ({total_mb:.2} MB).",
-                        entries.len()
+                        "Clean Uninstall ({app_name}): {} folder(s) scanned ({total_mb:.2} MB) • {safe_selected} safe/selected ({selected_mb:.2} MB)",
+                        entries.len(),
                     )),
             )
             .child(
@@ -609,25 +606,27 @@ impl AltairApp {
                         Button::new("gl-clean-library")
                             .outline()
                             .xsmall()
-                            .label("Review in Library")
+                            .label("Review & Choose")
                             .on_click(move |_, _, cx| {
                                 v_lib.update(cx, |app, cx| {
                                     app.navigate(Screen::Library, cx);
                                 });
                             }),
                     )
-                    .child(
-                        Button::new("gl-clean-delete")
-                            .danger()
-                            .xsmall()
-                            .icon(IconName::Trash)
-                            .label("Delete Leftovers")
-                            .on_click(move |_, window, cx| {
-                                v_del.update(cx, |app, cx| {
-                                    app.delete_previewed_leftovers(window, cx);
-                                });
-                            }),
-                    ),
+                    .when(safe_selected > 0, |b| {
+                        b.child(
+                            Button::new("gl-clean-delete")
+                                .danger()
+                                .xsmall()
+                                .icon(IconName::Trash)
+                                .label(format!("Delete Selected ({safe_selected})"))
+                                .on_click(move |_, window, cx| {
+                                    v_del.update(cx, |app, cx| {
+                                        app.delete_previewed_leftovers(window, cx);
+                                    });
+                                }),
+                        )
+                    }),
             );
         Some(animate_pop_in(
             "cleanup-banner-anim",

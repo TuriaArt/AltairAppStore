@@ -1,21 +1,23 @@
 use crate::app::AltairApp;
-use crate::components::{animate_fade, badge_pill, loading_banner};
-use crate::state::{AltairState, AppDetailTab, MediaSource};
+use crate::components::{badge_pill, loading_banner};
+use crate::state::{AppDetailTab, MediaSource};
 use crate::toasts::ToastLevel;
-use altair_core::{CatalogApp, PackageSourceKind};
+use altair_core::{CatalogApp, InstalledApp, PackageSourceKind};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::input::Input;
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 /// Screen 3: Detailed App View with Split Install options, Release Notes, Version Picker, and Gallery.
 pub(super) fn render_detail_tab_body(
-    state: &AltairState,
+    app_root: &AltairApp,
     app: &CatalogApp,
     view: Entity<AltairApp>,
     cx: &App,
 ) -> AnyElement {
+    let state = &app_root.state;
     let card = div()
         .p_5()
         .rounded(px(12.0))
@@ -49,9 +51,15 @@ pub(super) fn render_detail_tab_body(
                     )
                 })
                 .when_some(
-                    app.sources.preferred(&state.settings.source_priority),
-                    |this, (src, id)| {
-                        let is_installed = state.find_installed_for_app(app).is_some();
+                    state
+                        .find_installed_for_app(app)
+                        .map(|inst| (inst.source, inst.effective_package_id().to_string(), true))
+                        .or_else(|| {
+                            app.sources
+                                .preferred(&state.settings.source_priority)
+                                .map(|(src, id)| (src, id.to_string(), false))
+                        }),
+                    |this, (src, id, is_installed)| {
                         let action = if is_installed {
                             match src {
                                 PackageSourceKind::Winget => format!(
@@ -302,38 +310,311 @@ pub(super) fn render_detail_tab_body(
                 card.child("No GitHub Releases repository linked for this package.")
             }
         }
-        AppDetailTab::Sources => card.child(
-            v_flex()
-                .gap_3()
-                .child(source_row(
-                    app,
-                    PackageSourceKind::Winget,
-                    app.sources.winget.as_deref(),
-                    view.clone(),
-                    cx,
-                ))
-                .child(source_row(
-                    app,
-                    PackageSourceKind::Scoop,
-                    app.sources.scoop.as_deref(),
-                    view.clone(),
-                    cx,
-                ))
-                .child(source_row(
-                    app,
-                    PackageSourceKind::Chocolatey,
-                    app.sources.choco.as_deref(),
-                    view.clone(),
-                    cx,
-                ))
-                .child(source_row(
-                    app,
-                    PackageSourceKind::GitHub,
-                    app.sources.github_repo.as_deref(),
-                    view,
-                    cx,
-                )),
-        ),
+        AppDetailTab::Sources => {
+            let installed_entries = state.find_all_installed_for_app(app);
+            let primary_inst = installed_entries.first().copied();
+            let pkg_key = primary_inst
+                .map(|i| i.effective_package_id().to_string())
+                .or_else(|| app.sources.preferred(&state.settings.source_priority).map(|(_, id)| id.to_string()))
+                .unwrap_or_else(|| app.slug.clone());
+            let installed_ver = primary_inst
+                .map(|i| i.installed_version.clone())
+                .unwrap_or_default();
+            let current_linked_repo = primary_inst
+                .and_then(|i| state.custom_or_catalog_github_repo(i))
+                .or_else(|| app.sources.github_repo.clone());
+            let suggested_hint = primary_inst
+                .and_then(|i| state.suggested_github_hint_for(i))
+                .map(str::to_string);
+            let status_note = state.github_repo_statuses.get(&pkg_key).cloned();
+            let is_checking_gh = state.checking_github_repo.as_deref() == Some(pkg_key.as_str());
+            let slug_for_save = app.slug.clone();
+            let slug_for_unlink = app.slug.clone();
+            let slug_for_chk = app.slug.clone();
+            let slug_for_hint = app.slug.clone();
+            let app_name_search = app.name.clone();
+            let key_save = pkg_key.clone();
+            let key_unlink = pkg_key.clone();
+            let key_chk = pkg_key.clone();
+            let key_hint = pkg_key.clone();
+            let ver_save = installed_ver.clone();
+            let ver_unlink = installed_ver.clone();
+            let ver_chk = installed_ver.clone();
+            let ver_hint = installed_ver;
+            let repo_for_chk = current_linked_repo.clone();
+
+            let v_save = view.clone();
+            let v_unlink = view.clone();
+            let v_chk = view.clone();
+            let v_hint = view.clone();
+            let v_find = view.clone();
+            let v_enable_gh = view.clone();
+
+            card.child(
+                v_flex()
+                    .gap_3()
+                    .child(source_row(
+                        app,
+                        PackageSourceKind::Winget,
+                        app.sources.winget.as_deref(),
+                        &installed_entries,
+                        view.clone(),
+                        cx,
+                    ))
+                    .child(source_row(
+                        app,
+                        PackageSourceKind::Scoop,
+                        app.sources.scoop.as_deref(),
+                        &installed_entries,
+                        view.clone(),
+                        cx,
+                    ))
+                    .child(source_row(
+                        app,
+                        PackageSourceKind::Chocolatey,
+                        app.sources.choco.as_deref(),
+                        &installed_entries,
+                        view.clone(),
+                        cx,
+                    ))
+                    .child(source_row(
+                        app,
+                        PackageSourceKind::GitHub,
+                        current_linked_repo.as_deref(),
+                        &installed_entries,
+                        view,
+                        cx,
+                    ))
+                    .child(
+                        div()
+                            .p_3()
+                            .rounded(px(10.0))
+                            .bg(cx.theme().secondary)
+                            .border_1()
+                            .border_color(cx.theme().border.opacity(0.8))
+                            .child(
+                                v_flex()
+                                    .gap_2p5()
+                                    .child(
+                                        h_flex()
+                                            .justify_between()
+                                            .items_center()
+                                            .flex_wrap()
+                                            .gap_2()
+                                            .child(
+                                                v_flex()
+                                                    .gap_0p5()
+                                                    .child(
+                                                        h_flex()
+                                                            .gap_2()
+                                                            .items_center()
+                                                            .child(
+                                                                div()
+                                                                    .text_xs()
+                                                                    .font_semibold()
+                                                                    .text_color(cx.theme().foreground)
+                                                                    .child("Track Updates via GitHub Releases"),
+                                                            )
+                                                            .child(badge_pill(
+                                                                "HTTPS API • No git.exe needed",
+                                                                cx.theme().accent,
+                                                                cx.theme().accent.opacity(0.14),
+                                                            )),
+                                                    )
+                                                    .child(
+                                                        div()
+                                                            .text_xs()
+                                                            .text_color(cx.theme().muted_foreground)
+                                                            .child("Link any GitHub repository (owner/repo or URL) to track & install releases for unmanaged or GitHub-hosted apps."),
+                                                    ),
+                                            ),
+                                    )
+                                    .when(!state.settings.enable_github_releases, |this| {
+                                        this.child(
+                                            h_flex()
+                                                .justify_between()
+                                                .items_center()
+                                                .px_3()
+                                                .py_2()
+                                                .rounded(px(8.0))
+                                                .bg(cx.theme().warning.opacity(0.14))
+                                                .border_1()
+                                                .border_color(cx.theme().warning.opacity(0.4))
+                                                .child(
+                                                    div()
+                                                        .text_xs()
+                                                        .text_color(cx.theme().foreground)
+                                                        .child("GitHub Releases source is currently disabled in Settings."),
+                                                )
+                                                .child(
+                                                    Button::new("det-gh-enable")
+                                                        .primary()
+                                                        .xsmall()
+                                                        .label("Enable GitHub Releases")
+                                                        .on_click(move |_, _, cx| {
+                                                            v_enable_gh.update(cx, |app, cx| {
+                                                                app.set_package_source_enabled(
+                                                                    PackageSourceKind::GitHub,
+                                                                    true,
+                                                                    cx,
+                                                                );
+                                                            });
+                                                        }),
+                                                ),
+                                        )
+                                    })
+                                    .child(
+                                        h_flex()
+                                            .gap_2()
+                                            .items_center()
+                                            .flex_wrap()
+                                            .child(
+                                                div()
+                                                    .flex_1()
+                                                    .min_w(px(240.0))
+                                                    .child(Input::new(&app_root.detail_github_repo_input).small()),
+                                            )
+                                            .child(
+                                                Button::new("det-gh-save")
+                                                    .primary()
+                                                    .xsmall()
+                                                    .icon(IconName::Check)
+                                                    .label("Save Repo")
+                                                    .on_click(move |_, window, cx| {
+                                                        let k = key_save.clone();
+                                                        let s = slug_for_save.clone();
+                                                        let v = ver_save.clone();
+                                                        v_save.update(cx, |app, cx| {
+                                                            app.set_custom_github_repo_link(
+                                                                &k,
+                                                                &s,
+                                                                &v,
+                                                                None,
+                                                                Some(window),
+                                                                cx,
+                                                            );
+                                                        });
+                                                    }),
+                                            )
+                                            .when_some(repo_for_chk, |this, repo| {
+                                                this.child(
+                                                    Button::new("det-gh-check")
+                                                        .outline()
+                                                        .xsmall()
+                                                        .icon(IconName::RefreshCw)
+                                                        .loading(is_checking_gh)
+                                                        .label("Check Releases")
+                                                        .on_click(move |_, _, cx| {
+                                                            let k = key_chk.clone();
+                                                            let s = slug_for_chk.clone();
+                                                            let v = ver_chk.clone();
+                                                            let r = repo.clone();
+                                                            v_chk.update(cx, |app, cx| {
+                                                                app.check_single_github_repo_update(
+                                                                    &k, &r, &v, &s, cx,
+                                                                );
+                                                            });
+                                                        }),
+                                                )
+                                            })
+                                            .child(
+                                                Button::new("det-gh-find")
+                                                    .outline()
+                                                    .xsmall()
+                                                    .icon(IconName::Search)
+                                                    .label("Find on GitHub")
+                                                    .on_click(move |_, window, cx| {
+                                                        let q = app_name_search.clone();
+                                                        v_find.update(cx, |app, cx| {
+                                                            app.search_github_for_app_name(&q, window, cx);
+                                                        });
+                                                    }),
+                                            )
+                                            .when(
+                                                state
+                                                    .settings
+                                                    .custom_github_repo_for(&pkg_key)
+                                                    .is_some(),
+                                                |this| {
+                                                    this.child(
+                                                        Button::new("det-gh-unlink")
+                                                            .danger()
+                                                            .ghost()
+                                                            .xsmall()
+                                                            .icon(IconName::Trash)
+                                                            .label("Unlink")
+                                                            .on_click(move |_, window, cx| {
+                                                                let k = key_unlink.clone();
+                                                                let s = slug_for_unlink.clone();
+                                                                let v = ver_unlink.clone();
+                                                                v_unlink.update(cx, |app, cx| {
+                                                                    app.set_custom_github_repo_link(
+                                                                        &k,
+                                                                        &s,
+                                                                        &v,
+                                                                        Some(""),
+                                                                        Some(window),
+                                                                        cx,
+                                                                    );
+                                                                });
+                                                            }),
+                                                    )
+                                                },
+                                            ),
+                                    )
+                                    .when_some(suggested_hint, |this, hint| {
+                                        if current_linked_repo.is_none() {
+                                            let hint_use = hint.clone();
+                                            this.child(
+                                                h_flex()
+                                                    .gap_2()
+                                                    .items_center()
+                                                    .child(
+                                                        div()
+                                                            .text_xs()
+                                                            .text_color(cx.theme().muted_foreground)
+                                                            .child(format!("Detected in Windows Registry metadata: {hint}")),
+                                                    )
+                                                    .child(
+                                                        Button::new("det-gh-use-hint")
+                                                            .outline()
+                                                            .xsmall()
+                                                            .icon(IconName::Link2)
+                                                            .label(format!("Track {hint_use}"))
+                                                            .on_click(move |_, window, cx| {
+                                                                let k = key_hint.clone();
+                                                                let s = slug_for_hint.clone();
+                                                                let v = ver_hint.clone();
+                                                                let h = hint_use.clone();
+                                                                v_hint.update(cx, |app, cx| {
+                                                                    app.set_custom_github_repo_link(
+                                                                        &k,
+                                                                        &s,
+                                                                        &v,
+                                                                        Some(&h),
+                                                                        Some(window),
+                                                                        cx,
+                                                                    );
+                                                                });
+                                                            }),
+                                                    ),
+                                            )
+                                        } else {
+                                            this
+                                        }
+                                    })
+                                    .when_some(status_note, |this, note| {
+                                        this.child(
+                                            div()
+                                                .text_xs()
+                                                .text_color(cx.theme().primary)
+                                                .child(format!("Status: {note}")),
+                                        )
+                                    }),
+                            ),
+                    ),
+            )
+        }
         AppDetailTab::Specs => card.child(
             v_flex()
                 .gap_2()
@@ -367,25 +648,31 @@ pub(super) fn render_detail_tab_body(
                 )),
         ),
     };
-    animate_fade(
-        format!("det-tab-{}-{:?}", app.slug, state.detail_tab),
-        state.effective_reduced_motion(),
-        tab_body,
-    )
+    tab_body.into_any_element()
 }
 
 fn source_row(
     app: &CatalogApp,
     kind: PackageSourceKind,
     id: Option<&str>,
+    installed_entries: &[&InstalledApp],
     view: Entity<AltairApp>,
     cx: &App,
 ) -> Stateful<Div> {
     let can_install = id.is_some()
         && matches!(
             kind,
-            PackageSourceKind::Winget | PackageSourceKind::Scoop | PackageSourceKind::Chocolatey
+            PackageSourceKind::Winget
+                | PackageSourceKind::Scoop
+                | PackageSourceKind::Chocolatey
+                | PackageSourceKind::GitHub
         );
+    let installed_here = installed_entries.iter().find(|i| i.source == kind).copied();
+    let other_installed: Vec<&str> = installed_entries
+        .iter()
+        .filter(|i| i.source != kind)
+        .map(|i| i.source.display_name())
+        .collect();
     let pkg_id = id.map(str::to_string);
     let app_clone = app.clone();
 
@@ -399,17 +686,38 @@ fn source_row(
         .rounded(px(8.0))
         .bg(elevated)
         .border_1()
-        .border_color(cx.theme().border.opacity(0.6))
+        .border_color(if installed_here.is_some() {
+            cx.theme().success.opacity(0.45)
+        } else {
+            cx.theme().border.opacity(0.6)
+        })
         .hover(move |s| s.border_color(primary.opacity(0.45)).shadow_sm())
         .child(
             v_flex()
                 .gap_0p5()
                 .child(
-                    div()
-                        .text_sm()
-                        .font_medium()
-                        .text_color(cx.theme().foreground)
-                        .child(kind.display_name()),
+                    h_flex()
+                        .gap_2()
+                        .items_center()
+                        .child(
+                            div()
+                                .text_sm()
+                                .font_medium()
+                                .text_color(cx.theme().foreground)
+                                .child(kind.display_name()),
+                        )
+                        .when_some(installed_here, |this, inst| {
+                            let ver_lbl = if inst.installed_version.is_empty() {
+                                "Installed".to_string()
+                            } else {
+                                format!("Installed v{}", inst.installed_version)
+                            };
+                            this.child(badge_pill(
+                                &ver_lbl,
+                                cx.theme().success,
+                                cx.theme().success.opacity(0.16),
+                            ))
+                        }),
                 )
                 .child(
                     div()
@@ -421,12 +729,31 @@ fn source_row(
         .when(can_install, |this| {
             let pid = pkg_id.unwrap_or_default();
             let a = app_clone.clone();
+            let btn_label = if installed_here.is_some() {
+                format!("Reinstall via {}", kind.display_name())
+            } else if !other_installed.is_empty() {
+                format!("Install Side-by-Side ({})", kind.display_name())
+            } else {
+                format!("Install via {}", kind.display_name())
+            };
+            let tip = if installed_here.is_some() {
+                format!("Reinstall {} from this active source", kind.display_name())
+            } else if !other_installed.is_empty() {
+                format!(
+                    "Currently installed via {}; clicking installs an additional copy via {}",
+                    other_installed.join(", "),
+                    kind.display_name()
+                )
+            } else {
+                format!("Install {} using {}", app.name, kind.display_name())
+            };
             this.child(
                 Button::new(SharedString::from(format!("src-inst-{kind:?}")))
                     .outline()
                     .xsmall()
                     .icon(IconName::Download)
-                    .label(format!("Install via {}", kind.display_name()))
+                    .label(btn_label)
+                    .tooltip(tip)
                     .on_click(move |_, window, cx| {
                         let pkg = pid.clone();
                         let app_ref = a.clone();

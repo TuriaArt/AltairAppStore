@@ -4,7 +4,8 @@
 #>
 param(
     [switch]$SkipBuild,
-    [string]$OutputDir = "dist"
+    [string]$OutputDir = "dist",
+    [switch]$RequireInno7
 )
 
 $ErrorActionPreference = "Stop"
@@ -21,8 +22,8 @@ try {
     $Tag = "v$Version"
 
     if (-not $SkipBuild) {
-        Write-Host "Building release binary (cargo build --release -p altair-app)..." -ForegroundColor Cyan
-        cargo build --release -p altair-app
+        Write-Host "Building release binary (cargo build --release --locked -p altair-app)..." -ForegroundColor Cyan
+        cargo build --release --locked -p altair-app
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
 
@@ -58,21 +59,66 @@ try {
 
     Compress-Archive -Path (Join-Path $StageDir "*") -DestinationPath (Join-Path $DistAbs $PortableName) -Force
 
-    $IsccCmd = Get-Command "ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+    function Get-InnoDetectedMajorAndLabel([string]$isccPath) {
+        $dir = Split-Path $isccPath -Parent
+        $hasX64Stub = Test-Path (Join-Path $dir "Setup.e64")
+        $unins = Join-Path $dir "unins000.exe"
+        $uninsVer = if (Test-Path $unins) {
+            (Get-Item $unins).VersionInfo.ProductVersion.Trim()
+        } else {
+            ""
+        }
+        $isInno7 = $uninsVer.StartsWith("7.") -or $hasX64Stub -or ($dir -match 'Inno Setup 7')
+        $label = if ($uninsVer) {
+            "v$uninsVer"
+        } elseif ($isInno7) {
+            "Inno Setup 7"
+        } else {
+            "Inno Setup 6"
+        }
+        return @{ IsInno7 = $isInno7; Label = $label }
+    }
+
+    $Inno7Candidates = @(
+        $env:ALTAIR_ISCC_PATH,
+        "$env:ProgramFiles\Inno Setup 7\ISCC.exe",
+        "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe",
+        "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe"
+    ) | Where-Object { $_ -and (Test-Path $_) }
+    $IsccCmd = $Inno7Candidates | Select-Object -First 1
+
     if (-not $IsccCmd) {
-        $Candidates = @(
+        $PathIscc = Get-Command "ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+        if ($PathIscc) {
+            $pathInfo = Get-InnoDetectedMajorAndLabel $PathIscc
+            if (-not $RequireInno7 -or $pathInfo.IsInno7) {
+                $IsccCmd = $PathIscc
+            }
+        }
+    }
+
+    if (-not $IsccCmd -and -not $RequireInno7) {
+        $LegacyCandidates = @(
             "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
             "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
             "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
         )
-        $IsccCmd = $Candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+        $IsccCmd = $LegacyCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+        if ($IsccCmd) {
+            Write-Warning "Using legacy Inno Setup 6 at $IsccCmd; Inno Setup 7.1.1 (64-bit) is required for official releases."
+        }
     }
 
     if (-not $IsccCmd) {
-        throw "Inno Setup 6 (ISCC.exe) not found. Install via: winget install JRSoftware.InnoSetup (or choco install innosetup)"
+        throw "Inno Setup 7 (64-bit ISCC.exe) not found. Install via: winget install --id JRSoftware.InnoSetup.7 --version 7.1.1 --architecture x64 -e"
     }
 
-    Write-Host "Compiling Windows Setup Installer with $IsccCmd..." -ForegroundColor Cyan
+    $IsccInfo = Get-InnoDetectedMajorAndLabel $IsccCmd
+    if ($RequireInno7 -and -not $IsccInfo.IsInno7) {
+        throw "Inno Setup 7.x is required when -RequireInno7 is set, found '$($IsccInfo.Label)' at $IsccCmd"
+    }
+
+    Write-Host "Compiling Windows Setup Installer with $IsccCmd ($($IsccInfo.Label))..." -ForegroundColor Cyan
     $IssPath = Join-Path $RepoRoot "packaging\windows\altair-setup.iss"
     & $IsccCmd `
         "/DAppVersion=$Version" `

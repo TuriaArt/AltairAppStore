@@ -1,5 +1,6 @@
 use altair_core::{BadgeKind, CatalogApp, InstalledApp, QueueTask, QueueTaskKind, QueueTaskStatus};
 use gpui_kit::assets::IconName;
+use gpui_kit::base::InteractiveElementExt as _;
 use gpui_kit::component::animation::{EffectTransition, ease_out_cubic};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::progress::Progress;
@@ -57,13 +58,266 @@ pub fn dev_build_badge(id: impl Into<SharedString>, cx: &App) -> Stateful<Div> {
         .child("DEV")
 }
 
-/// Layouts any screen with a pinned non-scrolling header/filter bar above an independently scrollable body.
-pub fn sticky_page(header: impl IntoElement, body: impl IntoElement, cx: &App) -> Div {
-    sticky_page_with_footer(header, body, None, cx)
+/// Applies smooth frame-interpolated mouse-wheel scrolling to any vertical `ScrollHandle` container.
+///
+/// Touchpad / precision pixel deltas (`event.delta.precise()`) pass through untouched for native
+/// 1:1 scrolling, while discrete mouse wheel ticks (`ScrollDelta::Lines`) ease smoothly at monitor
+/// refresh rate unless `reduced_motion` is active.
+#[derive(Default)]
+struct SmoothScrollAnimState {
+    target_y: Option<f32>,
+    last_step_y: Option<f32>,
+    last_frame_at: Option<std::time::Instant>,
+    animating: bool,
 }
 
-/// Layouts any screen with a pinned header, an independently scrollable body, and an optional pinned footer.
+fn step_smooth_scroll_frame(
+    handle: ScrollHandle,
+    state: std::rc::Rc<std::cell::RefCell<SmoothScrollAnimState>>,
+    window: &mut Window,
+) {
+    let max_scroll = handle.max_offset().y.as_f32().max(0.0);
+    if max_scroll <= 0.0 {
+        let mut st = state.borrow_mut();
+        st.target_y = None;
+        st.last_step_y = None;
+        st.last_frame_at = None;
+        st.animating = false;
+        return;
+    }
+
+    let current = handle.offset();
+    let cur_y = current.y.as_f32().clamp(-max_scroll, 0.0);
+
+    let (clamped_target, last_step_y, last_frame_at) = {
+        let st = state.borrow();
+        let Some(target) = st.target_y else {
+            drop(st);
+            state.borrow_mut().animating = false;
+            return;
+        };
+        (
+            target.clamp(-max_scroll, 0.0),
+            st.last_step_y,
+            st.last_frame_at,
+        )
+    };
+
+    // If the user dragged the scrollbar thumb or jumped elsewhere mid-glide, yield immediately.
+    if let Some(prev_y) = last_step_y
+        && (cur_y - prev_y).abs() > 3.0
+    {
+        let mut st = state.borrow_mut();
+        st.target_y = None;
+        st.last_step_y = None;
+        st.last_frame_at = None;
+        st.animating = false;
+        return;
+    }
+
+    let now = std::time::Instant::now();
+    let dt = last_frame_at
+        .map(|prev| now.saturating_duration_since(prev).as_secs_f32())
+        .unwrap_or(1.0 / 60.0)
+        .clamp(0.001, 0.05);
+    let alpha = 1.0 - (-22.0 * dt).exp();
+
+    let diff = clamped_target - cur_y;
+    if diff.abs() < 0.5 {
+        handle.set_offset(point(current.x, px(clamped_target)));
+        let mut st = state.borrow_mut();
+        st.target_y = None;
+        st.last_step_y = None;
+        st.last_frame_at = None;
+        st.animating = false;
+        window.refresh();
+        return;
+    }
+
+    let next_y = (cur_y + diff * alpha).clamp(-max_scroll, 0.0);
+    handle.set_offset(point(current.x, px(next_y)));
+    {
+        let mut st = state.borrow_mut();
+        st.last_step_y = Some(next_y);
+        st.last_frame_at = Some(now);
+    }
+    window.refresh();
+    window.on_next_frame(move |window, _cx| {
+        step_smooth_scroll_frame(handle, state, window);
+    });
+}
+
+/// Attaches smooth mouse-wheel interpolation to a scrollable child element backed by `handle`.
+pub fn attach_smooth_scroll<E: StatefulInteractiveElement>(
+    element: E,
+    id: impl Into<ElementId>,
+    handle: ScrollHandle,
+    reduced_motion: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> E {
+    let smooth_state = window
+        .use_keyed_state((id.into(), "smooth-wheel"), cx, |_, _| {
+            std::rc::Rc::new(std::cell::RefCell::new(SmoothScrollAnimState::default()))
+        })
+        .read(cx)
+        .clone();
+
+    element.on_scroll(move |event: &ScrollEvent, window, cx| {
+        if reduced_motion || event.delta.precise() || event.modifiers.control {
+            let mut st = smooth_state.borrow_mut();
+            st.target_y = None;
+            st.last_step_y = None;
+            st.last_frame_at = None;
+            return;
+        }
+        let delta_px = event.delta.pixel_delta(px(36.0));
+        if delta_px.y.as_f32().abs() < 0.1 {
+            return;
+        }
+        let max_scroll = handle.max_offset().y.as_f32().max(0.0);
+        if max_scroll <= 0.0 {
+            return;
+        }
+        let cur_y = handle.offset().y.as_f32().clamp(-max_scroll, 0.0);
+        let mut st = smooth_state.borrow_mut();
+        let base_y = st.target_y.filter(|_| st.animating).unwrap_or(cur_y);
+        let new_target = (base_y + delta_px.y.as_f32()).clamp(-max_scroll, 0.0);
+        if (new_target - cur_y).abs() < 0.2 && !st.animating {
+            st.target_y = None;
+            st.last_step_y = None;
+            st.last_frame_at = None;
+            return;
+        }
+        st.target_y = Some(new_target);
+        let start_loop = !st.animating;
+        if start_loop {
+            st.animating = true;
+            st.last_step_y = Some(cur_y);
+            st.last_frame_at = Some(std::time::Instant::now());
+        }
+        drop(st);
+        cx.stop_propagation();
+        if start_loop {
+            let h = handle.clone();
+            let s = smooth_state.clone();
+            window.on_next_frame(move |window, _cx| {
+                step_smooth_scroll_frame(h, s, window);
+            });
+        }
+    })
+}
+
+#[derive(IntoElement)]
+struct SmoothVerticalContainer {
+    id: ElementId,
+    reduced_motion: bool,
+    top_padding: bool,
+    body: AnyElement,
+}
+
+impl RenderOnce for SmoothVerticalContainer {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let scroll_handle = window
+            .use_keyed_state((self.id.clone(), "scroll-handle"), cx, |_, _| {
+                ScrollHandle::default()
+            })
+            .read(cx)
+            .clone();
+
+        // Keep `flex_none` + `h_auto` + `min_h_full` so Taffy measures natural height and overflows `scroll_area`.
+        let content = attach_smooth_scroll(
+            v_flex()
+                .id((self.id.clone(), "content"))
+                .flex_none()
+                .w_full()
+                .h_auto()
+                .min_h_full()
+                .when(self.top_padding, |this| this.pt_4())
+                .when(!self.top_padding, |this| this.pr_3())
+                .gap_4()
+                .child(self.body),
+            self.id.clone(),
+            scroll_handle.clone(),
+            self.reduced_motion,
+            window,
+            cx,
+        );
+
+        let scroll_area = div()
+            .id((self.id.clone(), "area"))
+            .size_full()
+            .flex()
+            .flex_col()
+            .overflow_y_scroll()
+            .lock_scroll_axis()
+            .track_scroll(&scroll_handle)
+            .child(content);
+
+        div()
+            .id(self.id.clone())
+            .relative()
+            .w_full()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .overflow_hidden()
+            .child(gpui_kit::base::ScrollBounce::new(
+                (self.id, "bounce"),
+                &scroll_handle,
+                scroll_area,
+            ))
+            .vertical_scrollbar(&scroll_handle)
+    }
+}
+
+/// Layouts any screen with a pinned non-scrolling header above a screen-isolated smooth-scrolling body.
+pub fn sticky_page(
+    scroll_id: &'static str,
+    reduced_motion: bool,
+    header: impl IntoElement,
+    body: impl IntoElement,
+    cx: &App,
+) -> Div {
+    sticky_page_with_footer(scroll_id, reduced_motion, header, body, None, cx)
+}
+
+/// Layouts any screen with a pinned non-scrolling header and a caller-provided scrollable viewport (e.g. `VirtualList`).
+pub fn sticky_page_viewport(
+    header: impl IntoElement,
+    viewport_body: impl IntoElement,
+    cx: &App,
+) -> Div {
+    v_flex()
+        .size_full()
+        .min_h_0()
+        .gap_0()
+        .child(
+            div()
+                .flex_shrink_0()
+                .w_full()
+                .pb_3()
+                .border_b_1()
+                .border_color(cx.theme().border.opacity(0.65))
+                .child(header),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_h_0()
+                .w_full()
+                .pt_4()
+                .flex()
+                .flex_col()
+                .child(viewport_body),
+        )
+}
+
+/// Layouts any screen with a pinned header, an independently smooth-scrollable body, and an optional pinned footer.
 pub fn sticky_page_with_footer(
+    scroll_id: &'static str,
+    reduced_motion: bool,
     header: impl IntoElement,
     body: impl IntoElement,
     footer: Option<AnyElement>,
@@ -82,16 +336,12 @@ pub fn sticky_page_with_footer(
                 .border_color(cx.theme().border.opacity(0.65))
                 .child(header),
         )
-        .child(
-            v_flex()
-                .flex_1()
-                .min_h_0()
-                .w_full()
-                .overflow_y_scrollbar()
-                .pt_4()
-                .gap_4()
-                .child(body),
-        )
+        .child(SmoothVerticalContainer {
+            id: ElementId::Name(SharedString::from(scroll_id)),
+            reduced_motion,
+            top_padding: true,
+            body: body.into_any_element(),
+        })
         .when_some(footer, |this, footer_el| {
             this.child(
                 div()
@@ -216,7 +466,7 @@ pub fn badge_pill(label: &str, text_color: Hsla, bg_color: Hsla) -> Div {
         .child(label.to_string())
 }
 
-/// Applies a subtle fade + gentle vertical slide-in entrance transition unless reduced motion is active.
+/// Applies a crisp opacity settle on screen switches without delaying layout or blocking interaction.
 pub fn animate_enter(
     id: impl Into<SharedString>,
     reduced_motion: bool,
@@ -225,10 +475,9 @@ pub fn animate_enter(
     if reduced_motion {
         element.into_any_element()
     } else {
-        EffectTransition::new(Duration::from_millis(160))
+        EffectTransition::new(Duration::from_millis(65))
             .ease(ease_out_cubic)
-            .slide_y(px(5.0), px(0.0))
-            .fade(0.0, 1.0)
+            .fade(0.85, 1.0)
             .apply(element, id.into())
             .into_any_element()
     }
@@ -243,9 +492,9 @@ pub fn animate_pop_in(
     if reduced_motion {
         element.into_any_element()
     } else {
-        EffectTransition::new(Duration::from_millis(130))
+        EffectTransition::new(Duration::from_millis(140))
             .ease(ease_out_cubic)
-            .slide_y(px(4.0), px(0.0))
+            .slide_y(px(5.0), px(0.0))
             .fade(0.0, 1.0)
             .apply(element, id.into())
             .into_any_element()
@@ -257,7 +506,7 @@ pub fn hover_card_div(id: impl Into<SharedString>, cx: &App) -> Stateful<Div> {
     selectable_hover_row(id, false, cx)
 }
 
-/// Applies subtle hover and selection styling uniformly to list rows and selectable cards.
+/// Applies subtle hover, press, and selection styling uniformly to list rows and selectable cards.
 pub fn selectable_hover_row(
     id: impl Into<SharedString>,
     selected: bool,
@@ -282,11 +531,12 @@ pub fn selectable_hover_row(
             s.bg(if selected {
                 elevated
             } else {
-                elevated.opacity(0.65)
+                elevated.opacity(0.7)
             })
-            .border_color(primary.opacity(if selected { 0.75 } else { 0.45 }))
+            .border_color(primary.opacity(if selected { 0.8 } else { 0.55 }))
             .shadow_sm()
         })
+        .active(move |s| s.opacity(0.95).border_color(primary.opacity(0.85)))
 }
 
 /// Applies a pure opacity fade-in transition without altering layout coordinates.
@@ -298,7 +548,7 @@ pub fn animate_fade(
     if reduced_motion {
         element.into_any_element()
     } else {
-        EffectTransition::new(Duration::from_millis(150))
+        EffectTransition::new(Duration::from_millis(140))
             .ease(ease_out_cubic)
             .fade(0.0, 1.0)
             .apply(element, id.into())
@@ -342,6 +592,8 @@ pub fn active_task_pill(task: &QueueTask, cx: &App) -> Div {
         .py_1()
         .rounded(px(8.0))
         .bg(color.opacity(0.16))
+        .border_1()
+        .border_color(color.opacity(0.32))
         .text_color(color)
         .text_xs()
         .font_semibold()
@@ -469,7 +721,12 @@ pub fn render_app_card_with_selection(
         .cursor_pointer()
         .hover(move |s| {
             s.bg(elevated)
-                .border_color(primary.opacity(0.45))
+                .border_color(primary.opacity(0.58))
+                .shadow_md()
+        })
+        .active(move |s| {
+            s.bg(elevated.opacity(0.92))
+                .border_color(primary.opacity(0.82))
                 .shadow_sm()
         })
         .tooltip({
@@ -581,7 +838,9 @@ pub fn render_app_card_with_selection(
                 .child(
                     h_flex()
                         .gap_1p5()
-                        .flex_wrap()
+                        .overflow_hidden()
+                        .h(px(22.0))
+                        .items_center()
                         .when(app.has_badge(BadgeKind::Foss), |this| {
                             this.child(badge_pill("FOSS", success, success.opacity(0.14)))
                         })
@@ -642,17 +901,20 @@ pub fn filter_chip_with_hint(
         .border_1()
         .border_color(if active { primary } else { border })
         .bg(if active { primary } else { elevated })
+        .when(active, |b| b.shadow_sm())
         .text_color(if active { primary_fg } else { fg })
         .text_xs()
         .font_medium()
         .hover(move |s| {
-            s.border_color(if active {
-                primary
+            s.bg(if active {
+                primary.opacity(0.9)
             } else {
-                primary.opacity(0.6)
+                elevated.opacity(0.82)
             })
-            .opacity(0.94)
+            .border_color(primary.opacity(if active { 1.0 } else { 0.65 }))
+            .shadow_sm()
         })
+        .active(move |s| s.opacity(0.84))
         .when_some(hint_owned, |this, text| {
             this.tooltip(move |window, cx| Tooltip::new(text.clone()).build(window, cx))
         })

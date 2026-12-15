@@ -10,7 +10,8 @@ pub mod theme;
 
 pub use audit::{
     AuditCategory, AuditLevel, AuditLogEntry, MAX_AUDIT_ENTRIES, append_audit_entry,
-    clear_audit_log, format_audit_export_text, load_audit_entries,
+    atomic_replace_file, clear_audit_log, compact_audit_log_if_needed, format_audit_export_text,
+    load_audit_entries, prune_audit_log_by_age,
 };
 pub use bundle::{
     AltairBundle, BundleAppEntry, BundleMeta, delete_custom_pack, load_custom_packs,
@@ -23,7 +24,7 @@ pub use i18n::{
 pub use models::{
     AppMedia, BadgeKind, CatalogApp, CatalogQuery, CatalogSort, Category, InstalledApp,
     InstallerTech, PackageSourceKind, PackageSources, QueueTask, QueueTaskKind, QueueTaskStatus,
-    StarterPack,
+    StarterPack, is_altair_package_id, is_altair_target,
 };
 pub use settings::{
     AltairSettings, AppPaths, BackdropMode, CardDensity, InstallScope, KeyboardShortcuts,

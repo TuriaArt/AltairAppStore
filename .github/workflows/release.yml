@@ -180,33 +180,91 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           cargo build --release --locked -p altair-app
 
-      - name: Ensure Inno Setup 6 is installed
+      - name: Ensure Inno Setup 7.1.1 (64-bit) is installed
         run: |
-          $isccPaths = @(
-            (Get-Command ISCC.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source),
-            "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
-            "C:\Program Files\Inno Setup 6\ISCC.exe"
-          ) | Where-Object { $_ -and (Test-Path $_) }
+          $PSNativeCommandUseErrorActionPreference = $true
+          $targetVersion = "7.1.1"
+          $expectedSha256 = "8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0"
+          $installerUrl = "https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe"
+          $inno7Candidates = @(
+            "C:\Program Files\Inno Setup 7\ISCC.exe",
+            "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe"
+          )
 
-          if (-not $isccPaths) {
-            choco upgrade innosetup -y --no-progress
-            if ($LASTEXITCODE -ne 0) {
-              Write-Warning "Chocolatey failed (exit $LASTEXITCODE); falling back to WinGet for Inno Setup 6..."
-              winget install --id JRSoftware.InnoSetup -e --silent --accept-package-agreements --accept-source-agreements
-              if ($LASTEXITCODE -ne 0) {
-                throw "Failed to install Inno Setup 6 via both Chocolatey and WinGet."
+          function Find-TargetInno7 {
+            foreach ($path in $inno7Candidates) {
+              if (-not (Test-Path $path)) { continue }
+              $dir = Split-Path $path -Parent
+              $hasX64Stub = Test-Path (Join-Path $dir "Setup.e64")
+              $unins = Join-Path $dir "unins000.exe"
+              $uninsVer = if (Test-Path $unins) {
+                (Get-Item $unins).VersionInfo.ProductVersion.Trim()
+              } else {
+                ""
+              }
+              if ($hasX64Stub -and $uninsVer.StartsWith($targetVersion)) {
+                return @{ Path = $path; Version = $uninsVer }
               }
             }
-          } else {
-            Write-Host "Found existing Inno Setup compiler at $($isccPaths[0])"
+            return $null
           }
+
+          $detected = Find-TargetInno7
+          if (-not $detected) {
+            Write-Host "Installing Inno Setup $targetVersion (64-bit) via WinGet..."
+            $PSNativeCommandUseErrorActionPreference = $false
+            winget install --id JRSoftware.InnoSetup.7 --version $targetVersion --architecture x64 -e --silent --accept-package-agreements --accept-source-agreements
+            $wgExit = $LASTEXITCODE
+            $PSNativeCommandUseErrorActionPreference = $true
+
+            $detected = Find-TargetInno7
+            if (-not $detected) {
+              Write-Warning "WinGet did not complete Inno Setup $targetVersion (exit $wgExit); trying Chocolatey..."
+              $PSNativeCommandUseErrorActionPreference = $false
+              choco upgrade innosetup --version=$targetVersion -y --no-progress
+              $chocoExit = $LASTEXITCODE
+              $PSNativeCommandUseErrorActionPreference = $true
+              $detected = Find-TargetInno7
+              if (-not $detected) {
+                Write-Warning "Chocolatey did not provide Inno Setup $targetVersion (exit $chocoExit); downloading verified official release..."
+                $tmpSetup = Join-Path $env:RUNNER_TEMP "innosetup-$targetVersion-x64.exe"
+                try {
+                  Invoke-WebRequest -Uri $installerUrl -OutFile $tmpSetup
+                  $actualSha = (Get-FileHash -Path $tmpSetup -Algorithm SHA256).Hash.ToLowerInvariant()
+                  if ($actualSha -ne $expectedSha256) {
+                    throw "SHA-256 mismatch for Inno Setup $targetVersion (expected $expectedSha256, got $actualSha)"
+                  }
+                  $proc = Start-Process -FilePath $tmpSetup -ArgumentList @(
+                    "/VERYSILENT",
+                    "/SUPPRESSMSGBOXES",
+                    "/NORESTART",
+                    "/ALLUSERS",
+                    '/DIR="C:\Program Files\Inno Setup 7"'
+                  ) -Wait -PassThru
+                  if ($proc.ExitCode -ne 0) {
+                    throw "Inno Setup $targetVersion installer failed with exit code $($proc.ExitCode)"
+                  }
+                } finally {
+                  Remove-Item $tmpSetup -ErrorAction SilentlyContinue
+                }
+                $detected = Find-TargetInno7
+              }
+            }
+          }
+
+          if (-not $detected -or -not $detected.Version.StartsWith($targetVersion)) {
+            $foundVer = if ($detected) { $detected.Version } else { "none" }
+            throw "Expected Inno Setup $targetVersion (64-bit), found '$foundVer'"
+          }
+          "ALTAIR_ISCC_PATH=$($detected.Path)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Host "Using Inno Setup $($detected.Version) (64-bit) at $($detected.Path)"
 
       - name: Package Setup Installer, Portable ZIP & SHA-256 checksums
         env:
           TAG: ${{ needs.detect-version-change.outputs.tag }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          & ./packaging/windows/build-installer.ps1 -SkipBuild -OutputDir "dist"
+          & ./packaging/windows/build-installer.ps1 -SkipBuild -OutputDir "dist" -RequireInno7
 
           $setupName = "altair-$env:TAG-windows-x64-setup.exe"
           $zipName = "altair-$env:TAG-windows-x64-portable.zip"
@@ -481,9 +539,11 @@ jobs:
             echo "Updated existing open packaging sync PR for ${BRANCH}."
           fi
 
-      - name: Check optional WinGet token availability
+      # Temporarily disabled while the initial Mayank.Altair submission PR in microsoft/winget-pkgs is pending review.
+      # Re-enable by restoring the original `if:` conditions on both steps below.
+      - name: Check optional WinGet token availability (Paused until initial winget-pkgs PR merges)
         id: winget_token
-        if: needs.build-and-publish-release.result == 'success' && needs.detect-version-change.outputs.is_prerelease != 'true'
+        if: false
         env:
           WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
         run: |
@@ -494,9 +554,9 @@ jobs:
             echo "WINGET_TOKEN secret is not configured; skipping winget-pkgs submission."
           fi
 
-      - name: Submit updated manifest to microsoft/winget-pkgs (new stable releases only)
-        if: needs.build-and-publish-release.result == 'success' && needs.detect-version-change.outputs.is_prerelease != 'true' && steps.winget_token.outputs.present == 'true'
-        uses: vedantmgoyal9/winget-releaser@main
+      - name: Submit updated manifest to microsoft/winget-pkgs (Paused until initial winget-pkgs PR merges)
+        if: false
+        uses: vedantmgoyal9/winget-releaser@b7370d4d152efdce803a26cc6ca9eee58cb2ad54 # v2
         with:
           identifier: Mayank.Altair
           version: ${{ needs.detect-version-change.outputs.version }}
