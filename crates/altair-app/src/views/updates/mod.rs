@@ -1,7 +1,10 @@
 use crate::app::AltairApp;
-use crate::components::{animate_pop_in, badge_pill, loading_banner, sticky_page};
+use crate::components::{
+    animate_pop_in, badge_pill, filter_chip_with_hint, loading_banner, sticky_page,
+};
 use crate::state::{AltairState, Screen, SelfUpdateStatus, SettingsTab};
-use altair_core::UpdateMode;
+use altair_core::{PackageSourceKind, UpdateMode};
+use altair_pm::ProviderHealthState;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::switch::Switch;
@@ -15,7 +18,16 @@ pub(crate) use suppressed::render_suppressed_updates_card;
 
 /// Screen 5: Updates & Auto-Update Center.
 pub fn render_updates(state: &AltairState, view: Entity<AltairApp>, cx: &App) -> impl IntoElement {
-    let updates = state.actionable_updates();
+    let all_updates = state.actionable_updates();
+    let updates: Vec<_> = all_updates
+        .iter()
+        .copied()
+        .filter(|app| {
+            state
+                .update_provider_filter
+                .is_none_or(|prov| app.effective_update_source() == prov)
+        })
+        .collect();
     let skipped_self_count = state.skipped_self_updaters_count();
     let suppressed_count = state.suppressed_updates_count();
     let v_check = view.clone();
@@ -47,7 +59,7 @@ pub fn render_updates(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
         .w_full()
         .when(state.scanning_inventory, |this| {
             this.child(loading_banner(
-                "Checking WinGet & package managers for available updates...",
+                "Scanning enabled package managers, global developer tools, and linked GitHub releases...",
                 cx,
             ))
         })
@@ -73,7 +85,7 @@ pub fn render_updates(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                                         .text_xl()
                                         .font_bold()
                                         .text_color(cx.theme().foreground)
-                                        .child(if updates.is_empty() {
+                                        .child(if all_updates.is_empty() {
                                             state.t("updates-all-up-to-date")
                                         } else {
                                             state.tf(
@@ -81,7 +93,7 @@ pub fn render_updates(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                                                 &[(
                                                     "count",
                                                     altair_core::FluentValue::from(
-                                                        updates.len() as i64,
+                                                        all_updates.len() as i64,
                                                     ),
                                                 )],
                                             )
@@ -107,7 +119,7 @@ pub fn render_updates(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                                         } else {
                                             state.t("updates-check-now")
                                         })
-                                        .tooltip("Refresh WinGet & Scoop upgrade lists right now")
+                                        .tooltip("Refresh enabled package managers and dev-tool upgrade lists right now")
                                         .on_click(move |_, _, cx| {
                                             v_check.update(cx, |app, cx| {
                                                 app.refresh_installed_inventory(true, cx)
@@ -122,8 +134,8 @@ pub fn render_updates(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                                         .collect();
                                     this.child(
                                         Button::new("upd-sel-all")
-                                            .ghost()
-                                            .xsmall()
+                                            .outline()
+                                            .small()
                                             .icon(IconName::Check)
                                             .label(state.t("action-select-all"))
                                             .tooltip("Select all pending updates for batch update or ignore")
@@ -231,10 +243,19 @@ pub fn render_updates(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                                     ))
                                 })
                                 .when(skipped_self_count > 0, |this| {
+                                    let skipped_list = state.skipped_self_updaters_summary();
+                                    let label = if skipped_list.len() == 1 {
+                                        format!("1 self-updater skipped: {}", skipped_list[0])
+                                    } else {
+                                        format!(
+                                            "{skipped_self_count} self-updater(s) skipped: {}",
+                                            skipped_list.join(", ")
+                                        )
+                                    };
                                     this.child(badge_pill(
-                                        &format!("{skipped_self_count} self-updater(s) skipped"),
-                                        cx.theme().muted_foreground,
-                                        cx.theme().secondary,
+                                        &label,
+                                        cx.theme().warning,
+                                        cx.theme().warning.opacity(0.14),
                                     ))
                                 })
                                 .when(
@@ -300,7 +321,7 @@ pub fn render_updates(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                                                 ),
                                             };
                                         let btn = Button::new("upd-self-update-btn")
-                                            .xsmall()
+                                            .small()
                                             .icon(IconName::Download)
                                             .loading(is_checking)
                                             .label(btn_lbl)
@@ -368,7 +389,7 @@ pub fn render_updates(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                                 .when(suppressed_count > 0 || state.show_ignored_updates, |this| {
                                     let active = state.show_ignored_updates;
                                     let btn = Button::new("upd-toggle-suppressed")
-                                        .xsmall()
+                                        .small()
                                         .icon(IconName::EyeOff)
                                         .label(format!("Ignored / Skipped ({suppressed_count})"))
                                         .tooltip("View and restore ignored packages or skipped update versions")
@@ -383,8 +404,8 @@ pub fn render_updates(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                                 })
                                 .child(
                                     Button::new("upd-recheck-guards")
-                                        .ghost()
-                                        .xsmall()
+                                        .outline()
+                                        .small()
                                         .icon(IconName::ShieldCheck)
                                         .label("Re-check Guards")
                                         .tooltip("Re-evaluate battery, network, fullscreen, and process guards")
@@ -396,11 +417,11 @@ pub fn render_updates(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                                 )
                                 .child(
                                     Button::new("upd-open-settings")
-                                        .ghost()
-                                        .xsmall()
+                                        .outline()
+                                        .small()
                                         .icon(IconName::Settings)
                                         .label("Settings")
-                                        .tooltip("Configure Auto-Update Policy, Smart Guards, and Ignored Updates")
+                                        .tooltip("Configure Auto-Update Policy and Smart Guards (ignored apps are in Settings → Ignore List)")
                                         .on_click(move |_, _, cx| {
                                             v_set.update(cx, |app, cx| {
                                                 app.state.settings_tab = SettingsTab::UpdatesGuards;
@@ -410,6 +431,225 @@ pub fn render_updates(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                                 ),
                         ),
                 ),
+        )
+        // Per-Provider Scan Health Strip & Filter
+        .when(
+            !state.scan_report.providers.is_empty() || state.settings.enable_github_releases,
+            |this| {
+                let v_all_prov = view.clone();
+                let v_gh_all = view.clone();
+                let all_active = state.update_provider_filter.is_none();
+                let total_cnt = all_updates.len();
+                let gh_upd_count = all_updates
+                    .iter()
+                    .filter(|a| a.effective_update_source() == PackageSourceKind::GitHub)
+                    .count();
+                let gh_filter_active = state.update_provider_filter == Some(PackageSourceKind::GitHub);
+                this.child(
+                    div()
+                        .px_4()
+                        .py_2p5()
+                        .rounded(px(12.0))
+                        .bg(cx.theme().popover)
+                        .border_1()
+                        .border_color(cx.theme().border)
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .flex_wrap()
+                                .items_center()
+                                .justify_between()
+                                .child(
+                                    h_flex()
+                                        .gap_1()
+                                        .flex_wrap()
+                                        .items_center()
+                                        .p_1()
+                                        .rounded(px(10.0))
+                                        .bg(cx.theme().secondary.opacity(0.45))
+                                        .border_1()
+                                        .border_color(cx.theme().border)
+                                        .child(filter_chip_with_hint(
+                                            "upd-prov-all",
+                                            &format!("All Providers ({total_cnt})"),
+                                            all_active,
+                                            None,
+                                            Some("Show pending updates across all enabled providers"),
+                                            cx,
+                                            move |_, cx| {
+                                                v_all_prov.update(cx, |app, cx| {
+                                                    app.state.update_provider_filter = None;
+                                                    cx.notify();
+                                                });
+                                            },
+                                        ))
+                                        .children(state.scan_report.providers.iter().filter(|e| {
+                                            let is_dev = e.source.is_dev_tool();
+                                            if e.inventory_state == ProviderHealthState::Disabled
+                                                && e.update_count == 0
+                                            {
+                                                return false;
+                                            }
+                                            if is_dev
+                                                && e.update_state == ProviderHealthState::Unavailable
+                                                && e.update_count == 0
+                                            {
+                                                return false;
+                                            }
+                                            true
+                                        }).map(|entry| {
+                                            let prov_src = entry.source;
+                                            let prov_cnt = all_updates
+                                                .iter()
+                                                .filter(|a| a.effective_update_source() == prov_src)
+                                                .count();
+                                            let active = state.update_provider_filter == Some(prov_src);
+                                            let is_failed = entry.update_state == ProviderHealthState::ScanFailed
+                                                || entry.inventory_state == ProviderHealthState::ScanFailed;
+                                            let is_degraded = is_failed
+                                                || matches!(
+                                                    entry.update_state,
+                                                    ProviderHealthState::Unavailable
+                                                        | ProviderHealthState::OfflineSkipped
+                                                );
+                                            let chip_label = if is_failed {
+                                                format!("{} ({prov_cnt}) • Failed", prov_src.display_name())
+                                            } else if is_degraded {
+                                                format!(
+                                                    "{} ({prov_cnt}) • {}",
+                                                    prov_src.display_name(),
+                                                    entry.update_state.label()
+                                                )
+                                            } else {
+                                                format!("{} ({prov_cnt})", prov_src.display_name())
+                                            };
+                                            let checked_suffix = entry
+                                                .last_checked_hms
+                                                .as_deref()
+                                                .map(|t| format!(" @ {t}"))
+                                                .unwrap_or_default();
+                                            let tip = entry
+                                                .error_summary
+                                                .clone()
+                                                .unwrap_or_else(|| {
+                                                    format!(
+                                                        "{}: {}{checked_suffix} (click to filter)",
+                                                        entry.label,
+                                                        entry.update_state.label()
+                                                    )
+                                                });
+                                            let v_filt = view.clone();
+                                            let v_retry = view.clone();
+                                            let retrying = state.retrying_provider == Some(prov_src);
+                                            h_flex()
+                                                .gap_1()
+                                                .items_center()
+                                                .child(filter_chip_with_hint(
+                                                    &format!("upd-prov-{prov_src:?}"),
+                                                    &chip_label,
+                                                    active,
+                                                    None,
+                                                    Some(&tip),
+                                                    cx,
+                                                    move |_, cx| {
+                                                        v_filt.update(cx, |app, cx| {
+                                                            app.state.update_provider_filter =
+                                                                if active { None } else { Some(prov_src) };
+                                                            cx.notify();
+                                                        });
+                                                    },
+                                                ))
+                                                .when(is_failed, |row| {
+                                                    row.child(
+                                                        Button::new(SharedString::from(format!(
+                                                            "upd-retry-{prov_src:?}"
+                                                        )))
+                                                        .danger()
+                                                        .outline()
+                                                        .small()
+                                                        .icon(IconName::RefreshCw)
+                                                        .loading(retrying)
+                                                        .tooltip(format!(
+                                                            "Retry {} scan only",
+                                                            prov_src.display_name()
+                                                        ))
+                                                        .on_click(move |_, _, cx| {
+                                                            v_retry.update(cx, |app, cx| {
+                                                                app.retry_provider_scan(prov_src, cx);
+                                                            });
+                                                        }),
+                                                    )
+                                                })
+                                        }))
+                                        .when(state.settings.enable_github_releases || gh_upd_count > 0, |row| {
+                                            let v_gh_filt = view.clone();
+                                            row.child(filter_chip_with_hint(
+                                                "upd-prov-GitHub",
+                                                &format!("GitHub Releases ({gh_upd_count})"),
+                                                gh_filter_active,
+                                                Some(IconName::Github),
+                                                Some("Filter to pending updates delivered via GitHub Releases"),
+                                                cx,
+                                                move |_, cx| {
+                                                    v_gh_filt.update(cx, |app, cx| {
+                                                        app.state.update_provider_filter =
+                                                            if gh_filter_active {
+                                                                None
+                                                            } else {
+                                                                Some(PackageSourceKind::GitHub)
+                                                            };
+                                                        cx.notify();
+                                                    });
+                                                },
+                                            ))
+                                        }),
+                                )
+                                .when(state.settings.enable_github_releases, |row| {
+                                    row.child(
+                                        h_flex()
+                                            .gap_2()
+                                            .items_center()
+                                            .when_some(
+                                                state.github_rate_limit_info.as_ref().filter(|info| {
+                                                    // Hide active healthy PAT quota pill in Updates to keep the strip clean
+                                                    !(info.contains("(PAT active")
+                                                        && !info.starts_with("PAT invalid")
+                                                        && !info.starts_with("0/"))
+                                                }),
+                                                |b, info| {
+                                                    let (fg, bg) = if info.starts_with("PAT invalid") {
+                                                        (cx.theme().danger, cx.theme().danger.opacity(0.16))
+                                                    } else if info.contains("(PAT active") {
+                                                        (cx.theme().success, cx.theme().success.opacity(0.16))
+                                                    } else {
+                                                        (cx.theme().muted_foreground, cx.theme().secondary)
+                                                    };
+                                                    b.child(badge_pill(info, fg, bg))
+                                                },
+                                            )
+                                            .child(
+                                                Button::new("upd-check-gh-all")
+                                                    .outline()
+                                                    .small()
+                                                    .icon(IconName::RefreshCw)
+                                                    .loading(state.checking_all_github_repos)
+                                                    .label(if state.checking_all_github_repos {
+                                                        "Checking GitHub..."
+                                                    } else {
+                                                        "Check GitHub Releases"
+                                                    })
+                                                    .tooltip("Force-refresh linked GitHub & AltairPortable release checks")
+                                                    .on_click(move |_, _, cx| {
+                                                        v_gh_all.update(cx, |app, cx| {
+                                                            app.check_custom_github_updates_with_options(true, cx);
+                                                        });
+                                                    }),
+                                            ),
+                                    )
+                                }),
+                        ),
+                )
+            },
         )
         .when(!state.selected_update_ids.is_empty(), |this| {
             let count = state.selected_update_ids.len();
@@ -494,12 +734,15 @@ pub fn render_updates(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                         div()
                             .text_sm()
                             .text_color(cx.theme().muted_foreground)
-                            .child(if suppressed_count > 0 {
+                            .child(if !all_updates.is_empty() && updates.is_empty() {
+                                "No pending updates match the selected provider filter. Click 'All Providers' above to view all updates."
+                                    .to_string()
+                            } else if suppressed_count > 0 {
                                 format!(
-                                    "No actionable WinGet updates detected ({suppressed_count} ignored or skipped item(s) hidden)."
+                                    "No actionable updates detected ({suppressed_count} ignored or skipped item(s) hidden)."
                                 )
                             } else {
-                                "No pending WinGet updates detected. Click 'Check Now' to scan installed packages."
+                                "No pending updates detected across enabled providers. Click 'Check Now' to rescan installed packages."
                                     .to_string()
                             }),
                     )

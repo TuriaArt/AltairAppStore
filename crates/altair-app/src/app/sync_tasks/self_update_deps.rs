@@ -311,14 +311,25 @@ impl AltairApp {
                     if self.state.active_task_for_installed(app).is_some() {
                         continue;
                     }
+                    let eff_src = app.effective_update_source();
                     let pkg_id = app.effective_package_id().to_string();
+                    let target_pkg_id = if eff_src == PackageSourceKind::GitHub
+                        && app.source != PackageSourceKind::GitHub
+                    {
+                        self.state
+                            .custom_or_catalog_github_repo(app)
+                            .unwrap_or_else(|| pkg_id.clone())
+                    } else {
+                        pkg_id.clone()
+                    };
                     let stopped_previously = self
                         .state
                         .queue
                         .iter()
                         .find(|t| {
                             t.kind == QueueTaskKind::Update
-                                && t.package_id.eq_ignore_ascii_case(&pkg_id)
+                                && (t.package_id.eq_ignore_ascii_case(&pkg_id)
+                                    || t.package_id.eq_ignore_ascii_case(&target_pkg_id))
                         })
                         .is_some_and(|latest| {
                             matches!(
@@ -336,16 +347,19 @@ impl AltairApp {
                     let prev_ver =
                         (!app.installed_version.is_empty()).then(|| app.installed_version.clone());
                     let needs_admin = !is_elevated
-                        && app.likely_requires_admin()
-                        && !matches!(app.source, PackageSourceKind::Scoop);
+                        && altair_pm::source_requires_elevation(
+                            eff_src,
+                            &target_pkg_id,
+                            app.install_scope,
+                        );
                     if needs_admin {
                         if auto_elevate {
                             elevated_batch.push(QueueTask {
                                 id: 0,
                                 app_slug: app.catalog_slug.clone(),
                                 app_name: app.name.clone(),
-                                package_id: pkg_id,
-                                source: app.source,
+                                package_id: target_pkg_id,
+                                source: eff_src,
                                 kind: QueueTaskKind::Update,
                                 status: QueueTaskStatus::Queued,
                                 cancelling: false,
@@ -365,8 +379,8 @@ impl AltairApp {
                     to_queue.push((
                         app.catalog_slug.clone(),
                         app.name.clone(),
-                        pkg_id,
-                        app.source,
+                        target_pkg_id,
+                        eff_src,
                         prev_ver,
                         app.install_scope,
                     ));
@@ -814,7 +828,40 @@ impl AltairApp {
             if let Ok(statuses) = rx.await {
                 let _ = this.update(cx, |app, cx| {
                     app.state.checking_pm_deps = false;
+                    let mut newly_enabled_dev = false;
+                    let is_installed = |kind: PackageManagerKind| {
+                        statuses.iter().any(|d| d.kind == kind && d.installed)
+                    };
+                    if !app.state.settings.dev_tools_initialized {
+                        app.state.settings.enable_npm = is_installed(PackageManagerKind::Node);
+                        app.state.settings.enable_pipx = is_installed(PackageManagerKind::Pipx);
+                        app.state.settings.enable_uv_tool = is_installed(PackageManagerKind::Uv);
+                        app.state.settings.enable_dotnet_tools =
+                            is_installed(PackageManagerKind::DotNet);
+                        app.state.settings.dev_tools_initialized = true;
+                        newly_enabled_dev = app.state.settings.enable_npm
+                            || app.state.settings.enable_pipx
+                            || app.state.settings.enable_uv_tool
+                            || app.state.settings.enable_dotnet_tools;
+                    }
+                    if !app.state.settings.dev_tools_v2_initialized {
+                        app.state.settings.enable_cargo = is_installed(PackageManagerKind::Cargo);
+                        app.state.settings.enable_bun = is_installed(PackageManagerKind::Bun);
+                        app.state.settings.enable_psgallery =
+                            is_installed(PackageManagerKind::PowerShell7)
+                                || is_installed(PackageManagerKind::WindowsPowerShell);
+                        app.state.settings.dev_tools_v2_initialized = true;
+                        app.state.save_settings();
+                        newly_enabled_dev |= app.state.settings.enable_cargo
+                            || app.state.settings.enable_bun
+                            || app.state.settings.enable_psgallery;
+                    } else if newly_enabled_dev {
+                        app.state.save_settings();
+                    }
                     app.state.pm_dependencies = statuses;
+                    if newly_enabled_dev && !app.state.scanning_inventory {
+                        app.refresh_installed_inventory(false, cx);
+                    }
                     cx.notify();
                 });
             }
@@ -870,6 +917,39 @@ impl AltairApp {
                                 Some(ToastLevel::Success),
                                 cx,
                             );
+                            match kind {
+                                PackageManagerKind::Node => {
+                                    app.state.settings.enable_npm = true;
+                                    app.state.settings.dev_tools_initialized = true;
+                                    app.state.save_settings();
+                                }
+                                PackageManagerKind::Pipx => {
+                                    app.state.settings.enable_pipx = true;
+                                    app.state.settings.dev_tools_initialized = true;
+                                    app.state.save_settings();
+                                }
+                                PackageManagerKind::Uv => {
+                                    app.state.settings.enable_uv_tool = true;
+                                    app.state.settings.dev_tools_initialized = true;
+                                    app.state.save_settings();
+                                }
+                                PackageManagerKind::DotNet => {
+                                    app.state.settings.enable_dotnet_tools = true;
+                                    app.state.settings.dev_tools_initialized = true;
+                                    app.state.save_settings();
+                                }
+                                PackageManagerKind::Cargo => {
+                                    app.state.settings.enable_cargo = true;
+                                    app.state.settings.dev_tools_v2_initialized = true;
+                                    app.state.save_settings();
+                                }
+                                PackageManagerKind::Bun => {
+                                    app.state.settings.enable_bun = true;
+                                    app.state.settings.dev_tools_v2_initialized = true;
+                                    app.state.save_settings();
+                                }
+                                _ => {}
+                            }
                             app.refresh_pm_dependencies(cx);
                             app.refresh_installed_inventory(false, cx);
                         }
@@ -936,6 +1016,14 @@ impl AltairApp {
                         &mut app.state.settings.tool_custom_paths.chocolatey
                     }
                     PackageManagerKind::Git => &mut app.state.settings.tool_custom_paths.git,
+                    PackageManagerKind::Node => &mut app.state.settings.tool_custom_paths.node,
+                    PackageManagerKind::Pipx => &mut app.state.settings.tool_custom_paths.pipx,
+                    PackageManagerKind::Uv => &mut app.state.settings.tool_custom_paths.uv,
+                    PackageManagerKind::DotNet => &mut app.state.settings.tool_custom_paths.dotnet,
+                    PackageManagerKind::Cargo => &mut app.state.settings.tool_custom_paths.cargo,
+                    PackageManagerKind::Bun => &mut app.state.settings.tool_custom_paths.bun,
+                    PackageManagerKind::Pip => &mut app.state.settings.tool_custom_paths.pip,
+                    PackageManagerKind::Vcpkg => &mut app.state.settings.tool_custom_paths.vcpkg,
                 };
                 *target = Some(clean.clone());
                 altair_pm::set_tool_custom_paths(app.state.settings.tool_custom_paths.clone());
@@ -963,6 +1051,14 @@ impl AltairApp {
             PackageManagerKind::Scoop => &mut self.state.settings.tool_custom_paths.scoop,
             PackageManagerKind::Chocolatey => &mut self.state.settings.tool_custom_paths.chocolatey,
             PackageManagerKind::Git => &mut self.state.settings.tool_custom_paths.git,
+            PackageManagerKind::Node => &mut self.state.settings.tool_custom_paths.node,
+            PackageManagerKind::Pipx => &mut self.state.settings.tool_custom_paths.pipx,
+            PackageManagerKind::Uv => &mut self.state.settings.tool_custom_paths.uv,
+            PackageManagerKind::DotNet => &mut self.state.settings.tool_custom_paths.dotnet,
+            PackageManagerKind::Cargo => &mut self.state.settings.tool_custom_paths.cargo,
+            PackageManagerKind::Bun => &mut self.state.settings.tool_custom_paths.bun,
+            PackageManagerKind::Pip => &mut self.state.settings.tool_custom_paths.pip,
+            PackageManagerKind::Vcpkg => &mut self.state.settings.tool_custom_paths.vcpkg,
         };
         *target = None;
         altair_pm::set_tool_custom_paths(self.state.settings.tool_custom_paths.clone());

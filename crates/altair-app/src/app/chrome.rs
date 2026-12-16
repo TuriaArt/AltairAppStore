@@ -5,6 +5,7 @@ impl AltairApp {
         let collapsed = self.state.sidebar_collapsed;
         let view = cx.entity();
         let update_count = self.state.actionable_updates_count();
+        let dup_count = self.state.duplicate_groups.len();
         let active_queue = self
             .state
             .queue
@@ -17,6 +18,7 @@ impl AltairApp {
                 || (target == Screen::Support && self.state.screen == Screen::Logs);
             let is_updates = target == Screen::Updates;
             let is_queue = target == Screen::Queue;
+            let is_library = target == Screen::Library;
             let v = view.clone();
             let mut item = SidebarMenuItem::new(label)
                 .icon(icon)
@@ -31,12 +33,16 @@ impl AltairApp {
             {
                 if is_updates {
                     collapsed_dot = Some(rgb(0xDC_26_26).into());
+                } else if is_library {
+                    collapsed_dot = Some(cx.theme().warning);
                 } else if is_queue {
                     collapsed_dot = Some(cx.theme().primary);
                 }
                 if !collapsed {
                     item = item.suffix(move |_, cx| {
-                        let text = if count > 99 {
+                        let text = if is_library {
+                            format!("{count} dup")
+                        } else if count > 99 {
                             "99+".to_string()
                         } else {
                             count.to_string()
@@ -55,12 +61,18 @@ impl AltairApp {
                             .border_color(rgba(0xFF_FF_FF_2A))
                             .bg(if is_updates {
                                 rgb(0xDC_26_26).into()
+                            } else if is_library {
+                                cx.theme().warning
                             } else {
                                 cx.theme().primary
                             })
                             .child(
                                 div()
-                                    .text_color(rgb(0xFF_FF_FF))
+                                    .text_color(if is_library {
+                                        rgb(0x18_18_1B).into()
+                                    } else {
+                                        Hsla::from(rgb(0xFF_FF_FF))
+                                    })
                                     .text_xs()
                                     .font_bold()
                                     .line_height(relative(1.0))
@@ -152,7 +164,7 @@ impl AltairApp {
                             self.state.t("nav-library"),
                             IconName::FolderOpen,
                             Screen::Library,
-                            None,
+                            (dup_count > 0).then_some(dup_count),
                         ))
                         .child(nav_item(
                             self.state.t("nav-startup"),
@@ -235,18 +247,12 @@ impl AltairApp {
         let v_sup = cx.entity();
         let shortcut_txt =
             KeyboardShortcuts::format_display(&self.state.settings.shortcuts.command_palette);
-        let palette_label = self.state.tf(
-            "tb-commands",
-            &[("shortcut", altair_core::FluentValue::from(shortcut_txt))],
+        let palette_tooltip =
+            format!("Command Palette ({shortcut_txt}) — jump to apps, screens, or actions");
+        let refresh_tooltip = format!(
+            "Rescan Windows installed apps and check pending updates ({})",
+            KeyboardShortcuts::format_display(&self.state.settings.shortcuts.refresh)
         );
-        let refresh_label = if self.state.scanning_inventory {
-            "Refreshing...".to_string()
-        } else {
-            format!(
-                "Refresh ({})",
-                KeyboardShortcuts::format_display(&self.state.settings.shortcuts.refresh)
-            )
-        };
 
         let search_width = self.state.settings.search_bar_width;
         let full_search = search_width == SearchBarWidth::FullWidth;
@@ -307,24 +313,55 @@ impl AltairApp {
                                 ),
                             ),
                     )
-                    // Center: configurable search input width
+                    // Center: configurable search input paired cleanly with icon-only Command Palette trigger
                     .child(
-                        div()
+                        h_flex()
                             .map(|d| match search_width {
-                                SearchBarWidth::Compact => d.w(px(360.0)).max_w(px(440.0)).flex_shrink(1.0),
+                                SearchBarWidth::Compact => d.w(px(380.0)).max_w(px(460.0)).flex_shrink(1.0),
                                 SearchBarWidth::Comfortable => {
-                                    d.w(px(520.0)).max_w(px(580.0)).flex_shrink(1.0)
+                                    d.w(px(540.0)).max_w(px(620.0)).flex_shrink(1.0)
                                 }
-                                SearchBarWidth::FullWidth => d.flex_1().min_w(px(220.0)),
+                                SearchBarWidth::FullWidth => d.flex_1().min_w(px(240.0)),
                             })
+                            .items_center()
+                            .gap_1()
+                            .p(px(2.0))
+                            .rounded(px(9.0))
+                            .bg(cx.theme().secondary.opacity(0.45))
+                            .border_1()
+                            .border_color(cx.theme().border)
                             .occlude()
                             .child(
-                                Input::new(&self.search_input)
-                                    .cleanable(true)
-                                    .prefix(Icon::new(IconName::Search).small()),
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .child(
+                                        Input::new(&self.search_input)
+                                            .cleanable(true)
+                                            .prefix(Icon::new(IconName::Search).small()),
+                                    ),
+                            )
+                            .child(
+                                Button::new("tb-palette")
+                                    .outline()
+                                    .small()
+                                    .icon(IconName::Terminal)
+                                    .tooltip(palette_tooltip)
+                                    .on_click(move |_, window, cx| {
+                                        v_pal.update(cx, |app, cx| {
+                                            app.state.command_palette_open =
+                                                !app.state.command_palette_open;
+                                            if app.state.command_palette_open {
+                                                app.palette_input
+                                                    .focus_handle(cx)
+                                                    .focus(window, cx);
+                                            }
+                                            cx.notify();
+                                        });
+                                    }),
                             ),
                     )
-                    // Right wing: Self-Update CTA (when available/ready) + Commands + Refresh
+                    // Right wing: Self-Update CTA (when available/ready) + Refresh
                     .child(
                         h_flex()
                             .when(!full_search, |this| this.flex_1().min_w_0())
@@ -438,33 +475,12 @@ impl AltairApp {
                                 this.child(animate_fade("tb-offline-anim", reduced, chip))
                             })
                             .child(
-                                Button::new("tb-palette")
-                                    .ghost()
-                                    .xsmall()
-                                    .icon(IconName::Terminal)
-                                    .label(palette_label)
-                                    .tooltip("Open Command Palette to jump to apps, screens, or actions")
-                                    .on_click(move |_, window, cx| {
-                                        v_pal.update(cx, |app, cx| {
-                                            app.state.command_palette_open =
-                                                !app.state.command_palette_open;
-                                            if app.state.command_palette_open {
-                                                app.palette_input
-                                                    .focus_handle(cx)
-                                                    .focus(window, cx);
-                                            }
-                                            cx.notify();
-                                        });
-                                    }),
-                            )
-                            .child(
                                 Button::new("tb-refresh")
-                                    .ghost()
-                                    .xsmall()
+                                    .outline()
+                                    .small()
                                     .icon(IconName::RefreshCw)
                                     .loading(self.state.scanning_inventory)
-                                    .label(refresh_label)
-                                    .tooltip("Rescan Windows installed apps and check pending updates (F5)")
+                                    .tooltip(refresh_tooltip)
                                     .on_click(move |_, _, cx| {
                                         v_ref.update(cx, |app, cx| {
                                             app.refresh_installed_inventory(true, cx)

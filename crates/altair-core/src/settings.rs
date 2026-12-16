@@ -15,6 +15,15 @@ pub struct ToolCustomPaths {
     pub scoop: Option<String>,
     pub chocolatey: Option<String>,
     pub git: Option<String>,
+    pub node: Option<String>,
+    pub npm: Option<String>,
+    pub pipx: Option<String>,
+    pub uv: Option<String>,
+    pub dotnet: Option<String>,
+    pub cargo: Option<String>,
+    pub bun: Option<String>,
+    pub pip: Option<String>,
+    pub vcpkg: Option<String>,
 }
 
 /// Persistent per-package install/upgrade overrides remembered across future updates.
@@ -58,7 +67,7 @@ impl PackageInstallOptions {
 }
 
 /// Preferred installation scope passed to WinGet / installers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum InstallScope {
     #[default]
@@ -102,6 +111,57 @@ impl SelfUpdateMode {
             Self::Manual => "Manual Only",
             Self::Notify => "Notify Only",
             Self::AutoDownloadPrompt => "Auto-Download & Prompt",
+        }
+    }
+}
+
+/// Scheduled frequency for automated installed-app list backups.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum BackupSchedule {
+    OnStartup,
+    #[default]
+    Daily,
+    Every3Days,
+    Weekly,
+}
+
+impl BackupSchedule {
+    pub const fn display_label(self) -> &'static str {
+        match self {
+            Self::OnStartup => "On Startup",
+            Self::Daily => "Daily (24h)",
+            Self::Every3Days => "Every 3 Days",
+            Self::Weekly => "Weekly",
+        }
+    }
+
+    pub const fn interval_secs(self) -> Option<u64> {
+        match self {
+            Self::OnStartup => None,
+            Self::Daily => Some(24 * 3600),
+            Self::Every3Days => Some(3 * 24 * 3600),
+            Self::Weekly => Some(7 * 24 * 3600),
+        }
+    }
+}
+
+/// Output format for scheduled & manual installed-package backups.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum BackupFormat {
+    #[default]
+    Toml,
+    Ubundle,
+    Both,
+}
+
+impl BackupFormat {
+    pub const fn display_label(self) -> &'static str {
+        match self {
+            Self::Toml => "Altair Bundle (.toml)",
+            Self::Ubundle => "UniGetUI Compatible (.ubundle)",
+            Self::Both => "Both (.toml + .ubundle)",
         }
     }
 }
@@ -464,6 +524,14 @@ const fn default_audit_log_retention_days() -> u16 {
     15
 }
 
+const fn default_diagnostic_log_retention_days() -> u16 {
+    14
+}
+
+const fn default_backup_retention_count() -> u16 {
+    10
+}
+
 /// Which finished Activity Queue entries are eligible for automatic interval removal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -508,9 +576,33 @@ pub struct AltairSettings {
 
     // Package Managers
     pub enable_winget: bool,
+    #[serde(default = "default_true")]
+    pub enable_msstore: bool,
     pub enable_scoop: bool,
     pub enable_chocolatey: bool,
     pub enable_github_releases: bool,
+    #[serde(default = "default_true")]
+    pub enable_npm: bool,
+    #[serde(default = "default_true")]
+    pub enable_pipx: bool,
+    #[serde(default = "default_true")]
+    pub enable_uv_tool: bool,
+    #[serde(default = "default_true")]
+    pub enable_dotnet_tools: bool,
+    #[serde(default = "default_true")]
+    pub enable_cargo: bool,
+    #[serde(default = "default_true")]
+    pub enable_psgallery: bool,
+    #[serde(default = "default_true")]
+    pub enable_bun: bool,
+    #[serde(default)]
+    pub enable_pip: bool,
+    #[serde(default)]
+    pub enable_vcpkg: bool,
+    #[serde(default)]
+    pub dev_tools_initialized: bool,
+    #[serde(default)]
+    pub dev_tools_v2_initialized: bool,
     pub source_priority: Vec<PackageSourceKind>,
     pub raw_search_all_sources: bool,
     #[serde(default)]
@@ -566,6 +658,8 @@ pub struct AltairSettings {
     pub auto_fetch_screenshots: bool,
     #[serde(default = "default_true")]
     pub auto_sync_remote_catalog: bool,
+    #[serde(default = "default_true")]
+    pub use_official_catalog: bool,
     #[serde(default)]
     pub catalog_manifest_url: Option<String>,
     #[serde(default)]
@@ -592,6 +686,8 @@ pub struct AltairSettings {
     pub queue_auto_clear_scope: QueueAutoClearScope,
     #[serde(default = "default_audit_log_retention_days")]
     pub audit_log_retention_days: u16,
+    #[serde(default = "default_diagnostic_log_retention_days")]
+    pub diagnostic_log_retention_days: u16,
     #[serde(default)]
     pub self_update_mode: SelfUpdateMode,
     #[serde(default)]
@@ -614,6 +710,30 @@ pub struct AltairSettings {
     /// User-pinned Windows Startup entry IDs kept prioritized at the top of the Startup screen.
     #[serde(default)]
     pub pinned_startup_ids: Vec<String>,
+
+    // Installed Package List Backup (Scheduled Local + Optional GitHub Gist Cloud Sync)
+    #[serde(default)]
+    pub backup_enabled: bool,
+    #[serde(default)]
+    pub backup_schedule: BackupSchedule,
+    #[serde(default)]
+    pub backup_dir: Option<String>,
+    #[serde(default)]
+    pub backup_format: BackupFormat,
+    #[serde(default = "default_true")]
+    pub backup_append_timestamp: bool,
+    #[serde(default)]
+    pub backup_filename_prefix: Option<String>,
+    #[serde(default = "default_backup_retention_count")]
+    pub backup_retention_count: u16,
+    #[serde(default = "default_true")]
+    pub backup_include_preferences: bool,
+    #[serde(default)]
+    pub backup_last_run_utc: Option<String>,
+    #[serde(default)]
+    pub backup_gist_enabled: bool,
+    #[serde(default)]
+    pub backup_gist_id: Option<String>,
 }
 
 impl Default for AltairSettings {
@@ -634,9 +754,21 @@ impl Default for AltairSettings {
             show_installed_on_browse: true,
 
             enable_winget: true,
+            enable_msstore: true,
             enable_scoop: true,
             enable_chocolatey: false,
             enable_github_releases: true,
+            enable_npm: true,
+            enable_pipx: true,
+            enable_uv_tool: true,
+            enable_dotnet_tools: true,
+            enable_cargo: true,
+            enable_psgallery: true,
+            enable_bun: true,
+            enable_pip: false,
+            enable_vcpkg: false,
+            dev_tools_initialized: false,
+            dev_tools_v2_initialized: false,
             source_priority: vec![
                 PackageSourceKind::Winget,
                 PackageSourceKind::Scoop,
@@ -679,6 +811,7 @@ impl Default for AltairSettings {
             auto_fetch_icons: true,
             auto_fetch_screenshots: true,
             auto_sync_remote_catalog: true,
+            use_official_catalog: true,
             catalog_manifest_url: None,
             synced_catalog_version: None,
 
@@ -694,6 +827,7 @@ impl Default for AltairSettings {
             queue_auto_clear_minutes: 0,
             queue_auto_clear_scope: QueueAutoClearScope::CompletedOnly,
             audit_log_retention_days: default_audit_log_retention_days(),
+            diagnostic_log_retention_days: default_diagnostic_log_retention_days(),
             self_update_mode: SelfUpdateMode::AutoDownloadPrompt,
             skipped_self_version: None,
             window_placement: None,
@@ -706,6 +840,18 @@ impl Default for AltairSettings {
             installer_hosts: BTreeMap::new(),
             custom_github_repos: BTreeMap::new(),
             pinned_startup_ids: Vec::new(),
+
+            backup_enabled: false,
+            backup_schedule: BackupSchedule::Daily,
+            backup_dir: None,
+            backup_format: BackupFormat::Toml,
+            backup_append_timestamp: true,
+            backup_filename_prefix: None,
+            backup_retention_count: default_backup_retention_count(),
+            backup_include_preferences: true,
+            backup_last_run_utc: None,
+            backup_gist_enabled: false,
+            backup_gist_id: None,
         }
     }
 }
@@ -715,6 +861,48 @@ impl AltairSettings {
     pub fn is_auto_update_enabled(&self) -> bool {
         self.update_mode != UpdateMode::Manual
             && (self.update_mode == UpdateMode::SilentAuto || self.auto_update_on_detection)
+    }
+
+    /// Returns whether a given [`PackageSourceKind`] is enabled in Settings.
+    pub const fn is_source_enabled(&self, source: PackageSourceKind) -> bool {
+        match source {
+            PackageSourceKind::Winget => self.enable_winget,
+            PackageSourceKind::MsStore => self.enable_msstore,
+            PackageSourceKind::Scoop => self.enable_scoop,
+            PackageSourceKind::Chocolatey => self.enable_chocolatey,
+            PackageSourceKind::GitHub => self.enable_github_releases,
+            PackageSourceKind::Npm => self.enable_npm,
+            PackageSourceKind::Pipx => self.enable_pipx,
+            PackageSourceKind::UvTool => self.enable_uv_tool,
+            PackageSourceKind::DotNet => self.enable_dotnet_tools,
+            PackageSourceKind::Cargo => self.enable_cargo,
+            PackageSourceKind::PowerShellGallery => self.enable_psgallery,
+            PackageSourceKind::Bun => self.enable_bun,
+            PackageSourceKind::Pip => self.enable_pip,
+            PackageSourceKind::Vcpkg => self.enable_vcpkg,
+            PackageSourceKind::Unknown => false,
+        }
+    }
+
+    /// Updates the enablement flag for a given [`PackageSourceKind`].
+    pub fn set_source_enabled(&mut self, source: PackageSourceKind, enabled: bool) {
+        match source {
+            PackageSourceKind::Winget => self.enable_winget = enabled,
+            PackageSourceKind::MsStore => self.enable_msstore = enabled,
+            PackageSourceKind::Scoop => self.enable_scoop = enabled,
+            PackageSourceKind::Chocolatey => self.enable_chocolatey = enabled,
+            PackageSourceKind::GitHub => self.enable_github_releases = enabled,
+            PackageSourceKind::Npm => self.enable_npm = enabled,
+            PackageSourceKind::Pipx => self.enable_pipx = enabled,
+            PackageSourceKind::UvTool => self.enable_uv_tool = enabled,
+            PackageSourceKind::DotNet => self.enable_dotnet_tools = enabled,
+            PackageSourceKind::Cargo => self.enable_cargo = enabled,
+            PackageSourceKind::PowerShellGallery => self.enable_psgallery = enabled,
+            PackageSourceKind::Bun => self.enable_bun = enabled,
+            PackageSourceKind::Pip => self.enable_pip = enabled,
+            PackageSourceKind::Vcpkg => self.enable_vcpkg = enabled,
+            PackageSourceKind::Unknown => {}
+        }
     }
 
     /// Returns case-insensitive persisted install/update overrides for `package_id`.
@@ -910,6 +1098,16 @@ impl AltairSettings {
                     .find(|(k, _)| k.eq_ignore_ascii_case(&needle))
                     .map(|(_, v)| v.as_str())
             })
+    }
+
+    /// Resolves a linked GitHub `owner/repo` across an ordered list of package identity aliases.
+    pub fn custom_github_repo_for_aliases<'a>(&'a self, aliases: &[String]) -> Option<&'a str> {
+        for alias in aliases {
+            if let Some(repo) = self.custom_github_repo_for(alias) {
+                return Some(repo);
+            }
+        }
+        None
     }
 
     /// Links or removes a custom GitHub `owner/repo` override for `package_id`.

@@ -355,3 +355,254 @@ fn portable_receipt_rejects_missing_exe_and_out_of_root_escapes() {
 
     let _ = fs::remove_dir_all(&base);
 }
+
+#[tokio::test]
+async fn mocked_github_api_checks_outcomes_etag_and_auth_header() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    clear_github_release_cache();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let base_url = format!("http://127.0.0.1:{}", addr.port());
+    let hit_count = Arc::new(AtomicUsize::new(0));
+    let saw_auth = Arc::new(AtomicUsize::new(0));
+    let saw_if_none_match = Arc::new(AtomicUsize::new(0));
+
+    let hit_srv = hit_count.clone();
+    let auth_srv = saw_auth.clone();
+    let inm_srv = saw_if_none_match.clone();
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                break;
+            };
+            let hit_c = hit_srv.clone();
+            let auth_c = auth_srv.clone();
+            let inm_c = inm_srv.clone();
+            tokio::spawn(async move {
+                let mut buf = [0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                let first_line = req.lines().next().unwrap_or("");
+                let path = first_line.split_whitespace().nth(1).unwrap_or("/");
+                if req
+                    .to_ascii_lowercase()
+                    .contains("authorization: bearer test-pat-123")
+                {
+                    auth_c.fetch_add(1, Ordering::SeqCst);
+                }
+                if req
+                    .to_ascii_lowercase()
+                    .contains("if-none-match: \"etag-v2\"")
+                {
+                    inm_c.fetch_add(1, Ordering::SeqCst);
+                }
+                hit_c.fetch_add(1, Ordering::SeqCst);
+
+                let (status, extra_headers, body) = match path {
+                    "/repos/ok/app/releases/latest" => {
+                        if req.to_ascii_lowercase().contains("if-none-match: \"etag-v2\"") {
+                            ("304 Not Modified", "ETag: \"etag-v2\"\r\nX-RateLimit-Remaining: 4999\r\n", "".to_string())
+                        } else {
+                            (
+                                "200 OK",
+                                "ETag: \"etag-v2\"\r\nX-RateLimit-Limit: 5000\r\nX-RateLimit-Remaining: 4999\r\n",
+                                r#"{"tag_name":"v2.0.0","html_url":"https://github.com/ok/app/releases/tag/v2.0.0","prerelease":false,"draft":false,"assets":[{"name":"app-windows-x64-setup.exe","size":2048,"browser_download_url":"https://github.com/ok/app/releases/download/v2.0.0/app-windows-x64-setup.exe"}]}"#.to_string(),
+                            )
+                        }
+                    }
+                    "/repos/noasset/app/releases/latest" => (
+                        "200 OK",
+                        "",
+                        r#"{"tag_name":"v2.0.0","html_url":"https://github.com/noasset/app/releases/tag/v2.0.0","prerelease":false,"draft":false,"assets":[{"name":"app-linux.tar.gz","size":512,"browser_download_url":"https://github.com/noasset/app/releases/download/v2.0.0/app-linux.tar.gz"}]}"#.to_string(),
+                    ),
+                    "/repos/preonly/app/releases/latest" | "/repos/norel/app/releases/latest" | "/repos/missing/app/releases/latest" => (
+                        "404 Not Found",
+                        "",
+                        r#"{"message":"Not Found"}"#.to_string(),
+                    ),
+                    "/repos/missing/app" => ("404 Not Found", "", r#"{"message":"Not Found"}"#.to_string()),
+                    "/repos/preonly/app" | "/repos/norel/app" => ("200 OK", "", r#"{"full_name":"x"}"#.to_string()),
+                    "/repos/preonly/app/releases?per_page=3" => (
+                        "200 OK",
+                        "",
+                        r#"[{"tag_name":"v2.1.0-beta.1","html_url":"https://github.com/preonly/app/releases/tag/v2.1.0-beta.1","prerelease":true,"draft":false,"assets":[]}]"#.to_string(),
+                    ),
+                    "/repos/norel/app/releases?per_page=3" => ("200 OK", "", "[]".to_string()),
+                    "/repos/limited/app/releases/latest" => (
+                        "429 Too Many Requests",
+                        "Retry-After: 42\r\nX-RateLimit-Remaining: 0\r\n",
+                        r#"{"message":"rate limit exceeded"}"#.to_string(),
+                    ),
+                    "/repos/badjson/app/releases/latest" => ("200 OK", "", "{broken".to_string()),
+                    _ => ("404 Not Found", "", "{}".to_string()),
+                };
+
+                let resp = format!(
+                    "HTTP/1.1 {status}\r\nContent-Type: application/json\r\n{extra_headers}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+            });
+        }
+    });
+
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(5))
+        .build()
+        .unwrap();
+    let cfg = GitHubClientConfig {
+        api_base_url: base_url.clone(),
+        token: Some("test-pat-123".into()),
+        bypass_cache: false,
+    };
+
+    // 1. UpdateAvailable + Bearer header + ETag caching
+    let res = check_github_repo_update_with_config(&client, "ok/app", "1.0.0", &cfg)
+        .await
+        .unwrap();
+    assert!(matches!(
+        res,
+        GitHubCheckOutcome::UpdateAvailable {
+            latest_version,
+            ..
+        } if latest_version == "2.0.0"
+    ));
+    assert_eq!(saw_auth.load(Ordering::SeqCst), 1);
+
+    // 2. Second check within TTL hits in-memory cache without sending HTTP request
+    let hits_before_ttl = hit_count.load(Ordering::SeqCst);
+    let res_cached = check_github_repo_update_with_config(&client, "ok/app", "2.0.0", &cfg)
+        .await
+        .unwrap();
+    assert!(matches!(res_cached, GitHubCheckOutcome::UpToDate { .. }));
+    assert_eq!(hit_count.load(Ordering::SeqCst), hits_before_ttl);
+
+    // 3. No compatible Windows asset
+    let no_asset = check_github_repo_update_with_config(&client, "noasset/app", "1.0.0", &cfg)
+        .await
+        .unwrap();
+    assert!(matches!(
+        no_asset,
+        GitHubCheckOutcome::NoCompatibleWindowsAsset { .. }
+    ));
+
+    // 4. Prerelease-only repo
+    let pre = check_github_repo_update_with_config(&client, "preonly/app", "1.0.0", &cfg)
+        .await
+        .unwrap();
+    assert!(matches!(pre, GitHubCheckOutcome::PrereleaseOnly { .. }));
+
+    // 5. No published releases
+    let norel = check_github_repo_update_with_config(&client, "norel/app", "1.0.0", &cfg)
+        .await
+        .unwrap();
+    assert!(matches!(norel, GitHubCheckOutcome::NoReleasesPublished));
+
+    // 6. 404 repo not found
+    let missing = check_github_repo_update_with_config(&client, "missing/app", "1.0.0", &cfg)
+        .await
+        .unwrap();
+    assert!(matches!(missing, GitHubCheckOutcome::RepoNotFound));
+
+    // 7. 429 rate limited
+    let limited = check_github_repo_update_with_config(&client, "limited/app", "1.0.0", &cfg)
+        .await
+        .unwrap();
+    assert!(matches!(
+        limited,
+        GitHubCheckOutcome::RateLimited {
+            reset_hint: Some(h)
+        } if h.contains("42s")
+    ));
+
+    // 8. Malformed JSON returns Err
+    assert!(
+        check_github_repo_update_with_config(&client, "badjson/app", "1.0.0", &cfg)
+            .await
+            .is_err()
+    );
+
+    // 9. Probe /rate_limit handles both unauthenticated, authenticated, and rejected 401 tokens
+    let rl_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let rl_addr = rl_listener.local_addr().unwrap();
+    let rl_base = format!("http://{rl_addr}");
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        while let Ok((mut sock, _)) = rl_listener.accept().await {
+            tokio::spawn(async move {
+                let mut buf = [0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]).to_ascii_lowercase();
+                let resp = if req.contains("authorization: bearer good-pat") {
+                    let body = r#"{"resources":{"core":{"limit":5000,"remaining":4998,"reset":4102444800}}}"#;
+                    format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    )
+                } else if req.contains("authorization: bearer bad-pat") {
+                    let body = r#"{"message":"Bad credentials"}"#;
+                    format!(
+                        "HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    )
+                } else {
+                    let body =
+                        r#"{"resources":{"core":{"limit":60,"remaining":57,"reset":4102444800}}}"#;
+                    format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    )
+                };
+                let _ = sock.write_all(resp.as_bytes()).await;
+            });
+        }
+    });
+
+    reset_github_rate_limit_status();
+    let unauth_st = probe_github_rate_limit_with_config(
+        &client,
+        &GitHubClientConfig {
+            api_base_url: rl_base.clone(),
+            token: None,
+            bypass_cache: true,
+        },
+    )
+    .await
+    .unwrap();
+    assert!(!unauth_st.authenticated);
+    assert_eq!(unauth_st.limit, Some(60));
+    assert_eq!(unauth_st.remaining, Some(57));
+
+    let auth_st = probe_github_rate_limit_with_config(
+        &client,
+        &GitHubClientConfig {
+            api_base_url: rl_base.clone(),
+            token: Some("good-pat".into()),
+            bypass_cache: true,
+        },
+    )
+    .await
+    .unwrap();
+    assert!(auth_st.authenticated);
+    assert_eq!(auth_st.limit, Some(5000));
+    assert_eq!(auth_st.remaining, Some(4998));
+
+    let bad_res = probe_github_rate_limit_with_config(
+        &client,
+        &GitHubClientConfig {
+            api_base_url: rl_base,
+            token: Some("bad-pat".into()),
+            bypass_cache: true,
+        },
+    )
+    .await;
+    assert!(bad_res.is_err());
+    let after_bad = last_github_rate_limit_status();
+    assert!(!after_bad.authenticated);
+    assert!(after_bad.last_auth_error.is_some());
+}

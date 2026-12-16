@@ -3,8 +3,8 @@ use crate::toasts::ToastItem;
 use altair_catalog::{CatalogDb, CatalogStats};
 use altair_core::{
     AltairBundle, AltairSettings, AltairThemeDef, AppPaths, AuditCategory, AuditLevel,
-    AuditLogEntry, BundleAppEntry, CatalogApp, CatalogSort, Category, InstalledApp, Localizer,
-    PackageSourceKind, QueueTask, QueueTaskKind, StarterPack,
+    AuditLogEntry, BundleAppEntry, CatalogApp, CatalogSort, CatalogTaxonomy, InstalledApp,
+    Localizer, PackageSourceKind, QueueTask, QueueTaskKind, StarterPack,
 };
 use altair_pm::{
     GitHubReleaseInfo, GuardStatus, LeftoverEntry, PackageUpdateInfo, SelfUpdateRelease,
@@ -17,9 +17,7 @@ use std::time::{Duration, Instant};
 /// Cached Discover storefront rail selections and installed-app index lookups.
 #[derive(Debug, Clone, Default)]
 pub struct DiscoverRailsCache {
-    pub upgrades: Vec<usize>,
-    pub foss_picks: Vec<usize>,
-    pub ai_dev: Vec<usize>,
+    pub collections: Vec<(String, Vec<usize>)>,
     pub curated_installed_idx: Vec<Option<usize>>,
     pub curated_by_slug: HashMap<String, usize>,
 }
@@ -58,17 +56,21 @@ pub enum SettingsTab {
     UpdatesGuards,
     PackagesHooks,
     LogsQueue,
+    Backup,
+    IgnoreList,
     Shortcuts,
 }
 
 impl SettingsTab {
-    pub const fn all() -> [Self; 6] {
+    pub const fn all() -> [Self; 8] {
         [
             Self::General,
             Self::Appearance,
             Self::UpdatesGuards,
             Self::PackagesHooks,
             Self::LogsQueue,
+            Self::Backup,
+            Self::IgnoreList,
             Self::Shortcuts,
         ]
     }
@@ -81,10 +83,16 @@ impl SettingsTab {
                 "Auto-update policy, Windows Task Scheduler, Smart Guards, and self-updates"
             }
             Self::PackagesHooks => {
-                "WinGet/Scoop/Chocolatey status & installer, scope, proxy, cache, and hooks"
+                "WinGet/Scoop/Chocolatey status & installer, scope, catalog feeds, proxy, cache, and hooks"
             }
             Self::LogsQueue => {
                 "Activity Queue auto-removal interval and persistent Audit Log controls"
+            }
+            Self::Backup => {
+                "Scheduled backups, UniGetUI .ubundle export/restore, retention limits, and Gist sync"
+            }
+            Self::IgnoreList => {
+                "Ignored apps, skipped versions, and self-updating package exclusions"
             }
             Self::Shortcuts => "Custom keybindings and quick navigation reference",
         }
@@ -208,6 +216,7 @@ pub enum LibraryFilter {
     Pinned,
     Ignored,
     SelfUpdating,
+    Duplicates,
 }
 
 /// Filter chips on the Windows Startup Apps Manager screen.
@@ -275,6 +284,7 @@ pub struct UpdatePlanEntry {
     pub app_name: String,
     pub package_id: String,
     pub source: PackageSourceKind,
+    pub update_source: PackageSourceKind,
     pub installed_version: String,
     pub available_version: String,
     pub scope: Option<altair_core::InstallScope>,
@@ -319,7 +329,7 @@ pub struct AltairState {
     pub discover_refresh_seed: u64,
 
     // Browse filters
-    pub browse_category: Option<Category>,
+    pub browse_category: Option<String>,
     pub filter_foss: bool,
     pub filter_portable: bool,
     pub filter_no_admin: bool,
@@ -330,6 +340,7 @@ pub struct AltairState {
     pub browse_source: Option<PackageSourceKind>,
     pub browse_sort: CatalogSort,
     pub browse_raw_sources: bool,
+    pub update_provider_filter: Option<PackageSourceKind>,
 
     // App Detail & Updates UI state
     pub detail_tab: AppDetailTab,
@@ -352,6 +363,7 @@ pub struct AltairState {
     pub lightbox_media: Option<(Vec<MediaSource>, usize)>,
 
     // Catalog & Inventory data
+    pub taxonomy: CatalogTaxonomy,
     pub curated_apps: Vec<CatalogApp>,
     pub browse_results: Vec<CatalogApp>,
     pub browse_filter_seq: u64,
@@ -372,11 +384,16 @@ pub struct AltairState {
     pub readme_descriptions: HashMap<String, String>,
     pub discovered_github_repos: HashMap<String, String>,
     pub loading_descriptions: HashSet<String>,
-    pub category_counts: HashMap<Category, usize>,
+    pub category_counts: HashMap<String, usize>,
     pub catalog_stats: CatalogStats,
     pub installed: Vec<InstalledApp>,
     pub updates: Vec<PackageUpdateInfo>,
     pub scan_report: altair_pm::InventoryScanReport,
+    pub provider_partitions: HashMap<PackageSourceKind, altair_pm::ProviderScanPartition>,
+    pub retrying_provider: Option<PackageSourceKind>,
+    pub checking_all_github_repos: bool,
+    pub github_token_configured: bool,
+    pub github_rate_limit_info: Option<String>,
     pub pending_update_plan: Option<Vec<UpdatePlanEntry>>,
     pub guard_status: GuardStatus,
     pub offline_override: bool,
@@ -388,10 +405,14 @@ pub struct AltairState {
     pub startup_show_hidden: bool,
     pub loading_startup_apps: bool,
     pub confirm_delete_startup: Option<altair_pm::StartupAppEntry>,
+    pub confirm_delete_startup_batch: Option<(String, Vec<altair_pm::StartupAppEntry>)>,
     pub auto_update_startup_done: bool,
     pub last_auto_check_at: Option<DateTime<Utc>>,
     pub library_filter: LibraryFilter,
     pub library_show_all: bool,
+    pub duplicate_groups: Vec<altair_pm::DuplicateAppGroup>,
+    pub duplicate_preserve_appdata: bool,
+    pub dismissed_duplicate_groups: HashSet<String>,
     pub selected_library_ids: HashSet<String>,
     pub selected_catalog_slugs: HashSet<String>,
     pub selected_update_ids: HashSet<String>,
@@ -412,6 +433,11 @@ pub struct AltairState {
     pub live_github_results: Vec<CatalogApp>,
     pub live_github_error: Option<String>,
     pub github_search_seq: u64,
+    pub searching_dev_tools: bool,
+    pub live_dev_tool_query: String,
+    pub live_dev_tool_results: Vec<CatalogApp>,
+    pub live_dev_tool_error: Option<String>,
+    pub dev_tool_search_seq: u64,
     pub registry_github_hints: HashMap<String, String>,
     pub github_repo_statuses: HashMap<String, String>,
     pub checking_github_repo: Option<String>,
@@ -443,6 +469,8 @@ pub struct AltairState {
     pub about_changelog_expanded: bool,
     pub about_libraries_expanded: bool,
     pub syncing_remote_catalog: bool,
+    pub backing_up_now: bool,
+    pub uploading_backup_gist: bool,
     pub synthesized_detail_apps: HashMap<String, CatalogApp>,
     pub screen_anim_gen: u64,
     pub os_reduced_motion: bool,

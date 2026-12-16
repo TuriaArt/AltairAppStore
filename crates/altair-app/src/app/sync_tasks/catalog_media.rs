@@ -2,11 +2,86 @@ use super::super::*;
 use super::{read_bounded_bytes, read_bounded_text};
 
 impl AltairApp {
-    pub fn check_remote_catalog_update(&mut self, cx: &mut Context<Self>) {
-        self.sync_remote_catalog_with_mode(false, cx);
+    pub fn sync_official_catalog(&mut self, cx: &mut Context<Self>) {
+        self.sync_catalog_from_url(
+            altair_catalog::DEFAULT_CATALOG_MANIFEST_URL.to_string(),
+            false,
+            self.state.settings.catalog_manifest_url.is_some(),
+            cx,
+        );
+    }
+
+    pub fn apply_custom_catalog_url(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        let custom_url = self.catalog_url_input.read(cx).value().trim().to_string();
+        if custom_url.is_empty() {
+            self.push_toast(
+                Some("Custom Catalog URL"),
+                "Enter an https://.../manifest.json custom catalog URL, or use the Official Altair Catalog.",
+                Some(ToastLevel::Warning),
+                cx,
+            );
+            return;
+        }
+        self.state.settings.catalog_manifest_url = Some(custom_url.clone());
+        self.state.save_settings();
+        self.audit_setting_change("Custom Catalog URL", &custom_url);
+        self.sync_catalog_from_url(custom_url, false, true, cx);
+    }
+
+    pub fn clear_custom_catalog_url(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.catalog_url_input
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.state.settings.catalog_manifest_url = None;
+        self.state.settings.synced_catalog_version = None;
+        self.state.save_settings();
+        self.audit_setting_change("Custom Catalog URL", "Cleared (Official Fallback)");
+        if self.state.settings.use_official_catalog && self.state.is_effective_online() {
+            self.sync_official_catalog(cx);
+        } else {
+            self.push_toast(
+                Some("Custom Catalog Cleared"),
+                "Custom catalog URL removed.",
+                Some(ToastLevel::Info),
+                cx,
+            );
+            cx.notify();
+        }
     }
 
     pub fn sync_remote_catalog_with_mode(&mut self, quiet: bool, cx: &mut Context<Self>) {
+        let custom_url = self.catalog_url_input.read(cx).value().trim().to_string();
+        self.state.settings.catalog_manifest_url =
+            (!custom_url.is_empty()).then_some(custom_url.clone());
+        if !quiet {
+            self.state.save_settings();
+        }
+
+        let feed_url = if !custom_url.is_empty() {
+            custom_url
+        } else if self.state.settings.use_official_catalog {
+            altair_catalog::DEFAULT_CATALOG_MANIFEST_URL.to_string()
+        } else {
+            if !quiet {
+                self.push_toast(
+                    Some("Catalog Sync Paused"),
+                    "Official Altair Catalog is disabled and no Custom Catalog URL is configured.",
+                    Some(ToastLevel::Info),
+                    cx,
+                );
+            }
+            return;
+        };
+
+        self.sync_catalog_from_url(feed_url, quiet, false, cx);
+    }
+
+    fn sync_catalog_from_url(
+        &mut self,
+        feed_url: String,
+        quiet: bool,
+        force_apply: bool,
+        cx: &mut Context<Self>,
+    ) {
         if self.state.syncing_remote_catalog {
             return;
         }
@@ -21,18 +96,7 @@ impl AltairApp {
             }
             return;
         }
-        let custom_url = self.catalog_url_input.read(cx).value().trim().to_string();
-        self.state.settings.catalog_manifest_url =
-            (!custom_url.is_empty()).then_some(custom_url.clone());
-        if !quiet {
-            self.state.save_settings();
-        }
 
-        let feed_url = if custom_url.is_empty() {
-            altair_catalog::DEFAULT_CATALOG_MANIFEST_URL.to_string()
-        } else {
-            custom_url
-        };
         self.state.syncing_remote_catalog = true;
         cx.notify();
 
@@ -40,7 +104,11 @@ impl AltairApp {
         let http = self.state.http.clone();
         let db_arc = self.state.db.clone();
         let db_path = self.state.paths.catalog_db_path();
-        let current_ver = self.state.settings.synced_catalog_version.clone();
+        let current_ver = if force_apply {
+            None
+        } else {
+            self.state.settings.synced_catalog_version.clone()
+        };
         let (tx, rx) = tokio::sync::oneshot::channel();
 
         rt.spawn(async move {
@@ -88,6 +156,7 @@ impl AltairApp {
                             app.state.settings.synced_catalog_version = Some(version.clone());
                             app.state.save_settings();
                             if let Ok(db) = db_reload.lock() {
+                                let tax = db.load_taxonomy().unwrap_or_default();
                                 if let Ok(apps) = db.query(&altair_core::CatalogQuery {
                                     limit: 500,
                                     ..Default::default()
@@ -97,9 +166,10 @@ impl AltairApp {
                                 if let Ok(packs) = db.starter_packs() {
                                     app.state.starter_packs = packs;
                                 }
-                                if let Ok(counts) = db.category_counts() {
+                                if let Ok(counts) = db.category_counts(&tax) {
                                     app.state.category_counts = counts;
                                 }
+                                app.state.taxonomy = tax;
                                 if let Ok(stats) = db.stats() {
                                     app.state.catalog_stats = stats;
                                 }
@@ -514,21 +584,24 @@ impl AltairApp {
                 && (need_readme || (allow_shot_write && urls.is_empty()))
             {
                 let api_url = format!("https://api.github.com/repos/{repo}/readme");
-                if let Some(safe_api) = crate::media::validate_remote_fetch_url(&api_url, false)
-                    && let Ok(resp) = http
-                        .get(&safe_api)
-                        .header("Accept", "application/vnd.github.raw+json")
-                        .send()
-                        .await
-                    && resp.status().is_success()
-                    && let Some(md) = read_bounded_text(resp, 1024 * 1024).await
-                {
-                    if need_readme {
-                        readme_summary = extract_readme_summary(&md);
-                    }
-                    if allow_shot_write && urls.is_empty() {
-                        let base = format!("https://raw.githubusercontent.com/{repo}/HEAD/");
-                        urls.extend(extract_screenshot_urls(Some(&base), &md));
+                if let Some(safe_api) = crate::media::validate_remote_fetch_url(&api_url, false) {
+                    let gh_cfg = altair_pm::GitHubClientConfig::from_saved_credentials();
+                    let req = altair_pm::apply_github_auth_headers(http.get(&safe_api), &gh_cfg)
+                        .header("Accept", "application/vnd.github.raw+json");
+                    if let Ok(resp) = req.send().await {
+                        altair_pm::record_github_headers_from_response(resp.headers(), &gh_cfg);
+                        if resp.status().is_success()
+                            && let Some(md) = read_bounded_text(resp, 1024 * 1024).await
+                        {
+                            if need_readme {
+                                readme_summary = extract_readme_summary(&md);
+                            }
+                            if allow_shot_write && urls.is_empty() {
+                                let base =
+                                    format!("https://raw.githubusercontent.com/{repo}/HEAD/");
+                                urls.extend(extract_screenshot_urls(Some(&base), &md));
+                            }
+                        }
                     }
                 }
                 if allow_shot_write && urls.is_empty() {

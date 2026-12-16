@@ -93,6 +93,29 @@ impl AltairApp {
         cx.notify();
     }
 
+    /// Updates rolling diagnostic log file retention (`altair-diag-YYYY-MM-DD.log`, 0 = manual)
+    /// and immediately prunes stale diagnostic log files on disk.
+    pub fn set_diagnostic_log_retention_days(&mut self, days: u16, cx: &mut Context<Self>) {
+        self.state.settings.diagnostic_log_retention_days = days;
+        self.state.save_settings();
+        let pruned = altair_core::prune_diagnostic_logs_by_age(&self.state.paths.logs_dir(), days);
+        let label = if days == 0 {
+            "Manual (Keep Forever)".to_string()
+        } else {
+            format!("{days} days")
+        };
+        self.audit_setting_change("Diagnostic Log Retention", &label);
+        if pruned > 0 {
+            self.push_toast(
+                None,
+                format!("Diagnostic retention set to {label} ({pruned} old log file(s) pruned)."),
+                Some(ToastLevel::Success),
+                cx,
+            );
+        }
+        cx.notify();
+    }
+
     /// Populates the App Detail GitHub repository input field from saved overrides or ARP hints.
     pub fn sync_detail_github_input(
         &mut self,
@@ -185,19 +208,25 @@ impl AltairApp {
                     synth.repository = None;
                     synth.sources.github_repo = None;
                 }
+                let aliases: Vec<String> = self
+                    .state
+                    .find_installed_by_package_id(&target_key)
+                    .map(altair_core::installed_aliases)
+                    .unwrap_or_else(|| vec![target_key.to_ascii_lowercase()]);
                 for inst in &mut self.state.installed {
-                    if (inst
-                        .effective_package_id()
-                        .eq_ignore_ascii_case(&target_key)
-                        || inst.id.eq_ignore_ascii_case(&target_key))
-                        && inst.source == PackageSourceKind::Unknown
+                    if altair_core::installed_aliases(inst)
+                        .iter()
+                        .any(|a| aliases.iter().any(|b| a == b))
+                        && (inst.source == PackageSourceKind::Unknown
+                            || inst.update_source == Some(PackageSourceKind::GitHub))
                     {
                         inst.available_version = None;
+                        inst.update_source = None;
                     }
                 }
                 self.state.updates.retain(|u| {
                     !(u.source == PackageSourceKind::GitHub
-                        && (u.package_id.eq_ignore_ascii_case(&target_key)
+                        && (aliases.iter().any(|a| u.package_id.eq_ignore_ascii_case(a))
                             || u.package_id
                                 .eq_ignore_ascii_case(&raw_val.clone().unwrap_or_default())))
                 });
@@ -679,6 +708,179 @@ impl AltairApp {
                     &format!("Bulk Startup {state_lbl}"),
                     None,
                     &format!("{changed} changed, {failed} failed"),
+                );
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Prompts confirmation to clean up all removable Startup entries whose executable target no longer exists.
+    pub fn request_cleanup_missing_startup(&mut self, cx: &mut Context<Self>) {
+        let targets: Vec<StartupAppEntry> = self
+            .state
+            .startup_apps
+            .iter()
+            .filter(|e| {
+                (self.state.startup_show_hidden || !e.is_hidden) && e.is_removable_missing()
+            })
+            .cloned()
+            .collect();
+        if targets.is_empty() {
+            self.push_toast(
+                Some("Missing Target Startup Cleanup"),
+                "No removable Missing Target startup entries were found (protected Windows/MSIX tasks stay read-only).",
+                Some(ToastLevel::Info),
+                cx,
+            );
+            return;
+        }
+        self.state.confirm_delete_startup_batch = Some((
+            format!(
+                "Clean Up {} Missing-Target Startup Entry(s)?",
+                targets.len()
+            ),
+            targets,
+        ));
+        cx.notify();
+    }
+
+    /// Prompts confirmation to delete all removable Startup entries currently selected in checkboxes.
+    pub fn request_delete_selected_startup(&mut self, cx: &mut Context<Self>) {
+        let targets: Vec<StartupAppEntry> = self
+            .state
+            .startup_apps
+            .iter()
+            .filter(|e| self.state.selected_startup_ids.contains(&e.id) && e.can_delete())
+            .cloned()
+            .collect();
+        if targets.is_empty() {
+            self.push_toast(
+                Some("Protected Startup Entries"),
+                "Selected startup entries are Windows/MSIX protected and cannot be removed.",
+                Some(ToastLevel::Warning),
+                cx,
+            );
+            return;
+        }
+        self.state.confirm_delete_startup_batch = Some((
+            format!("Remove {} Selected Startup Entry(s)?", targets.len()),
+            targets,
+        ));
+        cx.notify();
+    }
+
+    /// Executes batched removal of confirmed Startup entries, routing Machine/Admin items via one UAC prompt.
+    pub fn confirm_delete_startup_batch_entries(&mut self, cx: &mut Context<Self>) {
+        let Some((_, entries)) = self.state.confirm_delete_startup_batch.take() else {
+            return;
+        };
+        if entries.is_empty() {
+            cx.notify();
+            return;
+        }
+
+        let is_elev = altair_pm::is_running_elevated();
+        let mut user_targets = Vec::new();
+        let mut admin_targets = Vec::new();
+        for entry in entries {
+            if !entry.can_delete() {
+                continue;
+            }
+            if entry.requires_admin() && !is_elev {
+                admin_targets.push(entry);
+            } else {
+                user_targets.push(entry);
+            }
+        }
+
+        let rt = self.state.runtime.clone();
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        rt.spawn(async move {
+            let mut removed_ids = Vec::new();
+            let mut failed = 0usize;
+
+            if !user_targets.is_empty() {
+                let user_res = tokio::task::spawn_blocking(move || {
+                    let mut ok_ids = Vec::new();
+                    let mut err_cnt = 0usize;
+                    for entry in user_targets {
+                        if altair_pm::delete_startup_app_entry(&entry).is_ok() {
+                            ok_ids.push(entry.id);
+                        } else {
+                            err_cnt += 1;
+                        }
+                    }
+                    (ok_ids, err_cnt)
+                })
+                .await
+                .unwrap_or_default();
+                removed_ids.extend(user_res.0);
+                failed += user_res.1;
+            }
+
+            if !admin_targets.is_empty() {
+                let specs: Vec<ElevatedStartupSpec> = admin_targets
+                    .iter()
+                    .map(|e| ElevatedStartupSpec {
+                        location: e.location,
+                        name: e.name.clone(),
+                        command: e.command.clone(),
+                        location_detail: e.location_detail.clone(),
+                        op: ElevatedStartupOp::Delete,
+                        enabled: false,
+                    })
+                    .collect();
+                let outcomes = altair_pm::run_elevated_startup_ops(specs).await;
+                for (idx, res) in outcomes {
+                    if res.is_ok() {
+                        if let Some(e) = admin_targets.get(idx) {
+                            removed_ids.push(e.id.clone());
+                        }
+                    } else {
+                        failed += 1;
+                    }
+                }
+            }
+
+            let _ = tx.send((removed_ids, failed));
+        });
+        cx.notify();
+
+        cx.spawn(async move |this, cx| {
+            let Ok((removed_ids, failed)) = rx.await else {
+                return;
+            };
+            let _ = this.update(cx, |app, cx| {
+                let removed_count = removed_ids.len();
+                if removed_count > 0 {
+                    app.state
+                        .startup_apps
+                        .retain(|e| !removed_ids.iter().any(|r| r == &e.id));
+                    for id in &removed_ids {
+                        app.state.selected_startup_ids.remove(id);
+                        app.state.settings.pinned_startup_ids.retain(|p| p != id);
+                    }
+                    app.state.save_settings();
+                }
+                let msg = if failed == 0 {
+                    format!("Cleaned up {removed_count} orphaned/selected startup entry(s).")
+                } else {
+                    format!(
+                        "Removed {removed_count} startup entry(s); {failed} failed or declined."
+                    )
+                };
+                app.set_status_banner(msg.clone(), cx);
+                app.log_audit(
+                    AuditCategory::System,
+                    if failed == 0 {
+                        AuditLevel::Success
+                    } else {
+                        AuditLevel::Warning
+                    },
+                    "Startup Cleanup",
+                    None,
+                    &msg,
                 );
                 cx.notify();
             });

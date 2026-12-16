@@ -101,7 +101,8 @@ pub(crate) fn resolve_window_bounds_for_displays(
 /// Executes a headless Windows Task Scheduler background check (`--background-check`) without
 /// opening or flashing any GUI window.
 fn run_background_scheduler_pass(paths: &AppPaths, settings: &AltairSettings) {
-    if settings.update_mode == UpdateMode::Manual {
+    let backup_due = altair_core::is_backup_due(settings, chrono::Utc::now(), true);
+    if settings.update_mode == UpdateMode::Manual && !backup_due {
         return;
     }
     let guards = altair_pm::evaluate_guards(settings);
@@ -122,6 +123,7 @@ fn run_background_scheduler_pass(paths: &AppPaths, settings: &AltairSettings) {
 
     rt.block_on(async {
         let mut pm_installed = Vec::new();
+        let mut dev_installed = Vec::new();
         let mut pm_updates = Vec::new();
         let winget = WingetProvider::new();
         if settings.enable_winget && winget.is_available().await {
@@ -129,6 +131,15 @@ fn run_background_scheduler_pass(paths: &AppPaths, settings: &AltairSettings) {
                 pm_installed.extend(list);
             }
             if let Ok(upd) = winget.list_updates().await {
+                pm_updates.extend(upd);
+            }
+        }
+        if settings.enable_msstore && winget.is_available().await {
+            let store = altair_pm::MsStoreProvider::new();
+            if let Ok(list) = store.list_installed().await {
+                pm_installed.extend(list);
+            }
+            if let Ok(upd) = store.list_updates().await {
                 pm_updates.extend(upd);
             }
         }
@@ -154,6 +165,105 @@ fn run_background_scheduler_pass(paths: &AppPaths, settings: &AltairSettings) {
                 }
             }
         }
+        if settings.enable_npm {
+            let npm = altair_pm::NpmProvider::new();
+            if npm.is_available().await {
+                if let Ok(list) = npm.list_installed().await {
+                    dev_installed.extend(list);
+                }
+                if let Ok(upd) = npm.list_updates().await {
+                    pm_updates.extend(upd);
+                }
+            }
+        }
+        if settings.enable_pipx {
+            let pipx = altair_pm::PipxProvider::new();
+            if pipx.is_available().await {
+                if let Ok(list) = pipx.list_installed().await {
+                    dev_installed.extend(list);
+                }
+                if let Ok(upd) = pipx.list_updates().await {
+                    pm_updates.extend(upd);
+                }
+            }
+        }
+        if settings.enable_uv_tool {
+            let uv = altair_pm::UvToolProvider::new();
+            if uv.is_available().await {
+                if let Ok(list) = uv.list_installed().await {
+                    dev_installed.extend(list);
+                }
+                if let Ok(upd) = uv.list_updates().await {
+                    pm_updates.extend(upd);
+                }
+            }
+        }
+        if settings.enable_dotnet_tools {
+            let dotnet = altair_pm::DotNetToolProvider::new();
+            if dotnet.is_available().await {
+                if let Ok(list) = dotnet.list_installed().await {
+                    dev_installed.extend(list);
+                }
+                if let Ok(upd) = dotnet.list_updates().await {
+                    pm_updates.extend(upd);
+                }
+            }
+        }
+        if settings.enable_cargo {
+            let cargo = altair_pm::CargoProvider::new();
+            if cargo.is_available().await {
+                if let Ok(list) = cargo.list_installed().await {
+                    dev_installed.extend(list);
+                }
+                if let Ok(upd) = cargo.list_updates().await {
+                    pm_updates.extend(upd);
+                }
+            }
+        }
+        if settings.enable_psgallery {
+            let psg = altair_pm::PowerShellGalleryProvider::new();
+            if psg.is_available().await {
+                if let Ok(list) = psg.list_installed().await {
+                    dev_installed.extend(list);
+                }
+                if let Ok(upd) = psg.list_updates().await {
+                    pm_updates.extend(upd);
+                }
+            }
+        }
+        if settings.enable_bun {
+            let bun = altair_pm::BunProvider::new();
+            if bun.is_available().await {
+                if let Ok(list) = bun.list_installed().await {
+                    dev_installed.extend(list);
+                }
+                if let Ok(upd) = bun.list_updates().await {
+                    pm_updates.extend(upd);
+                }
+            }
+        }
+        if settings.enable_pip {
+            let pip = altair_pm::PipProvider::new();
+            if pip.is_available().await {
+                if let Ok(list) = pip.list_installed().await {
+                    dev_installed.extend(list);
+                }
+                if let Ok(upd) = pip.list_updates().await {
+                    pm_updates.extend(upd);
+                }
+            }
+        }
+        if settings.enable_vcpkg {
+            let vcpkg = altair_pm::VcpkgProvider::new();
+            if vcpkg.is_available().await {
+                if let Ok(list) = vcpkg.list_installed().await {
+                    dev_installed.extend(list);
+                }
+                if let Ok(upd) = vcpkg.list_updates().await {
+                    pm_updates.extend(upd);
+                }
+            }
+        }
         let curated = CatalogDb::open(&paths.catalog_db_path())
             .ok()
             .and_then(|db| {
@@ -166,8 +276,70 @@ fn run_background_scheduler_pass(paths: &AppPaths, settings: &AltairSettings) {
             .unwrap_or_default();
         let reg_apps = altair_pm::scan_registry_installed_apps();
         pm_installed.extend(altair_pm::scan_portable_github_apps());
-        let mut merged =
-            altair_pm::merge_installed_inventory(pm_installed, pm_updates, reg_apps, &curated);
+        let mut merged = altair_pm::merge_installed_inventory(
+            pm_installed,
+            pm_updates.clone(),
+            reg_apps,
+            &curated,
+        );
+        for mut tool in dev_installed {
+            if let Some(upd) = pm_updates
+                .iter()
+                .find(|u| u.source == tool.source && u.package_id.eq_ignore_ascii_case(&tool.id))
+            {
+                tool.available_version = Some(upd.available_version.clone());
+                tool.update_source = Some(tool.source);
+            }
+            merged.push(tool);
+        }
+
+        if settings.enable_github_releases {
+            let targets = altair_pm::collect_github_check_targets(&merged, settings);
+            if !targets.is_empty() {
+                let mut builder = reqwest::Client::builder()
+                    .user_agent(concat!("Altair-App-Store/", env!("CARGO_PKG_VERSION")));
+                if let Some(raw) = settings
+                    .proxy_url
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    && let Ok(proxy) = reqwest::Proxy::all(raw)
+                {
+                    builder = builder.proxy(proxy);
+                }
+                let http = builder.build().unwrap_or_else(|_| reqwest::Client::new());
+                let cfg = altair_pm::GitHubClientConfig::from_saved_credentials();
+                let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(4));
+                let mut set = tokio::task::JoinSet::new();
+                for t in targets {
+                    let http_c = http.clone();
+                    let cfg_c = cfg.clone();
+                    let sem_c = sem.clone();
+                    set.spawn(async move {
+                        let _permit = sem_c.acquire().await.ok();
+                        let res = altair_pm::check_github_repo_update_with_config(
+                            &http_c,
+                            &t.repo,
+                            &t.installed_version,
+                            &cfg_c,
+                        )
+                        .await;
+                        (t.pkg_key, res)
+                    });
+                }
+                while let Some(joined) = set.join_next().await {
+                    if let Ok((pkg_key, res)) = joined {
+                        let _ = altair_pm::apply_github_outcome_to_state(
+                            &mut merged,
+                            &mut pm_updates,
+                            settings,
+                            &pkg_key,
+                            &res,
+                        );
+                    }
+                }
+            }
+        }
 
         for app in &mut merged {
             let key = app.effective_package_id().to_string();
@@ -179,6 +351,48 @@ fn run_background_scheduler_pass(paths: &AppPaths, settings: &AltairSettings) {
                 .ignored_packages
                 .iter()
                 .any(|p| p.eq_ignore_ascii_case(&key));
+        }
+
+        if backup_due {
+            match altair_core::execute_local_backup(settings, &paths.data_dir, &merged) {
+                Ok(outcome) => {
+                    let mut updated_settings = settings.clone();
+                    updated_settings.backup_last_run_utc = Some(chrono::Utc::now().to_rfc3339());
+                    if settings.backup_gist_enabled && !outcome.written_files.is_empty() {
+                        let files: Vec<(String, String)> = outcome
+                            .written_files
+                            .iter()
+                            .filter_map(|p| {
+                                let name = p.file_name()?.to_str()?.to_string();
+                                let body = std::fs::read_to_string(p).ok()?;
+                                Some((name, body))
+                            })
+                            .collect();
+                        if !files.is_empty() {
+                            let http =
+                                crate::state::build_http_client(settings.proxy_url.as_deref());
+                            if let Ok(gist) = altair_pm::upload_backup_gist(
+                                &http,
+                                settings.backup_gist_id.as_deref(),
+                                "Altair App Store — Installed Packages Backup",
+                                files,
+                            )
+                            .await
+                            {
+                                updated_settings.backup_gist_id = Some(gist.id);
+                            }
+                        }
+                    }
+                    let _ = updated_settings.save(&paths.config_path());
+                }
+                Err(err) => {
+                    tracing::warn!(error = %err, "scheduled installed package backup failed");
+                }
+            }
+        }
+
+        if settings.update_mode == UpdateMode::Manual {
+            return;
         }
 
         let actionable: Vec<_> = merged
@@ -237,13 +451,23 @@ fn run_background_scheduler_pass(paths: &AppPaths, settings: &AltairSettings) {
             }
             let pkg_id = app.effective_package_id();
             let eff_opts = settings.effective_package_options(pkg_id);
+            let effective_src = app.effective_update_source();
+            if effective_src == PackageSourceKind::GitHub {
+                // Background silent updater only runs native CLI / dev-tool upgrades in headless mode;
+                // GitHub installer/portable upgrades stay queued for interactive GUI handling.
+                continue;
+            }
             let needs_admin = !elevated
                 && (app.likely_requires_admin()
-                    || matches!(app.source, PackageSourceKind::Chocolatey))
-                && !matches!(app.source, PackageSourceKind::Scoop);
+                    || matches!(effective_src, PackageSourceKind::Chocolatey))
+                && !effective_src.is_dev_tool()
+                && !matches!(
+                    effective_src,
+                    PackageSourceKind::Scoop | PackageSourceKind::MsStore
+                );
             if needs_admin {
                 if settings.auto_elevate_admin_packages {
-                    let (program, args, display_cmd) = match app.source {
+                    let (program, args, display_cmd) = match effective_src {
                         PackageSourceKind::Chocolatey => {
                             let a = vec!["upgrade".into(), pkg_id.into(), "-y".into()];
                             let disp = format!("choco {}", a.join(" "));
@@ -278,9 +502,35 @@ fn run_background_scheduler_pass(paths: &AppPaths, settings: &AltairSettings) {
             let shortcut_snap = (eff_opts.no_desktop_shortcut || eff_opts.no_start_menu_shortcuts)
                 .then(altair_pm::capture_shortcut_snapshot);
             let (tx, _rx) = tokio::sync::mpsc::channel(16);
-            let res = match app.source {
+            let res = match effective_src {
+                PackageSourceKind::MsStore => {
+                    altair_pm::MsStoreProvider::new().upgrade(pkg_id, tx).await
+                }
                 PackageSourceKind::Scoop => ScoopProvider::new().upgrade(pkg_id, tx).await,
                 PackageSourceKind::Chocolatey => ChocoProvider::new().upgrade(pkg_id, tx).await,
+                PackageSourceKind::Npm => altair_pm::NpmProvider::new().upgrade(pkg_id, tx).await,
+                PackageSourceKind::Pipx => altair_pm::PipxProvider::new().upgrade(pkg_id, tx).await,
+                PackageSourceKind::UvTool => {
+                    altair_pm::UvToolProvider::new().upgrade(pkg_id, tx).await
+                }
+                PackageSourceKind::DotNet => {
+                    altair_pm::DotNetToolProvider::new()
+                        .upgrade(pkg_id, tx)
+                        .await
+                }
+                PackageSourceKind::Cargo => {
+                    altair_pm::CargoProvider::new().upgrade(pkg_id, tx).await
+                }
+                PackageSourceKind::PowerShellGallery => {
+                    altair_pm::PowerShellGalleryProvider::new()
+                        .upgrade(pkg_id, tx)
+                        .await
+                }
+                PackageSourceKind::Bun => altair_pm::BunProvider::new().upgrade(pkg_id, tx).await,
+                PackageSourceKind::Pip => altair_pm::PipProvider::new().upgrade(pkg_id, tx).await,
+                PackageSourceKind::Vcpkg => {
+                    altair_pm::VcpkgProvider::new().upgrade(pkg_id, tx).await
+                }
                 _ => {
                     winget
                         .upgrade_with_options(pkg_id, app.install_scope, false, false, tx)
@@ -355,16 +605,80 @@ fn parse_open_uri_target() -> Option<notifications::NotificationTarget> {
     None
 }
 
+struct DailyDiagnosticWriter {
+    logs_dir: Option<std::path::PathBuf>,
+    file_state: std::sync::Arc<std::sync::Mutex<(String, Option<std::fs::File>)>>,
+}
+
+struct DiagnosticLineWriter {
+    logs_dir: Option<std::path::PathBuf>,
+    file_state: std::sync::Arc<std::sync::Mutex<(String, Option<std::fs::File>)>>,
+}
+
+impl std::io::Write for DiagnosticLineWriter {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let _ = std::io::stderr().write_all(buf);
+        if let Some(dir) = &self.logs_dir
+            && let Ok(mut guard) = self.file_state.lock()
+        {
+            let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+            if guard.0 != today || guard.1.is_none() {
+                let _ = std::fs::create_dir_all(dir);
+                let path = dir.join(format!("altair-diag-{today}.log"));
+                guard.1 = std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(path)
+                    .ok();
+                guard.0 = today;
+            }
+            if let Some(file) = guard.1.as_mut() {
+                let _ = file.write_all(buf);
+            }
+        }
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        let _ = std::io::stderr().flush();
+        if let Ok(mut guard) = self.file_state.lock()
+            && let Some(file) = guard.1.as_mut()
+        {
+            let _ = file.flush();
+        }
+        Ok(())
+    }
+}
+
+impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for DailyDiagnosticWriter {
+    type Writer = DiagnosticLineWriter;
+
+    fn make_writer(&'a self) -> Self::Writer {
+        DiagnosticLineWriter {
+            logs_dir: self.logs_dir.clone(),
+            file_state: self.file_state.clone(),
+        }
+    }
+}
+
 fn main() {
     if let Some(exit_code) = cli::run_cli_with_args(std::env::args(), true) {
         std::process::exit(exit_code);
     }
+
+    let resolved_paths = AppPaths::resolve().ok();
+    let diag_writer = DailyDiagnosticWriter {
+        logs_dir: resolved_paths.as_ref().map(AppPaths::logs_dir),
+        file_state: std::sync::Arc::new(std::sync::Mutex::new((String::new(), None))),
+    };
 
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
                 .unwrap_or_else(|_| "altair=info".into()),
         )
+        .with_ansi(false)
+        .with_writer(diag_writer)
         .init();
 
     let background_check = std::env::args().any(|a| a.eq_ignore_ascii_case("--background-check"));
@@ -402,7 +716,6 @@ fn main() {
         let _ = std::env::set_current_dir(exe_dir);
     }
 
-    let resolved_paths = AppPaths::resolve().ok();
     if let Some(paths) = &resolved_paths {
         altair_pm::cleanup_self_update_leftovers(&paths.self_update_dir());
         let toast_icon = if altair_core::is_debug_build() {
@@ -416,6 +729,14 @@ fn main() {
     let loaded_settings = resolved_paths
         .as_ref()
         .and_then(|p| AltairSettings::load(&p.config_path()).ok());
+    if let (Some(paths), Some(settings)) = (&resolved_paths, &loaded_settings) {
+        let _ = altair_core::prune_diagnostic_logs_by_age(
+            &paths.logs_dir(),
+            settings.diagnostic_log_retention_days,
+        );
+    } else if let Some(paths) = &resolved_paths {
+        let _ = altair_core::prune_diagnostic_logs_by_age(&paths.logs_dir(), 14);
+    }
 
     if background_check {
         if let (Some(paths), Some(settings)) = (&resolved_paths, &loaded_settings) {

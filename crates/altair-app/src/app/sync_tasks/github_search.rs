@@ -17,27 +17,68 @@ impl AltairApp {
 
         let slug_owned = slug.to_string();
         let repo_owned = repo.to_string();
+        let asset_hints = self
+            .state
+            .resolve_catalog_app(slug)
+            .and_then(|app| app.sources.github_asset_hints());
+        let matching_installed: Vec<(String, String, String)> = self
+            .state
+            .installed
+            .iter()
+            .filter(|inst| {
+                !inst.is_altair_app()
+                    && !inst.source.is_dev_tool()
+                    && (inst.catalog_slug.as_deref() == Some(slug)
+                        || self
+                            .state
+                            .custom_or_catalog_github_repo(inst)
+                            .as_deref()
+                            .is_some_and(|r| r.eq_ignore_ascii_case(repo)))
+            })
+            .map(|inst| {
+                (
+                    inst.effective_package_id().to_string(),
+                    inst.installed_version.clone(),
+                    inst.catalog_slug
+                        .clone()
+                        .unwrap_or_else(|| slug_owned.clone()),
+                )
+            })
+            .collect();
+
         let rt = self.state.runtime.clone();
         let http = self.state.http.clone();
         let (tx, rx) = tokio::sync::oneshot::channel();
 
         rt.spawn(async move {
             let res = altair_pm::fetch_latest_release(&http, &repo_owned).await;
-            let sha = match &res {
-                Ok(info) => {
-                    if let Some(asset) = altair_pm::pick_windows_asset(info) {
-                        altair_pm::resolve_release_asset_sha256(&http, info, asset).await
-                    } else {
-                        None
-                    }
+            let mut sha = None;
+            let mut outcomes = Vec::new();
+            if let Ok(info) = &res {
+                if let Some(asset) = altair_pm::pick_windows_asset_with_hints(
+                    info,
+                    altair_core::TargetArch::Auto,
+                    false,
+                    asset_hints.as_ref(),
+                ) {
+                    sha = altair_pm::resolve_release_asset_sha256(&http, info, asset).await;
                 }
-                Err(_) => None,
-            };
-            let _ = tx.send((res, sha));
+                for (pkg_key, inst_ver, inst_slug) in matching_installed {
+                    let eval = altair_pm::evaluate_github_release_for_installed(
+                        &http,
+                        info,
+                        &inst_ver,
+                        asset_hints.as_ref(),
+                    )
+                    .await;
+                    outcomes.push((pkg_key, inst_slug, eval));
+                }
+            }
+            let _ = tx.send((res, sha, outcomes));
         });
 
         cx.spawn(async move |this, cx| {
-            if let Ok((res, sha)) = rx.await {
+            if let Ok((res, sha, outcomes)) = rx.await {
                 let _ = this.update(cx, |app, cx| {
                     app.state.loading_release = None;
                     if let Ok(info) = res {
@@ -45,6 +86,15 @@ impl AltairApp {
                     }
                     if let Some(pair) = sha {
                         app.state.release_sha256.insert(slug_owned, pair);
+                    }
+                    let had_outcomes = !outcomes.is_empty();
+                    for (pkg_key, inst_slug, outcome) in outcomes {
+                        apply_github_check_outcome(&mut app.state, &pkg_key, &inst_slug, outcome);
+                    }
+                    app.state.refresh_github_rate_limit_info();
+                    if had_outcomes {
+                        app.state.sync_installed_flags();
+                        app.sync_tray_status();
                     }
                     cx.notify();
                 });
@@ -149,8 +199,15 @@ impl AltairApp {
         let http = self.state.http.clone();
         let (tx, rx) = tokio::sync::oneshot::channel();
         rt.spawn(async move {
-            let res =
-                altair_pm::check_github_repo_update(&http, &repo_owned, &inst_ver_owned).await;
+            let cfg =
+                altair_pm::GitHubClientConfig::from_saved_credentials().with_bypass_cache(true);
+            let res = altair_pm::check_github_repo_update_with_config(
+                &http,
+                &repo_owned,
+                &inst_ver_owned,
+                &cfg,
+            )
+            .await;
             let _ = tx.send(res);
         });
 
@@ -159,8 +216,12 @@ impl AltairApp {
                 let _ = this.update(cx, |app, cx| {
                     app.state.checking_github_repo = None;
                     apply_github_check_outcome(&mut app.state, &pkg_owned, &slug_owned, res);
+                    app.state.refresh_github_rate_limit_info();
                     app.state.sync_installed_flags();
                     app.sync_tray_status();
+                    if app.state.settings.is_auto_update_enabled() {
+                        app.maybe_apply_auto_update_policy(cx);
+                    }
                     cx.notify();
                 });
             }
@@ -168,62 +229,153 @@ impl AltairApp {
         .detach();
     }
 
-    /// Background check across all user-linked and Altair-installed GitHub repositories.
-    pub fn check_custom_github_updates(&mut self, cx: &mut Context<Self>) {
+    /// Probes GitHub `GET /rate_limit` (0 quota cost) to verify saved PAT credentials and
+    /// immediately synchronize API quota remaining counters in UI/Settings/Updates.
+    pub fn probe_github_rate_limit(&mut self, notify_result: bool, cx: &mut Context<Self>) {
+        if !self.state.is_effective_online() {
+            self.state.refresh_github_rate_limit_info();
+            cx.notify();
+            return;
+        }
+        let rt = self.state.runtime.clone();
+        let http = self.state.http.clone();
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        rt.spawn(async move {
+            let cfg = altair_pm::GitHubClientConfig::from_saved_credentials();
+            let has_token = cfg.token.as_deref().is_some_and(|t| !t.trim().is_empty());
+            let res = altair_pm::probe_github_rate_limit_with_config(&http, &cfg).await;
+            let _ = tx.send((has_token, res));
+        });
+        cx.spawn(async move |this, cx| {
+            if let Ok((has_token, res)) = rx.await {
+                let _ = this.update(cx, |app, cx| {
+                    app.state.refresh_github_rate_limit_info();
+                    match res {
+                        Ok(st) => {
+                            if notify_result
+                                && has_token
+                                && st.authenticated
+                                && let (Some(rem), Some(lim)) = (st.remaining, st.limit)
+                            {
+                                app.push_toast(
+                                    None,
+                                    format!(
+                                        "GitHub token verified ({rem}/{lim} API requests available)."
+                                    ),
+                                    Some(ToastLevel::Success),
+                                    cx,
+                                );
+                                app.check_custom_github_updates_with_options(true, cx);
+                            } else if notify_result && has_token && !st.authenticated {
+                                app.push_toast(
+                                    Some("GitHub Token Warning"),
+                                    "GitHub returned an unauthenticated 60/hr quota — check your token permissions.",
+                                    Some(ToastLevel::Warning),
+                                    cx,
+                                );
+                            }
+                        }
+                        Err(err) => {
+                            if has_token {
+                                app.log_audit(
+                                    AuditCategory::System,
+                                    AuditLevel::Warning,
+                                    "GitHub Token Check Failed",
+                                    None,
+                                    &err.to_string(),
+                                );
+                                if notify_result {
+                                    app.push_toast(
+                                        Some("GitHub Token Rejected"),
+                                        format!("Could not authenticate with GitHub: {err}"),
+                                        Some(ToastLevel::Error),
+                                        cx,
+                                    );
+                                }
+                            }
+                        }
+                    }
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    /// Checks all linked GitHub repositories, optionally bypassing the ETag TTL cache on manual refresh.
+    pub fn check_custom_github_updates_with_options(
+        &mut self,
+        force_refresh: bool,
+        cx: &mut Context<Self>,
+    ) {
         if !self.state.settings.enable_github_releases || !self.state.is_effective_online() {
             return;
         }
-
-        let mut targets: Vec<(String, String, String, String)> = Vec::new();
-        for inst in &self.state.installed {
-            if inst.is_altair_app() {
-                continue;
-            }
-            let eff_id = inst.effective_package_id().to_string();
-            let repo_opt = self
-                .state
-                .settings
-                .custom_github_repo_for(&eff_id)
-                .or_else(|| self.state.settings.custom_github_repo_for(&inst.id))
-                .or_else(|| {
-                    inst.winget_id
-                        .as_deref()
-                        .and_then(|wid| self.state.settings.custom_github_repo_for(wid))
-                })
-                .map(str::to_string)
-                .or_else(|| {
-                    (inst.source == PackageSourceKind::GitHub
-                        && !inst.id.starts_with("arp::")
-                        && inst.id.contains('/'))
-                    .then(|| inst.id.clone())
-                });
-            if let Some(repo) = repo_opt {
-                let slug = inst
-                    .catalog_slug
-                    .clone()
-                    .unwrap_or_else(|| crate::state::installed_synthetic_slug(inst));
-                targets.push((eff_id, repo, inst.installed_version.clone(), slug));
-            }
-        }
+        let targets = altair_pm::collect_github_check_targets_with_catalog(
+            &self.state.installed,
+            &self.state.settings,
+            &self.state.curated_apps,
+        );
         if targets.is_empty() {
+            self.probe_github_rate_limit(false, cx);
             return;
         }
+        self.state.checking_all_github_repos = true;
+        cx.notify();
 
         let rt = self.state.runtime.clone();
         let http = self.state.http.clone();
         let (tx, rx) = tokio::sync::oneshot::channel();
 
         rt.spawn(async move {
-            let mut results = Vec::with_capacity(targets.len());
-            for (pkg_key, repo, inst_ver, slug) in targets {
-                let outcome = altair_pm::check_github_repo_update(&http, &repo, &inst_ver).await;
-                let rate_limited = matches!(
-                    &outcome,
-                    Ok(altair_pm::GitHubCheckOutcome::RateLimited { .. })
-                );
-                results.push((pkg_key, slug, outcome));
-                if rate_limited {
-                    break;
+            use std::sync::{
+                Arc,
+                atomic::{AtomicBool, Ordering},
+            };
+            let cfg = Arc::new(
+                altair_pm::GitHubClientConfig::from_saved_credentials()
+                    .with_bypass_cache(force_refresh),
+            );
+            let sem = Arc::new(tokio::sync::Semaphore::new(4));
+            let rate_limited = Arc::new(AtomicBool::new(false));
+            let mut handles = Vec::with_capacity(targets.len());
+
+            for t in targets {
+                let permit_sem = sem.clone();
+                let rl_flag = rate_limited.clone();
+                let client = http.clone();
+                let cfg_ref = cfg.clone();
+                handles.push(tokio::spawn(async move {
+                    let _permit = permit_sem.acquire_owned().await.ok()?;
+                    if rl_flag.load(Ordering::Relaxed) {
+                        return Some((
+                            t.pkg_key,
+                            t.catalog_slug,
+                            Ok(altair_pm::GitHubCheckOutcome::RateLimited { reset_hint: None }),
+                        ));
+                    }
+                    let outcome = altair_pm::check_github_repo_update_with_options(
+                        &client,
+                        &t.repo,
+                        &t.installed_version,
+                        t.asset_hints.as_ref(),
+                        &cfg_ref,
+                    )
+                    .await;
+                    if matches!(
+                        &outcome,
+                        Ok(altair_pm::GitHubCheckOutcome::RateLimited { .. })
+                    ) {
+                        rl_flag.store(true, Ordering::Relaxed);
+                    }
+                    Some((t.pkg_key, t.catalog_slug, outcome))
+                }));
+            }
+
+            let mut results = Vec::new();
+            for h in handles {
+                if let Ok(Some(item)) = h.await {
+                    results.push(item);
                 }
             }
             let _ = tx.send(results);
@@ -232,11 +384,151 @@ impl AltairApp {
         cx.spawn(async move |this, cx| {
             if let Ok(results) = rx.await {
                 let _ = this.update(cx, |app, cx| {
+                    app.state.checking_all_github_repos = false;
                     for (pkg_key, slug, outcome) in results {
                         apply_github_check_outcome(&mut app.state, &pkg_key, &slug, outcome);
                     }
+                    app.state.refresh_github_rate_limit_info();
                     app.state.sync_installed_flags();
                     app.sync_tray_status();
+                    if app.state.settings.is_auto_update_enabled() {
+                        app.maybe_apply_auto_update_policy(cx);
+                    }
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    /// Queries live npm or NuGet (.NET Tool) registry APIs asynchronously for Browse discovery.
+    pub fn trigger_dev_tool_search(
+        &mut self,
+        source: PackageSourceKind,
+        query: &str,
+        debounce_ms: u64,
+        cx: &mut Context<Self>,
+    ) {
+        self.state.dev_tool_search_seq = self.state.dev_tool_search_seq.wrapping_add(1);
+        let seq = self.state.dev_tool_search_seq;
+        let trimmed = query.trim().to_string();
+
+        if !matches!(
+            source,
+            PackageSourceKind::MsStore
+                | PackageSourceKind::Npm
+                | PackageSourceKind::DotNet
+                | PackageSourceKind::Cargo
+                | PackageSourceKind::PowerShellGallery
+                | PackageSourceKind::Bun
+                | PackageSourceKind::Vcpkg
+        ) || !self.state.settings.is_source_enabled(source)
+            || !self.state.is_effective_online()
+            || trimmed.len() < 2
+        {
+            self.state.searching_dev_tools = false;
+            if trimmed.len() < 2 {
+                self.state.live_dev_tool_query.clear();
+                self.state.live_dev_tool_results.clear();
+                self.state.live_dev_tool_error = None;
+            }
+            self.state.refresh_browse_results();
+            return;
+        }
+
+        self.state.searching_dev_tools = true;
+        self.state.live_dev_tool_error = None;
+        let rt = self.state.runtime.clone();
+        let http = self.state.http.clone();
+        let (tx, rx) = tokio::sync::oneshot::channel();
+
+        rt.spawn(async move {
+            if debounce_ms > 0 {
+                tokio::time::sleep(Duration::from_millis(debounce_ms)).await;
+            }
+            let res: anyhow::Result<Vec<CatalogApp>> = match source {
+                PackageSourceKind::MsStore => altair_pm::MsStoreProvider::new()
+                    .search_packages(&trimmed, 30)
+                    .await
+                    .map(|hits| {
+                        hits.into_iter()
+                            .map(crate::state::msstore_hit_to_catalog_app)
+                            .collect()
+                    }),
+                PackageSourceKind::Npm => {
+                    altair_pm::providers::npm::search_npm_packages(&http, &trimmed)
+                        .await
+                        .map(|hits| {
+                            hits.into_iter()
+                                .map(crate::state::npm_hit_to_catalog_app)
+                                .collect()
+                        })
+                }
+                PackageSourceKind::DotNet => {
+                    altair_pm::providers::dotnet::search_dotnet_tools(&http, &trimmed)
+                        .await
+                        .map(|hits| {
+                            hits.into_iter()
+                                .map(crate::state::dotnet_hit_to_catalog_app)
+                                .collect()
+                        })
+                }
+                PackageSourceKind::Cargo => altair_pm::search_cargo_crates(&http, &trimmed)
+                    .await
+                    .map(|hits| {
+                        hits.into_iter()
+                            .map(crate::state::cargo_hit_to_catalog_app)
+                            .collect()
+                    }),
+                PackageSourceKind::PowerShellGallery => {
+                    altair_pm::search_psgallery_modules(&trimmed)
+                        .await
+                        .map(|hits| {
+                            hits.into_iter()
+                                .map(crate::state::psgallery_hit_to_catalog_app)
+                                .collect()
+                        })
+                }
+                PackageSourceKind::Bun => {
+                    altair_pm::providers::npm::search_npm_packages(&http, &trimmed)
+                        .await
+                        .map(|hits| {
+                            hits.into_iter()
+                                .map(crate::state::bun_hit_to_catalog_app)
+                                .collect()
+                        })
+                }
+                PackageSourceKind::Vcpkg => altair_pm::VcpkgProvider::new()
+                    .search_ports(&trimmed)
+                    .await
+                    .map(|hits| {
+                        hits.into_iter()
+                            .map(crate::state::vcpkg_hit_to_catalog_app)
+                            .collect()
+                    }),
+                _ => Ok(Vec::new()),
+            };
+            let _ = tx.send((trimmed, res));
+        });
+
+        cx.spawn(async move |this, cx| {
+            if let Ok((searched_q, res)) = rx.await {
+                let _ = this.update(cx, |app, cx| {
+                    if app.state.dev_tool_search_seq != seq {
+                        return;
+                    }
+                    app.state.searching_dev_tools = false;
+                    match res {
+                        Ok(hits) => {
+                            app.state.live_dev_tool_query = searched_q;
+                            app.state.live_dev_tool_error = None;
+                            app.state.live_dev_tool_results = hits;
+                        }
+                        Err(err) => {
+                            app.state.live_dev_tool_error = Some(err.to_string());
+                        }
+                    }
+                    app.state.refresh_browse_results();
                     cx.notify();
                 });
             }
@@ -334,118 +626,38 @@ fn apply_github_check_outcome(
     res: anyhow::Result<altair_pm::GitHubCheckOutcome>,
 ) {
     use altair_pm::GitHubCheckOutcome;
-    match res {
+    match &res {
         Ok(GitHubCheckOutcome::UpdateAvailable {
-            latest_version,
-            release,
-            asset: _,
-            sha256,
+            release, sha256, ..
         }) => {
-            state.github_repo_statuses.insert(
-                pkg_key.to_string(),
-                format!("Update available: v{latest_version}"),
-            );
-            state.release_notes.insert(slug.to_string(), release);
-            if let Some(pair) = sha256 {
-                state.release_sha256.insert(slug.to_string(), pair);
-            }
-            for inst in &mut state.installed {
-                if inst.effective_package_id().eq_ignore_ascii_case(pkg_key)
-                    || inst.id.eq_ignore_ascii_case(pkg_key)
-                {
-                    let is_gh_tracked = matches!(
-                        inst.source,
-                        PackageSourceKind::Unknown | PackageSourceKind::GitHub
-                    );
-                    if inst.available_version.is_none() || is_gh_tracked {
-                        inst.available_version = Some(latest_version.clone());
-                    }
-                    let app_name = inst.name.clone();
-                    let cur_ver = inst.installed_version.clone();
-                    if !state.updates.iter().any(|u| {
-                        u.source == PackageSourceKind::GitHub
-                            && u.package_id.eq_ignore_ascii_case(pkg_key)
-                    }) && is_gh_tracked
-                    {
-                        state.updates.push(altair_pm::PackageUpdateInfo {
-                            package_id: pkg_key.to_string(),
-                            name: app_name,
-                            current_version: cur_ver,
-                            available_version: latest_version.clone(),
-                            source: PackageSourceKind::GitHub,
-                        });
-                    }
-                }
-            }
-        }
-        Ok(GitHubCheckOutcome::UpToDate {
-            current_version,
-            latest_version,
-            release,
-        }) => {
-            state.github_repo_statuses.insert(
-                pkg_key.to_string(),
-                format!("Up to date (local v{current_version} vs latest v{latest_version})"),
-            );
-            state.release_notes.insert(slug.to_string(), release);
-        }
-        Ok(GitHubCheckOutcome::UnknownInstalledVersion {
-            latest_version,
-            release,
-            asset,
-        }) => {
-            let asset_note = asset
-                .map(|a| format!(" • Asset: {}", a.name))
-                .unwrap_or_else(|| " • No Windows x64 asset".to_string());
-            state.github_repo_statuses.insert(
-                pkg_key.to_string(),
-                format!("Latest release v{latest_version} (local version unknown){asset_note}"),
-            );
-            state.release_notes.insert(slug.to_string(), release);
-        }
-        Ok(GitHubCheckOutcome::PrereleaseOnly {
-            latest_tag,
-            release,
-        }) => {
-            state.github_repo_statuses.insert(
-                pkg_key.to_string(),
-                format!("Only pre-releases published (latest tag {latest_tag})"),
-            );
-            state.release_notes.insert(slug.to_string(), release);
-        }
-        Ok(GitHubCheckOutcome::NoReleasesPublished) => {
-            state.github_repo_statuses.insert(
-                pkg_key.to_string(),
-                "Repository has no published GitHub Releases yet".to_string(),
-            );
-        }
-        Ok(GitHubCheckOutcome::RepoNotFound) => {
-            state.github_repo_statuses.insert(
-                pkg_key.to_string(),
-                "Repository not found or private (HTTP 404)".to_string(),
-            );
-        }
-        Ok(GitHubCheckOutcome::RateLimited { reset_hint }) => {
-            let hint = reset_hint.unwrap_or_else(|| "try again later".to_string());
-            state.github_repo_statuses.insert(
-                pkg_key.to_string(),
-                format!("GitHub API rate limit reached ({hint})"),
-            );
-        }
-        Ok(GitHubCheckOutcome::NoCompatibleWindowsAsset {
-            latest_version,
-            release,
-        }) => {
-            state.github_repo_statuses.insert(
-                pkg_key.to_string(),
-                format!("Release v{latest_version} has no compatible Windows x64 asset"),
-            );
-            state.release_notes.insert(slug.to_string(), release);
-        }
-        Err(err) => {
             state
-                .github_repo_statuses
-                .insert(pkg_key.to_string(), format!("Check failed: {err}"));
+                .release_notes
+                .insert(slug.to_string(), release.clone());
+            if let Some(pair) = sha256 {
+                state.release_sha256.insert(slug.to_string(), pair.clone());
+            }
         }
+        Ok(
+            GitHubCheckOutcome::UpToDate { release, .. }
+            | GitHubCheckOutcome::UnknownInstalledVersion { release, .. }
+            | GitHubCheckOutcome::PrereleaseOnly { release, .. }
+            | GitHubCheckOutcome::NoCompatibleWindowsAsset { release, .. },
+        ) => {
+            state
+                .release_notes
+                .insert(slug.to_string(), release.clone());
+        }
+        _ => {}
     }
+
+    let status_msg = altair_pm::apply_github_outcome_to_state(
+        &mut state.installed,
+        &mut state.updates,
+        &state.settings,
+        pkg_key,
+        &res,
+    );
+    state
+        .github_repo_statuses
+        .insert(pkg_key.to_string(), status_msg);
 }
