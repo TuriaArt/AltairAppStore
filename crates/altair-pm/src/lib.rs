@@ -70,12 +70,14 @@ pub use github::{
     write_portable_receipt,
 };
 pub use guards::{
-    ConnectivityState, GuardBlock, GuardStatus, check_internet_connectivity, evaluate_guards,
-    evaluate_guards_with_connectivity, evaluate_guards_with_signals, is_app_running,
-    is_in_quiet_hours, is_internet_available, running_process_names,
+    CloseProcessOutcome, ConnectivityState, GuardBlock, GuardStatus, check_internet_connectivity,
+    close_processes_gracefully_then_force, evaluate_guards, evaluate_guards_with_connectivity,
+    evaluate_guards_with_signals, is_app_running, is_in_quiet_hours, is_internet_available,
+    matched_running_processes, running_process_names,
 };
 pub use msstore::{
-    MsStoreProvider, is_msstore_framework_id, parse_msstore_list_table, parse_msstore_upgrade_table,
+    MsStoreProvider, is_msix_package_id, is_msstore_framework_id, parse_msstore_list_table,
+    parse_msstore_upgrade_table,
 };
 pub use powershell::{find_pwsh7_path, is_pwsh7_executable, resolve_powershell_exe};
 pub use process::{
@@ -105,7 +107,9 @@ pub use registry::{
 pub use scheduler::{BACKGROUND_TASK_NAME, os_animations_disabled, sync_background_scheduler};
 pub use scoop::ScoopProvider;
 pub use secrets::{
-    clear_github_token, has_github_token, load_github_token, mask_token_preview, save_github_token,
+    clear_backup_gist_token, clear_github_token, has_backup_gist_token, has_github_token,
+    load_backup_gist_token, load_github_token, mask_token_preview, save_backup_gist_token,
+    save_github_token,
 };
 pub use self_update::{
     ALTAIR_GITHUB_REPO, AltairInstallChannel, SelfUpdateRelease, check_for_altair_update,
@@ -156,6 +160,12 @@ fn strip_trailing_version_norm(name: &str) -> String {
         let trimmed = last.trim_matches(|c: char| matches!(c, '(' | ')' | '[' | ']' | 'v' | 'V'));
         if !trimmed.is_empty() && trimmed.chars().all(|c| c.is_ascii_digit() || c == '.') {
             tokens.pop();
+            if tokens
+                .last()
+                .is_some_and(|w| w.eq_ignore_ascii_case("version") || w.eq_ignore_ascii_case("ver"))
+            {
+                tokens.pop();
+            }
         } else {
             break;
         }
@@ -324,6 +334,10 @@ pub fn merge_installed_inventory(
             catalog_by_github.insert(gh.to_ascii_lowercase(), app);
         }
         catalog_by_norm_name.insert(normalize_app_name(&app.name), app);
+        let clean = duplicates::clean_base_name_for_dup(&app.name);
+        if clean.len() >= 4 {
+            catalog_by_norm_name.entry(clean).or_insert(app);
+        }
     }
 
     fn is_valid_upgrade(installed_version: &str, available_version: &str) -> bool {
@@ -357,26 +371,70 @@ pub fn merge_installed_inventory(
         .collect();
 
     let (managed_installed, winget_arp_installed): (Vec<InstalledApp>, Vec<InstalledApp>) =
-        winget_filtered
-            .into_iter()
-            .partition(|app| app.source != altair_core::PackageSourceKind::Unknown);
+        winget_filtered.into_iter().partition(|app| {
+            app.source != altair_core::PackageSourceKind::Unknown
+                && !msstore::is_msix_package_id(&app.id)
+        });
+
+    fn clean_identity_name(name: &str) -> String {
+        duplicates::clean_base_name_for_dup(name)
+    }
+
+    fn strip_msix_companion_suffix(clean_name: &str) -> Option<&str> {
+        for suffix in ["msixhelper", "contextmenu", "sparseapp"] {
+            if let Some(base) = clean_name.strip_suffix(suffix)
+                && base.len() >= 4
+            {
+                return Some(base);
+            }
+        }
+        None
+    }
+
+    fn is_msix_shell_extension(msix_prefix: &str, clean_name: &str) -> bool {
+        msix_prefix.ends_with("contextmenu")
+            || msix_prefix.ends_with(".sparseapp")
+            || clean_name.ends_with("contextmenu")
+    }
+
+    fn msix_family_prefix(id: &str) -> Option<String> {
+        let lower = id.trim().to_ascii_lowercase();
+        let rest = lower.strip_prefix("msix\\")?;
+        let prefix = rest.split('_').next()?.trim();
+        (!prefix.is_empty()).then(|| prefix.to_string())
+    }
 
     let mut merged: Vec<InstalledApp> = Vec::new();
     let mut seen_norm_names = HashSet::new();
+    let mut seen_managed_clean_names = HashSet::new();
+    let mut seen_managed_slugs = HashSet::new();
+    let mut seen_managed_winget_ids = HashSet::new();
     let mut merged_by_norm: HashMap<String, Vec<usize>> = HashMap::new();
+    let mut merged_by_clean: HashMap<String, Vec<usize>> = HashMap::new();
+    let mut merged_by_slug: HashMap<String, Vec<usize>> = HashMap::new();
 
     fn record_merged_entry(
         merged: &mut Vec<InstalledApp>,
         merged_by_norm: &mut HashMap<String, Vec<usize>>,
+        merged_by_clean: &mut HashMap<String, Vec<usize>>,
+        merged_by_slug: &mut HashMap<String, Vec<usize>>,
         app: InstalledApp,
     ) {
         let idx = merged.len();
         let norm = normalize_app_name(&app.name);
         let base = strip_trailing_version_norm(&app.name);
+        let clean = duplicates::clean_base_name_for_dup(&app.name);
+        let slug = app.catalog_slug.as_deref().map(str::to_ascii_lowercase);
         merged.push(app);
         merged_by_norm.entry(norm).or_default().push(idx);
         if base.len() >= 4 {
             merged_by_norm.entry(base).or_default().push(idx);
+        }
+        if clean.len() >= 4 {
+            merged_by_clean.entry(clean).or_default().push(idx);
+        }
+        if let Some(slug) = slug {
+            merged_by_slug.entry(slug).or_default().push(idx);
         }
     }
 
@@ -405,9 +463,46 @@ pub fn merge_installed_inventory(
         }
         let norm = normalize_app_name(&app.name);
         let base_norm = strip_trailing_version_norm(&app.name);
-        if app.source == altair_core::PackageSourceKind::Unknown && seen_norm_names.contains(&norm)
-        {
-            continue;
+        let clean_name = clean_identity_name(&app.name);
+        let is_msix = msstore::is_msix_package_id(&app.id);
+        if app.source == altair_core::PackageSourceKind::Unknown || is_msix {
+            if msstore::is_msstore_framework_id(&app.id)
+                || msstore::is_msstore_framework_id(&app.name)
+            {
+                continue;
+            }
+            if seen_norm_names.contains(&norm)
+                || (clean_name.len() >= 4 && seen_managed_clean_names.contains(&clean_name))
+            {
+                continue;
+            }
+            // Suppress sparse/companion MSIX registrations (e.g. VS Code's Explorer context-menu,
+            // PowerToys FileLocksmith/ImageResizer/PowerRename Context Menu, LocalSend MSIX Helper)
+            // when a real managed install is already present or for standalone Explorer context-menu stubs.
+            if let Some(msix_prefix) = msix_family_prefix(&app.id)
+                && app.install_location.is_none()
+                && app.uninstall_command.is_none()
+            {
+                if is_msix_shell_extension(&msix_prefix, &clean_name) {
+                    continue;
+                }
+                let companion_base = strip_msix_companion_suffix(&clean_name);
+                let cat_slug = catalog_by_norm_name
+                    .get(&norm)
+                    .or_else(|| catalog_by_norm_name.get(&clean_name))
+                    .map(|c| c.slug.to_ascii_lowercase());
+                let matches_managed = seen_managed_winget_ids
+                    .iter()
+                    .any(|w| msix_prefix == *w || msix_prefix.starts_with(&format!("{w}.")))
+                    || seen_managed_clean_names.contains(&clean_name)
+                    || companion_base.is_some_and(|base| seen_managed_clean_names.contains(base))
+                    || cat_slug
+                        .as_deref()
+                        .is_some_and(|s| seen_managed_slugs.contains(s));
+                if matches_managed {
+                    continue;
+                }
+            }
         }
         seen_norm_names.insert(norm.clone());
         if base_norm.len() >= 4 {
@@ -484,7 +579,8 @@ pub fn merge_installed_inventory(
             altair_core::PackageSourceKind::Scoop
                 | altair_core::PackageSourceKind::Chocolatey
                 | altair_core::PackageSourceKind::GitHub
-        );
+                | altair_core::PackageSourceKind::MsStore
+        ) || app.source.is_dev_tool();
         let native_key = app.id.to_ascii_lowercase();
         let matched_cat = match app.source {
             altair_core::PackageSourceKind::Scoop => catalog_by_scoop
@@ -503,9 +599,42 @@ pub fn merge_installed_inventory(
                 .winget_id
                 .as_deref()
                 .and_then(|wg| catalog_by_winget.get(&wg.to_ascii_lowercase()).copied())
-                .or_else(|| catalog_by_norm_name.get(&norm).copied()),
+                .or_else(|| catalog_by_norm_name.get(&norm).copied())
+                .or_else(|| {
+                    (base_norm.len() >= 4)
+                        .then(|| catalog_by_norm_name.get(&base_norm).copied())
+                        .flatten()
+                })
+                .or_else(|| {
+                    (clean_name.len() >= 4)
+                        .then(|| catalog_by_norm_name.get(&clean_name).copied())
+                        .flatten()
+                }),
         };
 
+        if let Some(cat) = matched_cat {
+            app.catalog_slug = Some(cat.slug.clone());
+            // Never overwrite Scoop/Chocolatey identifiers with a WinGet ID from the catalog.
+            if !is_non_winget_pm && app.winget_id.is_none() {
+                app.winget_id = cat.sources.winget.clone();
+            }
+            if app.source == altair_core::PackageSourceKind::Unknown {
+                if cat.sources.winget.is_some() {
+                    app.source = altair_core::PackageSourceKind::Winget;
+                } else if cat.sources.github_repo.is_some() {
+                    app.source = altair_core::PackageSourceKind::GitHub;
+                }
+            }
+            app.is_self_updating = app.is_self_updating
+                || cat.self_updating
+                || app
+                    .winget_id
+                    .as_deref()
+                    .is_some_and(is_known_self_updating_id);
+            if app.publisher.is_empty() {
+                app.publisher = cat.publisher.clone();
+            }
+        }
         if let Some(wg_id) = app
             .winget_id
             .as_ref()
@@ -523,37 +652,80 @@ pub fn merge_installed_inventory(
                 app.is_self_updating = true;
             }
         }
-        if let Some(cat) = matched_cat {
-            app.catalog_slug = Some(cat.slug.clone());
-            // Never overwrite Scoop/Chocolatey identifiers with a WinGet ID from the catalog.
-            if !is_non_winget_pm && app.winget_id.is_none() {
-                app.winget_id = cat.sources.winget.clone();
-            }
-            app.is_self_updating = app.is_self_updating
-                || cat.self_updating
-                || app
-                    .winget_id
-                    .as_deref()
-                    .is_some_and(is_known_self_updating_id);
-            if app.publisher.is_empty() {
-                app.publisher = cat.publisher.clone();
-            }
-        }
         if is_altair_app_record(&app) {
             app.is_self_updating = true;
         }
-        record_merged_entry(&mut merged, &mut merged_by_norm, app);
+        if app.source != altair_core::PackageSourceKind::Unknown {
+            if clean_name.len() >= 4 {
+                seen_managed_clean_names.insert(clean_name);
+            }
+            if app.source == altair_core::PackageSourceKind::MsStore
+                && let Some((prefix, _)) = app.name.split_once(" - ")
+            {
+                let sub_norm = normalize_app_name(prefix);
+                let sub_clean = clean_identity_name(prefix);
+                if sub_norm.len() >= 4 {
+                    seen_norm_names.insert(sub_norm);
+                }
+                if sub_clean.len() >= 4 {
+                    seen_managed_clean_names.insert(sub_clean.clone());
+                    merged_by_clean
+                        .entry(sub_clean)
+                        .or_default()
+                        .push(merged.len());
+                }
+            }
+            if let Some(slug) = app.catalog_slug.as_deref() {
+                seen_managed_slugs.insert(slug.to_ascii_lowercase());
+            }
+            if let Some(wg) = app.winget_id.as_deref() {
+                seen_managed_winget_ids.insert(wg.to_ascii_lowercase());
+            }
+            seen_managed_winget_ids.insert(app.id.to_ascii_lowercase());
+        }
+        record_merged_entry(
+            &mut merged,
+            &mut merged_by_norm,
+            &mut merged_by_clean,
+            &mut merged_by_slug,
+            app,
+        );
     }
 
     for mut reg in registry_installed {
         let norm = normalize_app_name(&reg.name);
         let base = strip_trailing_version_norm(&reg.name);
+        let clean = clean_identity_name(&reg.name);
+        let cat_match = catalog_by_norm_name
+            .get(&norm)
+            .or_else(|| {
+                (base.len() >= 4)
+                    .then(|| catalog_by_norm_name.get(&base))
+                    .flatten()
+            })
+            .or_else(|| {
+                (clean.len() >= 4)
+                    .then(|| catalog_by_norm_name.get(&clean))
+                    .flatten()
+            })
+            .copied();
+        let cat_slug_lower = cat_match.map(|c| c.slug.to_ascii_lowercase());
         let same_physical_copy = merged_by_norm
             .get(&norm)
             .or_else(|| {
                 (base.len() >= 4)
                     .then(|| merged_by_norm.get(&base))
                     .flatten()
+            })
+            .or_else(|| {
+                (clean.len() >= 4)
+                    .then(|| merged_by_clean.get(&clean))
+                    .flatten()
+            })
+            .or_else(|| {
+                cat_slug_lower
+                    .as_deref()
+                    .and_then(|slug| merged_by_slug.get(slug))
             })
             .is_some_and(|idxs| {
                 idxs.iter()
@@ -563,7 +735,7 @@ pub fn merge_installed_inventory(
             continue;
         }
         // Adopt unmanaged registry entry if it matches a curated catalog app name
-        if let Some(cat) = catalog_by_norm_name.get(&norm) {
+        if let Some(cat) = cat_match {
             reg.catalog_slug = Some(cat.slug.clone());
             reg.winget_id = cat.sources.winget.clone();
             reg.is_self_updating = cat.self_updating
@@ -572,6 +744,25 @@ pub fn merge_installed_inventory(
                     .winget
                     .as_deref()
                     .is_some_and(is_known_self_updating_id);
+            if reg.publisher.trim().is_empty() {
+                reg.publisher = cat.publisher.clone();
+            }
+            if reg.source == altair_core::PackageSourceKind::Unknown {
+                if cat.sources.winget.is_some() {
+                    reg.source = altair_core::PackageSourceKind::Winget;
+                } else if cat.sources.github_repo.is_some() {
+                    reg.source = altair_core::PackageSourceKind::GitHub;
+                }
+            }
+            if reg.source == altair_core::PackageSourceKind::Winget
+                && reg.available_version.is_none()
+                && let Some(wg_id) = reg.winget_id.as_ref().map(|s| s.to_ascii_lowercase())
+                && let Some(upd) = updates_by_id.get(&wg_id)
+                && is_valid_upgrade(&reg.installed_version, &upd.available_version)
+            {
+                reg.available_version = Some(upd.available_version.clone());
+                reg.update_source = Some(upd.source);
+            }
         }
         if is_altair_app_record(&reg) {
             reg.source = altair_core::PackageSourceKind::GitHub;
@@ -583,7 +774,13 @@ pub fn merge_installed_inventory(
                 reg.publisher = "Mayank Meena (@dcryptoniun)".to_string();
             }
         }
-        record_merged_entry(&mut merged, &mut merged_by_norm, reg);
+        record_merged_entry(
+            &mut merged,
+            &mut merged_by_norm,
+            &mut merged_by_clean,
+            &mut merged_by_slug,
+            reg,
+        );
     }
 
     merged.sort_by_key(|a| a.name.to_ascii_lowercase());
@@ -1075,5 +1272,223 @@ mod tests {
         assert_eq!(merged[0].installed_version, "v0.9.0");
         assert_eq!(merged[0].available_version.as_deref(), Some("0.9.1"));
         assert_eq!(merged[0].update_source, Some(PackageSourceKind::GitHub));
+    }
+
+    #[test]
+    fn merge_suppresses_vscode_companion_msix_stub_when_winget_present() {
+        let winget_out = "\r\nName                                Id                                                               Version   Source\r\n----------------------------------------------------------------------------------------------------------------------\r\nMicrosoft Visual Studio Code (User) Microsoft.VisualStudioCode                                       1.151.0   winget\r\nVisual Studio Code                  MSIX\\Microsoft.VisualStudioCode_1.0.151.0_neutral__8wekyb3d8bbwe 1.0.151.0 \r\n";
+        let wg_rows = parse_winget_list_table(winget_out);
+        assert_eq!(wg_rows.len(), 2);
+
+        let reg_rows = vec![InstalledApp {
+            id: "{771FD6B0-FA20-440A-A002-3B3BAC16DC50}_is1".into(),
+            name: "Microsoft Visual Studio Code (User)".into(),
+            publisher: "Microsoft Corporation".into(),
+            installed_version: "1.151.0".into(),
+            available_version: None,
+            source: PackageSourceKind::Unknown,
+            update_source: None,
+            winget_id: None,
+            catalog_slug: None,
+            install_location: Some(
+                r"C:\Users\0xM\AppData\Local\Programs\Microsoft VS Code\".into(),
+            ),
+            uninstall_command: Some(
+                r#""C:\Users\0xM\AppData\Local\Programs\Microsoft VS Code\unins000.exe""#.into(),
+            ),
+            install_scope: Some(InstallScope::User),
+            is_pinned: false,
+            is_ignored: false,
+            is_self_updating: false,
+            estimated_size_kb: None,
+            install_date: None,
+        }];
+
+        let merged = merge_installed_inventory(wg_rows, Vec::new(), reg_rows, &[]);
+        assert_eq!(merged.len(), 1);
+        assert_eq!(merged[0].source, PackageSourceKind::Winget);
+        assert_eq!(merged[0].id, "Microsoft.VisualStudioCode");
+    }
+
+    #[test]
+    fn merge_deduplicates_msstore_msix_shadows_and_filters_msix_frameworks() {
+        let winget_out = "\r\nName                            Id                                                Version   Source\r\n-----------------------------------------------------------------------------------------------------\r\nSpotify - Music and Podcasts    9NCBCSZSJRSB                                      1.2.50.0  msstore\r\nSpotify                         MSIX\\SpotifyAB.SpotifyMusic_1.2.50.0_x64__zpdnekdrzrea0 1.2.50.0 \r\nMicrosoft.VCLibs.140.00.UWPDesktop MSIX\\Microsoft.VCLibs.140.00.UWPDesktop_14.0.0_x64__8wekyb3d8bbwe 14.0.0 \r\n";
+        let wg_rows = parse_winget_list_table(winget_out);
+        assert_eq!(wg_rows.len(), 2);
+        assert_eq!(wg_rows[0].source, PackageSourceKind::MsStore);
+        assert_eq!(wg_rows[1].source, PackageSourceKind::MsStore);
+        assert_eq!(wg_rows[1].publisher, "SpotifyAB");
+
+        let merged = merge_installed_inventory(wg_rows, Vec::new(), Vec::new(), &[]);
+        assert_eq!(merged.len(), 1);
+        assert_eq!(merged[0].source, PackageSourceKind::MsStore);
+        assert_eq!(merged[0].id, "9NCBCSZSJRSB");
+    }
+
+    #[test]
+    fn merge_promotes_standalone_msix_store_apps_and_suppresses_companion_helpers() {
+        let winget_out = concat!(
+            "\r\nName                                 Id                                                                     Version   Source\r\n",
+            "-------------------------------------------------------------------------------------------------------------------------------\r\n",
+            "AV1 Video Extension                  MSIX\\Microsoft.AV1VideoExtension_2.0.35.0_x64__8wekyb3d8bbwe           2.0.35.0 \r\n",
+            "AVC Encoder Video Extension          MSIX\\Microsoft.AVCEncoderVideoExtension_1.1.47.0_x64__8wekyb3d8bbwe    1.1.47.0 \r\n",
+            "LocalSend                            LocalSend.LocalSend                                                    1.19.1    winget\r\n",
+            "LocalSend MSIX Helper                MSIX\\LocalSend.App_1.19.1.0_x64__jmy6vbphemg6y                         1.19.1.0 \r\n",
+            "PowerToys (Preview)                  Microsoft.PowerToys                                                    0.102.0   winget\r\n",
+            "PowerToys FileLocksmith Context Menu MSIX\\Microsoft.PowerToys.FileLocksmithContextMenu_0.102.0_neutral__8we 0.102.0  \r\n",
+            "English (UK) Local Experience Pack   MSIX\\Microsoft.LanguageExperiencePacken-GB_26100.1.0_neutral__8we      26100.1  \r\n"
+        );
+        let wg_rows = parse_winget_list_table(winget_out);
+        let merged = merge_installed_inventory(wg_rows, Vec::new(), Vec::new(), &[]);
+        let ids: Vec<&str> = merged.iter().map(|a| a.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            vec![
+                "MSIX\\Microsoft.AV1VideoExtension_2.0.35.0_x64__8wekyb3d8bbwe",
+                "MSIX\\Microsoft.AVCEncoderVideoExtension_1.1.47.0_x64__8wekyb3d8bbwe",
+                "LocalSend.LocalSend",
+                "Microsoft.PowerToys",
+            ]
+        );
+        assert_eq!(merged[0].source, PackageSourceKind::MsStore);
+        assert_eq!(merged[0].publisher, "Microsoft");
+        assert_eq!(merged[1].source, PackageSourceKind::MsStore);
+        assert_eq!(merged[1].publisher, "Microsoft");
+    }
+
+    #[test]
+    fn merge_adopts_uncorrelated_arp_apps_matching_curated_winget_or_github_catalog() {
+        let make_cat = |slug: &str,
+                        name: &str,
+                        publisher: &str,
+                        self_updating: bool,
+                        winget: Option<&str>,
+                        github_repo: Option<&str>| CatalogApp {
+            slug: slug.into(),
+            name: name.into(),
+            publisher: publisher.into(),
+            summary: String::new(),
+            description: String::new(),
+            categories: vec![],
+            tags: vec![],
+            badges: vec![],
+            license: String::new(),
+            homepage: String::new(),
+            repository: github_repo.map(|r| format!("https://github.com/{r}")),
+            version: "1.0.0".into(),
+            size_mb: None,
+            installer_type: "exe".into(),
+            self_updating,
+            no_admin_required: true,
+            sources: altair_core::PackageSources {
+                winget: winget.map(str::to_string),
+                github_repo: github_repo.map(str::to_string),
+                ..Default::default()
+            },
+            media: altair_core::AppMedia::default(),
+            is_curated: true,
+            popularity_score: 80,
+            updated_at: None,
+        };
+        let discord_cat = make_cat(
+            "discord",
+            "Discord",
+            "Discord Inc.",
+            true,
+            Some("Discord.Discord"),
+            None,
+        );
+        let stremio_cat = make_cat(
+            "stremio",
+            "Stremio",
+            "Smart Code",
+            false,
+            Some("Stremio.Stremio"),
+            None,
+        );
+        let gh_only_cat = make_cat(
+            "alt-tool",
+            "Alt Tool",
+            "Author",
+            false,
+            None,
+            Some("org/alt-tool"),
+        );
+        let winget_out = "\r\nName                   Id                                                 Version   Source\r\n------------------------------------------------------------------------------------------------\r\nDiscord                ARP\\User\\X64\\Discord                               1.0.9274 \r\nStremio version 5.0.26 ARP\\User\\X64\\{DD3870DA}_is1                       5.0.26   \r\n";
+        let wg_rows = parse_winget_list_table(winget_out);
+        let reg_rows = vec![
+            InstalledApp {
+                id: "Discord".into(),
+                name: "Discord".into(),
+                publisher: "Discord Inc.".into(),
+                installed_version: "1.0.9274".into(),
+                available_version: None,
+                source: PackageSourceKind::Unknown,
+                update_source: None,
+                winget_id: None,
+                catalog_slug: None,
+                install_location: Some(r"C:\Users\0xM\AppData\Local\Discord".into()),
+                uninstall_command: Some(
+                    r"C:\Users\0xM\AppData\Local\Discord\Update.exe --uninstall".into(),
+                ),
+                install_scope: Some(InstallScope::User),
+                is_pinned: false,
+                is_ignored: false,
+                is_self_updating: false,
+                estimated_size_kb: None,
+                install_date: None,
+            },
+            InstalledApp {
+                id: "Alt Tool".into(),
+                name: "Alt Tool".into(),
+                publisher: "Author".into(),
+                installed_version: "1.0.0".into(),
+                available_version: None,
+                source: PackageSourceKind::Unknown,
+                update_source: None,
+                winget_id: None,
+                catalog_slug: None,
+                install_location: Some(r"C:\Program Files\Alt Tool".into()),
+                uninstall_command: Some(r"C:\Program Files\Alt Tool\uninstall.exe".into()),
+                install_scope: Some(InstallScope::Machine),
+                is_pinned: false,
+                is_ignored: false,
+                is_self_updating: false,
+                estimated_size_kb: None,
+                install_date: None,
+            },
+        ];
+        let updates = vec![PackageUpdateInfo {
+            package_id: "Discord.Discord".into(),
+            name: "Discord".into(),
+            current_version: "1.0.9274".into(),
+            available_version: "1.0.9275".into(),
+            source: PackageSourceKind::Winget,
+        }];
+        let merged = merge_installed_inventory(
+            wg_rows,
+            updates,
+            reg_rows,
+            &[discord_cat, stremio_cat, gh_only_cat],
+        );
+        assert_eq!(merged.len(), 3);
+
+        let discord = merged.iter().find(|a| a.name == "Discord").unwrap();
+        assert_eq!(discord.source, PackageSourceKind::Winget);
+        assert_eq!(discord.winget_id.as_deref(), Some("Discord.Discord"));
+        assert_eq!(discord.effective_package_id(), "Discord.Discord");
+        assert!(discord.is_self_updating);
+        assert_eq!(discord.available_version.as_deref(), Some("1.0.9275"));
+
+        let stremio = merged
+            .iter()
+            .find(|a| a.name.starts_with("Stremio"))
+            .unwrap();
+        assert_eq!(stremio.source, PackageSourceKind::Winget);
+        assert_eq!(stremio.winget_id.as_deref(), Some("Stremio.Stremio"));
+
+        let alt = merged.iter().find(|a| a.name == "Alt Tool").unwrap();
+        assert_eq!(alt.source, PackageSourceKind::GitHub);
+        assert_eq!(alt.catalog_slug.as_deref(), Some("alt-tool"));
     }
 }

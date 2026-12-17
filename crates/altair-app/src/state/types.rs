@@ -219,6 +219,25 @@ pub enum LibraryFilter {
     Duplicates,
 }
 
+/// Ecosystem scope filter separating desktop/Store managers from global developer tools.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SourceScopeFilter {
+    #[default]
+    All,
+    Desktop,
+    DevTools,
+}
+
+impl SourceScopeFilter {
+    pub fn matches(self, source: PackageSourceKind) -> bool {
+        match self {
+            Self::All => true,
+            Self::Desktop => !source.is_dev_tool(),
+            Self::DevTools => source.is_dev_tool(),
+        }
+    }
+}
+
 /// Filter chips on the Windows Startup Apps Manager screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum StartupFilter {
@@ -341,6 +360,7 @@ pub struct AltairState {
     pub browse_sort: CatalogSort,
     pub browse_raw_sources: bool,
     pub update_provider_filter: Option<PackageSourceKind>,
+    pub update_scope_filter: SourceScopeFilter,
 
     // App Detail & Updates UI state
     pub detail_tab: AppDetailTab,
@@ -391,13 +411,16 @@ pub struct AltairState {
     pub scan_report: altair_pm::InventoryScanReport,
     pub provider_partitions: HashMap<PackageSourceKind, altair_pm::ProviderScanPartition>,
     pub retrying_provider: Option<PackageSourceKind>,
+    pub inventory_scan_gen: u64,
     pub checking_all_github_repos: bool,
     pub github_token_configured: bool,
+    pub backup_gist_token_configured: bool,
     pub github_rate_limit_info: Option<String>,
     pub pending_update_plan: Option<Vec<UpdatePlanEntry>>,
     pub guard_status: GuardStatus,
     pub offline_override: bool,
     pub running_processes: HashSet<String>,
+    pub running_app_keys: HashSet<(PackageSourceKind, String)>,
     pub startup_apps: Vec<altair_pm::StartupAppEntry>,
     pub startup_filter: StartupFilter,
     pub startup_sort: StartupSortMode,
@@ -409,6 +432,7 @@ pub struct AltairState {
     pub auto_update_startup_done: bool,
     pub last_auto_check_at: Option<DateTime<Utc>>,
     pub library_filter: LibraryFilter,
+    pub library_scope_filter: SourceScopeFilter,
     pub library_show_all: bool,
     pub duplicate_groups: Vec<altair_pm::DuplicateAppGroup>,
     pub duplicate_preserve_appdata: bool,
@@ -465,6 +489,7 @@ pub struct AltairState {
 
     // Altair self-updater, catalog sync & smooth in-app toasts
     pub self_update: SelfUpdateStatus,
+    pub pending_self_update_after_queue: bool,
     pub remote_changelog: Option<String>,
     pub about_changelog_expanded: bool,
     pub about_libraries_expanded: bool,
@@ -481,7 +506,103 @@ pub struct AltairState {
     pub queue: Vec<QueueTask>,
     pub next_task_id: u64,
     pub queue_paused: bool,
-    pub download_semaphore: Arc<tokio::sync::Semaphore>,
+    pub queue_gate: Arc<QueueConcurrencyGate>,
+    pub terminal_auto_scroll: bool,
+    pub terminal_active_only: bool,
+}
+
+#[derive(Debug)]
+struct GateInner {
+    limit: usize,
+    active: usize,
+}
+
+/// Dynamic concurrency gate shared by all Activity Queue workers (both normal and elevated batches).
+#[derive(Debug)]
+pub struct QueueConcurrencyGate {
+    inner: std::sync::Mutex<GateInner>,
+    watch_tx: tokio::sync::watch::Sender<u64>,
+}
+
+/// RAII permit held while a queue task or elevated batch executes.
+#[derive(Debug)]
+pub struct QueuePermit {
+    gate: Arc<QueueConcurrencyGate>,
+}
+
+impl Drop for QueuePermit {
+    fn drop(&mut self) {
+        {
+            let mut g = self.gate.inner.lock().unwrap_or_else(|e| e.into_inner());
+            g.active = g.active.saturating_sub(1);
+        }
+        self.gate.watch_tx.send_modify(|v| *v = v.wrapping_add(1));
+    }
+}
+
+impl QueueConcurrencyGate {
+    pub fn new(limit: u8) -> Arc<Self> {
+        let (watch_tx, _) = tokio::sync::watch::channel(0u64);
+        Arc::new(Self {
+            inner: std::sync::Mutex::new(GateInner {
+                limit: limit.clamp(1, 5) as usize,
+                active: 0,
+            }),
+            watch_tx,
+        })
+    }
+
+    pub fn set_limit(&self, limit: u8) {
+        {
+            let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+            g.limit = limit.clamp(1, 5) as usize;
+        }
+        self.watch_tx.send_modify(|v| *v = v.wrapping_add(1));
+    }
+
+    pub fn wake_waiters(&self) {
+        self.watch_tx.send_modify(|v| *v = v.wrapping_add(1));
+    }
+
+    #[cfg(test)]
+    pub fn limit(&self) -> usize {
+        self.inner.lock().unwrap_or_else(|e| e.into_inner()).limit
+    }
+
+    #[cfg(test)]
+    pub fn active(&self) -> usize {
+        self.inner.lock().unwrap_or_else(|e| e.into_inner()).active
+    }
+
+    pub async fn acquire_with_flags(
+        self: &Arc<Self>,
+        paused_flag: &std::sync::atomic::AtomicBool,
+        cancel_flag: Option<&std::sync::atomic::AtomicBool>,
+    ) -> Option<QueuePermit> {
+        let mut rx = self.watch_tx.subscribe();
+        loop {
+            if cancel_flag.is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed)) {
+                return None;
+            }
+            if paused_flag.load(std::sync::atomic::Ordering::Relaxed) {
+                tokio::time::sleep(Duration::from_millis(150)).await;
+                continue;
+            }
+            {
+                let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+                if g.active < g.limit {
+                    g.active += 1;
+                    return Some(QueuePermit {
+                        gate: Arc::clone(self),
+                    });
+                }
+            }
+            tokio::select! {
+                _ = rx.changed() => {}
+                _ = tokio::time::sleep(Duration::from_millis(150)) => {}
+            }
+        }
+    }
 }
 
 /// Builds a shared `reqwest::Client`, honoring optional user HTTP(S)/SOCKS proxy configuration.
@@ -578,7 +699,7 @@ pub(crate) fn apply_browse_install_filter(
     }
 }
 
-/// Pending user decision when manually updating or uninstalling an app that is currently running.
+/// Pending user decision when manually installing, updating, or uninstalling an app that is currently running.
 #[derive(Debug, Clone)]
 pub struct RunningAppPrompt {
     pub app_slug: Option<String>,
@@ -587,6 +708,12 @@ pub struct RunningAppPrompt {
     pub source: PackageSourceKind,
     pub kind: QueueTaskKind,
     pub process_names: Vec<String>,
+    pub interactive: bool,
+    pub version: Option<String>,
+    pub override_location: Option<String>,
+    pub custom_args: Option<String>,
+    pub preserve_appdata: bool,
+    pub bulk_uninstall_targets: Vec<(Option<String>, String, String, PackageSourceKind)>,
 }
 
 /// Image source for Detail gallery & Lightbox (distinguishes local files from remote URLs).

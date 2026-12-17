@@ -2,13 +2,15 @@ use crate::app::AltairApp;
 use crate::components::{
     animate_pop_in, badge_pill, filter_chip_with_hint, loading_banner, sticky_page,
 };
-use crate::state::{AltairState, Screen, SelfUpdateStatus, SettingsTab};
+use crate::state::{AltairState, Screen, SelfUpdateStatus, SettingsTab, SourceScopeFilter};
 use altair_core::{PackageSourceKind, UpdateMode};
 use altair_pm::ProviderHealthState;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::switch::Switch;
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _, h_flex, v_flex};
+use gpui_kit::component::{
+    ActiveTheme as _, Disableable as _, Sizable as _, StyledExt as _, h_flex, v_flex,
+};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -23,9 +25,9 @@ pub fn render_updates(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
         .iter()
         .copied()
         .filter(|app| {
-            state
-                .update_provider_filter
-                .is_none_or(|prov| app.effective_update_source() == prov)
+            let eff = app.effective_update_source();
+            state.update_scope_filter.matches(eff)
+                && state.update_provider_filter.is_none_or(|prov| eff == prov)
         })
         .collect();
     let skipped_self_count = state.skipped_self_updaters_count();
@@ -272,6 +274,8 @@ pub fn render_updates(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                                             altair_pm::current_altair_install_channel(
                                                 state.paths.is_portable,
                                             ) == altair_pm::AltairInstallChannel::Scoop;
+                                        let active_q = state.active_queue_count();
+                                        let deferred = state.pending_self_update_after_queue && active_q > 0;
                                         let (btn_lbl, tip, is_checking, is_ready) =
                                             match &state.self_update {
                                                 SelfUpdateStatus::Checking => (
@@ -280,6 +284,31 @@ pub fn render_updates(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                                                     true,
                                                     false,
                                                 ),
+                                                SelfUpdateStatus::Downloading { percent, .. } => (
+                                                    format!("Updating Altair ({percent:.0}%)"),
+                                                    "Downloading & verifying Altair update",
+                                                    true,
+                                                    false,
+                                                ),
+                                                _ if deferred => (
+                                                    format!("Cancel Auto-Restart ({active_q} queued)"),
+                                                    "Altair update will run automatically after active queue tasks finish — click to cancel",
+                                                    false,
+                                                    false,
+                                                ),
+                                                SelfUpdateStatus::Available(rel)
+                                                    if is_scoop_channel && active_q > 0 =>
+                                                {
+                                                    (
+                                                        format!(
+                                                            "Queue Scoop Update ({})",
+                                                            rel.tag_name
+                                                        ),
+                                                        "Wait for active queue tasks to finish, then run `scoop update altair` and relaunch",
+                                                        false,
+                                                        true,
+                                                    )
+                                                }
                                                 SelfUpdateStatus::Available(rel)
                                                     if is_scoop_channel =>
                                                 {
@@ -299,12 +328,16 @@ pub fn render_updates(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                                                     false,
                                                     true,
                                                 ),
-                                                SelfUpdateStatus::Downloading { percent, .. } => (
-                                                    format!("Updating Altair ({percent:.0}%)"),
-                                                    "Downloading & verifying Altair update",
-                                                    true,
-                                                    false,
-                                                ),
+                                                SelfUpdateStatus::ReadyToInstall { release, .. }
+                                                    if active_q > 0 =>
+                                                {
+                                                    (
+                                                        format!("Queue Restart v{}", release.version),
+                                                        "Install verified Altair update & relaunch automatically once active queue tasks finish",
+                                                        false,
+                                                        true,
+                                                    )
+                                                }
                                                 SelfUpdateStatus::ReadyToInstall { release, .. } => (
                                                     format!("Install Altair v{}", release.version),
                                                     "Install verified Altair update and relaunch",
@@ -322,12 +355,22 @@ pub fn render_updates(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                                             };
                                         let btn = Button::new("upd-self-update-btn")
                                             .small()
-                                            .icon(IconName::Download)
+                                            .icon(if deferred {
+                                                IconName::X
+                                            } else {
+                                                IconName::Download
+                                            })
                                             .loading(is_checking)
                                             .label(btn_lbl)
                                             .tooltip(tip)
                                             .on_click(move |_, window, cx| {
                                                 v_self.update(cx, |app, cx| {
+                                                    if app.state.pending_self_update_after_queue
+                                                        && app.state.has_active_queue_tasks()
+                                                    {
+                                                        app.cancel_deferred_self_update(cx);
+                                                        return;
+                                                    }
                                                     match app.state.self_update.clone() {
                                                         SelfUpdateStatus::Available(_)
                                                             if altair_pm::current_altair_install_channel(
@@ -432,13 +475,74 @@ pub fn render_updates(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                         ),
                 ),
         )
+        // Incomplete / Failed Provider Alert with 1-click Retry & Health navigation
+        .when_some(state.scan_report.failed_summary(), |this, fail_msg| {
+            let v_rescan_fail = view.clone();
+            let v_health = view.clone();
+            this.child(
+                div()
+                    .px_4()
+                    .py_2p5()
+                    .rounded(px(12.0))
+                    .bg(cx.theme().danger.opacity(0.08))
+                    .border_1()
+                    .border_color(cx.theme().danger.opacity(0.45))
+                    .child(
+                        h_flex()
+                            .justify_between()
+                            .items_center()
+                            .flex_wrap()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(cx.theme().foreground)
+                                    .child(format!(
+                                        "Incomplete provider scan ({fail_msg}) — previously scanned updates for healthy providers are preserved."
+                                    )),
+                            )
+                            .child(
+                                h_flex()
+                                    .gap_1p5()
+                                    .child(
+                                        Button::new("upd-retry-scan-btn")
+                                            .outline()
+                                            .xsmall()
+                                            .icon(IconName::RefreshCw)
+                                            .disabled(state.scanning_inventory)
+                                            .label("Rescan Providers")
+                                            .on_click(move |_, _, cx| {
+                                                v_rescan_fail.update(cx, |app, cx| {
+                                                    app.refresh_installed_inventory(true, cx);
+                                                });
+                                            }),
+                                    )
+                                    .child(
+                                        Button::new("upd-provider-health-btn")
+                                            .ghost()
+                                            .xsmall()
+                                            .icon(IconName::Settings)
+                                            .label("Provider Health")
+                                            .on_click(move |_, _, cx| {
+                                                v_health.update(cx, |app, cx| {
+                                                    app.state.settings_tab =
+                                                        SettingsTab::PackagesHooks;
+                                                    app.navigate(Screen::Settings, cx);
+                                                });
+                                            }),
+                                    ),
+                            ),
+                    ),
+            )
+        })
         // Per-Provider Scan Health Strip & Filter
         .when(
             !state.scan_report.providers.is_empty() || state.settings.enable_github_releases,
             |this| {
                 let v_all_prov = view.clone();
                 let v_gh_all = view.clone();
-                let all_active = state.update_provider_filter.is_none();
+                let all_active = state.update_provider_filter.is_none()
+                    && state.update_scope_filter == SourceScopeFilter::All;
                 let total_cnt = all_updates.len();
                 let gh_upd_count = all_updates
                     .iter()
@@ -479,10 +583,61 @@ pub fn render_updates(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                                             move |_, cx| {
                                                 v_all_prov.update(cx, |app, cx| {
                                                     app.state.update_provider_filter = None;
+                                                    app.state.update_scope_filter =
+                                                        SourceScopeFilter::All;
                                                     cx.notify();
                                                 });
                                             },
                                         ))
+                                        .children(
+                                            [
+                                                (
+                                                    SourceScopeFilter::Desktop,
+                                                    "Desktop & Store",
+                                                    "Filter pending updates to WinGet, Store, Scoop, Chocolatey, and GitHub",
+                                                ),
+                                                (
+                                                    SourceScopeFilter::DevTools,
+                                                    "Dev Tools",
+                                                    "Filter pending updates to global developer toolchains",
+                                                ),
+                                            ]
+                                            .into_iter()
+                                            .map(|(sc_flt, lbl, hint)| {
+                                                let v_sc = view.clone();
+                                                filter_chip_with_hint(
+                                                    &format!("upd-scope-{sc_flt:?}"),
+                                                    lbl,
+                                                    state.update_scope_filter == sc_flt,
+                                                    None,
+                                                    Some(hint),
+                                                    cx,
+                                                    move |_, cx| {
+                                                        v_sc.update(cx, |app, cx| {
+                                                            if app.state.update_scope_filter
+                                                                == sc_flt
+                                                            {
+                                                                app.state.update_scope_filter =
+                                                                    SourceScopeFilter::All;
+                                                            } else {
+                                                                app.state.update_scope_filter =
+                                                                    sc_flt;
+                                                                if let Some(p) = app
+                                                                    .state
+                                                                    .update_provider_filter
+                                                                    && !sc_flt.matches(p)
+                                                                {
+                                                                    app.state
+                                                                        .update_provider_filter =
+                                                                        None;
+                                                                }
+                                                            }
+                                                            cx.notify();
+                                                        });
+                                                    },
+                                                )
+                                            }),
+                                        )
                                         .children(state.scan_report.providers.iter().filter(|e| {
                                             let is_dev = e.source.is_dev_tool();
                                             if e.inventory_state == ProviderHealthState::Disabled

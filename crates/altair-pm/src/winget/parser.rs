@@ -27,17 +27,32 @@ fn rows_to_installed_apps(rows: Vec<ParsedRow>) -> Vec<InstalledApp> {
         if id.is_empty() {
             continue;
         }
-        let source = if row.source.eq_ignore_ascii_case("winget") || !id.contains('\\') {
+        let is_msix = crate::msstore::is_msix_package_id(&id);
+        let source = if row.source.eq_ignore_ascii_case("msstore")
+            || (is_msix && !row.source.eq_ignore_ascii_case("winget"))
+        {
+            PackageSourceKind::MsStore
+        } else if row.source.eq_ignore_ascii_case("winget") || !id.contains('\\') {
             PackageSourceKind::Winget
         } else {
             PackageSourceKind::Unknown
         };
+        if source != PackageSourceKind::Winget
+            && (crate::msstore::is_msstore_framework_id(&id)
+                || crate::msstore::is_msstore_framework_id(&row.name))
+        {
+            continue;
+        }
         let winget_id = if source == PackageSourceKind::Winget && id.contains('.') {
             Some(id.clone())
         } else {
             None
         };
-        let publisher = id.split('.').next().unwrap_or("").to_string();
+        let publisher_id = id
+            .strip_prefix("MSIX\\")
+            .or_else(|| id.strip_prefix("msix\\"))
+            .unwrap_or(&id);
+        let publisher = publisher_id.split('.').next().unwrap_or("").to_string();
 
         let installed_version = if altair_core::is_placeholder_version(&row.version) {
             String::new()
