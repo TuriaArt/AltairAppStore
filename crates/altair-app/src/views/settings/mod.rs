@@ -13,14 +13,12 @@ use gpui_kit::*;
 mod appearance;
 mod backup;
 mod general;
-mod ignore_list;
 mod logs_shortcuts;
 mod updates_packages;
 
 use appearance::render_appearance_tab;
 use backup::render_backup_tab;
 use general::render_general_tab;
-use ignore_list::render_ignore_list_tab;
 use logs_shortcuts::{render_logs_queue_tab, render_shortcuts_tab};
 use updates_packages::{render_packages_hooks_tab, render_updates_guards_tab};
 
@@ -111,7 +109,6 @@ pub fn render_settings(
                         SettingsTab::PackagesHooks => IconName::Package,
                         SettingsTab::LogsQueue => IconName::ScrollText,
                         SettingsTab::Backup => IconName::HardDrive,
-                        SettingsTab::IgnoreList => IconName::EyeOff,
                         SettingsTab::Shortcuts => IconName::Terminal,
                     };
                     let tab_label = match tab {
@@ -121,7 +118,6 @@ pub fn render_settings(
                         SettingsTab::PackagesHooks => state.t("settings-tab-packages"),
                         SettingsTab::LogsQueue => state.t("settings-tab-logs"),
                         SettingsTab::Backup => state.t("settings-tab-backup"),
-                        SettingsTab::IgnoreList => state.t("settings-tab-ignore"),
                         SettingsTab::Shortcuts => state.t("settings-tab-shortcuts"),
                     };
                     filter_chip_with_hint(
@@ -176,7 +172,6 @@ pub fn render_settings(
             SettingsTab::PackagesHooks => render_packages_hooks_tab(app_root, view, cx),
             SettingsTab::LogsQueue => render_logs_queue_tab(app_root, view, cx),
             SettingsTab::Backup => render_backup_tab(app_root, view, cx),
-            SettingsTab::IgnoreList => render_ignore_list_tab(app_root, view, cx),
             SettingsTab::Shortcuts => render_shortcuts_tab(app_root, view, cx),
         });
 
@@ -253,9 +248,12 @@ pub(super) fn settings_section(title: &str, body: impl IntoElement, cx: &App) ->
         .border_color(cx.theme().border)
         .child(
             v_flex()
-                .gap_3()
+                .gap_3p5()
                 .child(
                     div()
+                        .pb_2p5()
+                        .border_b_1()
+                        .border_color(cx.theme().border.opacity(0.65))
                         .text_base()
                         .font_semibold()
                         .text_color(cx.theme().foreground)
@@ -274,19 +272,39 @@ pub(super) fn toggle_row(
     on_change: impl Fn(bool, &mut App) + 'static,
 ) -> Stateful<Div> {
     let hint_owned = hint.map(SharedString::from);
+    let hint_line = hint.map(str::to_string);
     h_flex()
         .id(SharedString::from(format!("row-{id}")))
         .justify_between()
         .items_center()
-        .py_1()
+        .gap_4()
+        .px_2p5()
+        .py_2()
+        .rounded(px(8.0))
+        .hover(|s| s.bg(cx.theme().secondary.opacity(0.45)))
         .when_some(hint_owned, |this, text| {
             this.tooltip(move |window, cx| Tooltip::new(text.clone()).build(window, cx))
         })
         .child(
-            div()
-                .text_xs()
-                .text_color(cx.theme().foreground)
-                .child(label.to_string()),
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .gap_0p5()
+                .child(
+                    div()
+                        .text_xs()
+                        .font_medium()
+                        .text_color(cx.theme().foreground)
+                        .child(label.to_string()),
+                )
+                .when_some(hint_line, |col, text| {
+                    col.child(
+                        div()
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(text),
+                    )
+                }),
         )
         .child(
             Switch::new(SharedString::from(id.to_string()))

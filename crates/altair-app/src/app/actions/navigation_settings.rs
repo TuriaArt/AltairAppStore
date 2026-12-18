@@ -364,6 +364,20 @@ impl AltairApp {
         cx.notify();
     }
 
+    /// Jumps straight to the canonical Ignore List inside Library.
+    pub fn open_ignore_list_in_library(&mut self, cx: &mut Context<Self>) {
+        self.state.library_filter = crate::state::LibraryFilter::Ignored;
+        self.state.ignore_list_filter = crate::state::IgnoreListFilter::All;
+        self.navigate(Screen::Library, cx);
+    }
+
+    /// Dismisses the first-run Notify Me / auto-update policy clarity notice permanently.
+    pub fn dismiss_update_policy_notice(&mut self, cx: &mut Context<Self>) {
+        self.state.settings.update_policy_notice_dismissed = true;
+        self.state.save_settings();
+        cx.notify();
+    }
+
     pub fn skip_version(&mut self, pkg_id: &str, version: &str, cx: &mut Context<Self>) {
         if !self
             .state
@@ -382,9 +396,8 @@ impl AltairApp {
                 .skipped_versions
                 .push((pkg_id.to_string(), version.to_string()));
             self.state.save_settings();
-            let msg = format!(
-                "Skipped {label} v{version}. Restore anytime from Ignored / Skipped in Updates or Settings."
-            );
+            let msg =
+                format!("Skipped {label} v{version}. Restore anytime from Library → Ignore List.");
             self.set_status_banner(msg.clone(), cx);
             self.push_toast(None, msg, Some(ToastLevel::Info), cx);
             self.log_audit(
@@ -444,9 +457,8 @@ impl AltairApp {
                 .push(pkg_id.to_string());
             self.state.sync_installed_flags();
             self.state.save_settings();
-            let msg = format!(
-                "Ignored updates for {label}. Restore anytime from Updates, Library → Ignored, or Settings."
-            );
+            let msg =
+                format!("Ignored updates for {label}. Restore anytime from Library → Ignore List.");
             self.set_status_banner(msg.clone(), cx);
             self.push_toast(None, msg, Some(ToastLevel::Info), cx);
             self.log_audit(
@@ -890,5 +902,215 @@ impl AltairApp {
                 );
             }
         }
+    }
+
+    /// Writes a timestamped local backup of app settings (`altair-settings-*.toml`) in the backups folder.
+    pub fn backup_settings_now(&mut self, cx: &mut Context<Self>) {
+        let dir = altair_core::resolve_backup_dir(&self.state.settings, &self.state.paths.data_dir);
+        match self.state.settings.backup_settings_snapshot(&dir) {
+            Ok(path) => {
+                let fname = path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("altair-settings.toml")
+                    .to_string();
+                let msg = format!("Saved settings backup: {fname}");
+                self.log_audit(
+                    AuditCategory::Settings,
+                    AuditLevel::Success,
+                    "App Settings Backup Created",
+                    Some(&fname),
+                    &format!("Backed up app settings to {}", path.display()),
+                );
+                self.set_status_banner(msg.clone(), cx);
+                self.push_toast(Some("Settings Backup"), msg, Some(ToastLevel::Success), cx);
+            }
+            Err(err) => {
+                self.log_audit(
+                    AuditCategory::Errors,
+                    AuditLevel::Error,
+                    "App Settings Backup Failed",
+                    None,
+                    &err.to_string(),
+                );
+                self.push_toast(
+                    Some("Settings Backup Failed"),
+                    format!("Could not back up settings: {err}"),
+                    Some(ToastLevel::Error),
+                    cx,
+                );
+            }
+        }
+        cx.notify();
+    }
+
+    /// Exports current app settings (excluding Credential Manager PATs) to a user-selected `.toml` file.
+    pub fn export_settings_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let dir = altair_core::resolve_backup_dir(&self.state.settings, &self.state.paths.data_dir);
+        let stamp = chrono::Local::now().format("%Y-%m-%d");
+        let suggested = format!("altair-settings-{stamp}.toml");
+        let serialized = match self.state.settings.to_toml_string() {
+            Ok(toml_text) => toml_text,
+            Err(err) => {
+                self.push_toast(
+                    Some("Export Failed"),
+                    format!("Could not serialize app settings: {err}"),
+                    Some(ToastLevel::Error),
+                    cx,
+                );
+                return;
+            }
+        };
+        let rx = cx.prompt_for_new_path(&dir, Some(&suggested));
+        cx.spawn_in(window, async move |this, window| {
+            let mut path = rx.await.ok()?.ok()??;
+            if path.extension().is_none() {
+                path.set_extension("toml");
+            }
+            let res = std::fs::write(&path, serialized.as_bytes());
+            let _ = this.update_in(window, |app, _, cx| match res {
+                Ok(()) => {
+                    let fname = path
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("altair-settings.toml")
+                        .to_string();
+                    let msg = format!("Exported app settings to {fname}");
+                    app.log_audit(
+                        AuditCategory::Settings,
+                        AuditLevel::Success,
+                        "App Settings Exported",
+                        Some(&fname),
+                        &format!("Exported settings to {}", path.display()),
+                    );
+                    app.set_status_banner(msg.clone(), cx);
+                    app.push_toast(
+                        Some("Settings Exported"),
+                        msg,
+                        Some(ToastLevel::Success),
+                        cx,
+                    );
+                }
+                Err(err) => {
+                    app.push_toast(
+                        Some("Export Failed"),
+                        format!("Could not write settings file: {err}"),
+                        Some(ToastLevel::Error),
+                        cx,
+                    );
+                }
+            });
+            Some(())
+        })
+        .detach();
+    }
+
+    /// Imports app settings from a `.toml` file after creating an automatic safety backup of current settings.
+    pub fn import_settings_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("Select Altair App Settings (.toml)".into()),
+        });
+        cx.spawn_in(window, async move |this, window| {
+            let Some(path) = rx.await.ok()?.ok()??.into_iter().next() else {
+                return Some(());
+            };
+            let raw = match std::fs::read_to_string(&path) {
+                Ok(text) => text,
+                Err(err) => {
+                    let _ = this.update_in(window, |app, _, cx| {
+                        app.push_toast(
+                            Some("Import Failed"),
+                            format!("Could not read settings file: {err}"),
+                            Some(ToastLevel::Error),
+                            cx,
+                        );
+                    });
+                    return Some(());
+                }
+            };
+            match altair_core::AltairSettings::from_toml_str(&raw) {
+                Ok(parsed) => {
+                    let _ = this.update_in(window, |app, win, cx| {
+                        let backup_dir = altair_core::resolve_backup_dir(
+                            &app.state.settings,
+                            &app.state.paths.data_dir,
+                        );
+                        let safety_backup = app
+                            .state
+                            .settings
+                            .backup_settings_snapshot(&backup_dir)
+                            .ok();
+                        let prev = app.state.settings.clone();
+                        let sources_changed = prev.enable_winget != parsed.enable_winget
+                            || prev.enable_msstore != parsed.enable_msstore
+                            || prev.enable_scoop != parsed.enable_scoop
+                            || prev.enable_chocolatey != parsed.enable_chocolatey
+                            || prev.enable_github_releases != parsed.enable_github_releases
+                            || prev.enable_npm != parsed.enable_npm
+                            || prev.enable_pipx != parsed.enable_pipx
+                            || prev.enable_uv_tool != parsed.enable_uv_tool
+                            || prev.enable_dotnet_tools != parsed.enable_dotnet_tools
+                            || prev.enable_cargo != parsed.enable_cargo
+                            || prev.enable_psgallery != parsed.enable_psgallery
+                            || prev.enable_bun != parsed.enable_bun
+                            || prev.enable_pip != parsed.enable_pip
+                            || prev.enable_vcpkg != parsed.enable_vcpkg
+                            || prev.check_edge_updates != parsed.check_edge_updates;
+                        app.state.settings = parsed;
+                        app.state.sidebar_collapsed = app.state.settings.sidebar_collapsed;
+                        app.state.settings_recovery_warning = None;
+                        app.state.save_settings();
+                        app.apply_current_theme(Some(win), cx);
+                        app.state.refresh_guard_status();
+                        app.sync_tray_status();
+                        let fname = path
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .unwrap_or("settings.toml")
+                            .to_string();
+                        let backup_note = safety_backup
+                            .as_ref()
+                            .and_then(|p| p.file_name())
+                            .and_then(|n| n.to_str())
+                            .map(|n| format!(" (previous settings backed up to {n})"))
+                            .unwrap_or_default();
+                        let msg = format!("Imported app settings from {fname}{backup_note}");
+                        app.log_audit(
+                            AuditCategory::Settings,
+                            AuditLevel::Success,
+                            "App Settings Imported",
+                            Some(&fname),
+                            &msg,
+                        );
+                        app.set_status_banner(msg.clone(), cx);
+                        app.push_toast(
+                            Some("Settings Imported"),
+                            msg,
+                            Some(ToastLevel::Success),
+                            cx,
+                        );
+                        if sources_changed {
+                            app.refresh_installed_inventory(true, cx);
+                        }
+                        cx.notify();
+                    });
+                }
+                Err(err) => {
+                    let _ = this.update_in(window, |app, _, cx| {
+                        app.push_toast(
+                            Some("Invalid Settings File"),
+                            format!("Could not parse .toml settings: {err}"),
+                            Some(ToastLevel::Error),
+                            cx,
+                        );
+                    });
+                }
+            }
+            Some(())
+        })
+        .detach();
     }
 }

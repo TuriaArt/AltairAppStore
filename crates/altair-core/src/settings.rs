@@ -622,6 +622,10 @@ pub struct AltairSettings {
     pub quiet_hours_start: String,
     pub quiet_hours_end: String,
     pub auto_ignore_self_updaters: bool,
+    #[serde(default)]
+    pub check_edge_updates: bool,
+    #[serde(default)]
+    pub update_policy_notice_dismissed: bool,
 
     // Install & Uninstall Defaults
     pub install_scope: InstallScope,
@@ -795,6 +799,8 @@ impl Default for AltairSettings {
             quiet_hours_start: "23:00".to_string(),
             quiet_hours_end: "08:00".to_string(),
             auto_ignore_self_updaters: true,
+            check_edge_updates: false,
+            update_policy_notice_dismissed: false,
 
             install_scope: InstallScope::User,
             target_arch: TargetArch::Auto,
@@ -1160,6 +1166,39 @@ impl AltairSettings {
         Ok(Some(normalized))
     }
 
+    /// Serializes settings into pretty TOML (does not include Credential Manager tokens/PATs).
+    pub fn to_toml_string(&self) -> Result<String> {
+        Ok(toml::to_string_pretty(self)?)
+    }
+
+    /// Parses settings from TOML and applies backwards-compatible migrations.
+    pub fn from_toml_str(raw: &str) -> Result<Self> {
+        let mut parsed: Self = toml::from_str(raw)?;
+        parsed.migrate_legacy_notifications();
+        Ok(parsed)
+    }
+
+    /// Writes a timestamped snapshot copy (`altair-settings-YYYY-MM-DD-HH-MM-SS.toml`) inside `backup_dir`.
+    pub fn backup_settings_snapshot(&self, backup_dir: &Path) -> Result<PathBuf> {
+        fs::create_dir_all(backup_dir)?;
+        let stamp = chrono::Local::now().format("%Y-%m-%d-%H-%M-%S");
+        for suffix in 0..32u32 {
+            let name = if suffix == 0 {
+                format!("altair-settings-{stamp}.toml")
+            } else {
+                format!("altair-settings-{stamp}-{suffix}.toml")
+            };
+            let dest = backup_dir.join(name);
+            if !dest.exists() {
+                self.save(&dest)?;
+                return Ok(dest);
+            }
+        }
+        Err(crate::error::AltairError::Config(
+            "Could not allocate a unique settings backup filename.".to_string(),
+        ))
+    }
+
     /// Saves settings atomically via a temporary file rename.
     pub fn save(&self, path: &Path) -> Result<()> {
         if let Some(parent) = path.parent() {
@@ -1404,6 +1443,27 @@ mod tests {
         assert_eq!(loaded_legacy_notify.update_mode, UpdateMode::Notify);
         assert!(!loaded_legacy_notify.auto_update_on_detection);
         assert!(!loaded_legacy_notify.is_auto_update_enabled());
+        assert!(!loaded_legacy_notify.update_policy_notice_dismissed);
+
+        let notice_path = dir.join("notice_dismissed.toml");
+        let dismissed = AltairSettings {
+            update_policy_notice_dismissed: true,
+            ..AltairSettings::default()
+        };
+        dismissed.save(&notice_path).unwrap();
+        let loaded_dismissed = AltairSettings::load(&notice_path).unwrap();
+        assert!(loaded_dismissed.update_policy_notice_dismissed);
+
+        let exported = dismissed.to_toml_string().unwrap();
+        let reimported = AltairSettings::from_toml_str(&exported).unwrap();
+        assert!(reimported.update_policy_notice_dismissed);
+        let snap = reimported.backup_settings_snapshot(&dir).unwrap();
+        assert!(snap.exists());
+        assert!(
+            snap.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("altair-settings-") && n.ends_with(".toml"))
+        );
 
         let _ = fs::remove_dir_all(&dir);
     }
