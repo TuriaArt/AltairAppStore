@@ -14,6 +14,7 @@
     <img src="https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078D4" alt="Windows 10 and 11" />
     <img src="https://img.shields.io/badge/built%20with-Rust%20%2B%20GPUI-orange" alt="Built with Rust and GPUI" />
     <a href="LICENSE-MIT"><img src="https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue" alt="MIT and Apache 2.0 license" /></a>
+    <a href="https://rustyard.store/apps/altair/"><img src="https://rustyard.store/badge.svg" alt="Listed on Rustyard" /></a>
   </p>
 </div>
 
@@ -87,7 +88,7 @@ altair export --format toml --out apps.toml     # Export (toml | winget-json | p
 ```
 
 Exit codes: `0` success / up to date · `1` failed · `2` invalid args/ID · `3` provider unavailable · `4` partial batch failure.  
-Window flags: `--minimized`, `--open-window`, `--background-check`, `--open-uri altair://updates` (`updates`, `queue`, `home`).
+Window flags: `--minimized`, `--open-window`, `--background-check`, `--open-uri altair://updates` (`updates`, `queue`, `home`, `app/<slug>`, `install?id=<id>&source=<provider>`).
 
 ## Building from source
 
