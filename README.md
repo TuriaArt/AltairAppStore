@@ -42,10 +42,11 @@
 
 - **Curated Discovery & Multi-Source Search** — Explore collections, categories, and Starter Packs backed by a SHA-256-verified remote catalog ([`dcryptoniun/altair-catalog`](https://github.com/dcryptoniun/altair-catalog)), instant SQLite FTS5 search, optional WinGet `source2.msix` indexing, and live search across WinGet, Microsoft Store, Scoop, Chocolatey, GitHub Releases, and dev-tool registries.
 - **Rich App Details & Per-App Install Options** — View descriptions, icons, screenshots, release notes, versions, and publisher info. Choose install source, User/Machine scope, architecture (`x64`/`arm64`), install directory, portable mode, and custom args, or batch-install selected apps.
-- **Unified Library, Exclusions & Cleanup** — Combines Windows Registry ARP inventory with managed package sources. Features one primary action per row plus overflow & right-click menus, a dedicated **Ignore List** (ignored apps & skipped versions separate from pinned apps), **Duplicate Finder** (preserves shared `%AppData%`), and **Clean Uninstall** leftover inspection.
+- **Unified Favorites App List** — Star (`★`) favorite apps across **Discover**, **Browse**, **Library**, and **App Detail** independently of version pins, browse your collapsible **Your Favorites** shelf on Discover, filter with **Favorites First**, install missing favorites in one click, and export favorites as a reusable `.toml` bundle.
+- **Unified Library, Exclusions & Cleanup** — Combines Windows Registry ARP inventory with managed package sources. Features one primary action per row plus overflow & right-click menus, a dedicated **Favorites** tab, **Ignore List** (ignored apps & skipped versions separate from pinned apps), **Duplicate Finder** (preserves shared `%AppData%`), and **Clean Uninstall** leftover inspection.
 - **Safe Updates Center & Smart Guards** — Defaults to **Notify Me** (opt-in **Silent Auto-Update**), previews batch upgrades in **Review Update Plan** (versions, source, scope, UAC, running apps, installer-host changes), skips self-updaters and OS-managed `Microsoft.Edge` updates by default, and respects Gaming/Fullscreen, Metered Network, Battery Saver, and Quiet Hours guards.
 - **Activity Queue & Live Terminal** — Active updates move cleanly off **Updates** into **Activity Queue**, grouped into *Active & Queued*, *Needs Attention*, and *Completed* with **Cancel All**, individual **Cancel**, concurrency (`1`–`5`), pause/resume, retry/admin-retry/clean-upgrade, queue-safe self-update restarts, and a smart auto-scrolling terminal output drawer.
-- **Package Source Health & Maintenance** — Collapsible health summary with disabled-provider counts and an equal-row responsive grid, per-provider retry, WinGet source repair, WinGet pin sync, custom tool-path overrides, and runtime detection/installers.
+- **Package Source Health, Hooks Workbench & Settings Search** — Auto-refreshes Scoop buckets on online checks, includes a collapsible health summary and **Advanced Runtime Paths** drawer, per-provider retry, WinGet source repair, WinGet pin sync, custom tool-path overrides, a live **Settings Search** bar, and a **PowerShell Hooks Workbench** (env-var reference chips, operation scopes, fail-fast abort, timeout, and dry-run test preview).
 - **Windows Startup Manager** — Inspect, toggle, pin, and remove Registry Run keys (including `WOW6432Node`), Startup folders, logon/boot Scheduled Tasks, and MSIX startup tasks, with missing-target cleanup.
 - **Backups, Settings Sync & Packs** — Export/import installed apps (`.toml`, UniGetUI `.ubundle`/`.json`, WinGet JSON, PowerShell `.ps1`), schedule local backups with optional GitHub Secret Gist sync, and **back up, export, or import app settings** (`.toml`, auto-backing up before import and excluding Credential Manager tokens).
 - **Native Customization & Localization** — 6 built-in themes plus custom `.toml` imports, Mica/Acrylic/Solid backdrops, Windows accent sync, 90%–115% scaling, Command Palette (`Ctrl+K`), rebindable shortcuts, Reduced Motion support, and 8 languages (`en-US`, `de-DE`, `es-ES`, `fr-FR`, `hi-IN`, `ja-JP`, `pt-BR`, `zh-CN`).
@@ -89,6 +90,21 @@ altair export --format toml --out apps.toml     # Export (toml | winget-json | p
 
 Exit codes: `0` success / up to date · `1` failed · `2` invalid args/ID · `3` provider unavailable · `4` partial batch failure.  
 Window flags: `--minimized`, `--open-window`, `--background-check`, `--open-uri altair://updates` (`updates`, `queue`, `home`, `app/<slug>`, `install?id=<id>&source=<provider>`).
+
+## Developer badges
+
+If your app is listed in [`dcryptoniun/altair-catalog`](https://github.com/dcryptoniun/altair-catalog), embed a **Listed on Altair** or **Install with Altair** badge in your README, docs, or website. Use the interactive generator at **[altair.gerstudio.com/docs#badges](https://altair.gerstudio.com/docs#badges)** to copy Markdown, HTML, reStructuredText, AsciiDoc, or BBCode snippets in 7 colors (`sky`, `indigo`, `emerald`, `slate`, `violet`, `amber`, `rose`).
+
+```markdown
+<!-- Listed on Altair (default sky blue) -->
+[![Listed on Altair](https://altair.gerstudio.com/badge.svg)](https://altair.gerstudio.com/apps/<slug>?launch=1)
+
+<!-- Install with Altair (pick any color: sky | indigo | emerald | slate | violet | amber | rose) -->
+[![Install with Altair](https://altair.gerstudio.com/badges/install-indigo.svg)](https://altair.gerstudio.com/apps/<slug>?launch=1)
+```
+
+- Linking with `?launch=1` stays HTTPS-safe on GitHub/GitLab/PyPI, attempts to open your app directly in Altair (`altair://app/<slug>` on v0.6.3+), and falls back cleanly to your app's web page if Altair is not installed.
+- Static SVG URLs: `/badge.svg` (default sky blue), `/badges/listed-<color>.svg` (`102×20`), and `/badges/install-<color>.svg` (`114×20`).
 
 ## Building from source
 
