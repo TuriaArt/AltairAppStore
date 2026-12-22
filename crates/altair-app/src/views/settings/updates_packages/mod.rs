@@ -25,20 +25,26 @@ pub(super) fn render_updates_guards_tab(
     let s = &state.settings;
     let g = &state.guard_status;
     let power_lbl = match (g.on_ac_power, g.battery_percent) {
-        (true, Some(p)) => format!("Power: AC ({p}%)"),
-        (true, None) => "Power: AC".to_string(),
-        (false, Some(p)) => format!("Power: Battery {p}%"),
-        (false, None) => "Power: Battery".to_string(),
+        (true, Some(p)) => state.tf(
+            "settings-power-ac-p",
+            &[("percent", altair_core::FluentValue::from(i64::from(p)))],
+        ),
+        (true, None) => state.t("settings-power-ac"),
+        (false, Some(p)) => state.tf(
+            "settings-power-bat-p",
+            &[("percent", altair_core::FluentValue::from(i64::from(p)))],
+        ),
+        (false, None) => state.t("settings-power-bat"),
     };
     let net_lbl = if g.is_metered_network {
-        "Network: Metered"
+        state.t("settings-net-metered")
     } else {
-        "Network: Unrestricted"
+        state.t("settings-net-unrestricted")
     };
     let fs_lbl = if g.is_gaming_or_fullscreen {
-        "Fullscreen: Active"
+        state.t("settings-fs-active")
     } else {
-        "Fullscreen: Idle"
+        state.t("settings-fs-idle")
     };
     let v_chk = view.clone();
 
@@ -50,7 +56,7 @@ pub(super) fn render_updates_guards_tab(
                 "upd-auto-on-detect",
                 &state.t("settings-auto-update-detect"),
                 s.is_auto_update_enabled(),
-                Some("Off by default (Notify Me). When enabled, queues non-running updates automatically as soon as detected (respects Smart Guards, pinned/ignored apps, and Skip self-updating)."),
+                Some(&state.t("settings-auto-update-detect-hint")),
                 cx,
                 {
                     let v = view.clone();
@@ -86,17 +92,17 @@ pub(super) fn render_updates_guards_tab(
                             (
                                 state.t("settings-policy-manual"),
                                 UpdateMode::Manual,
-                                "Never check or upgrade apps automatically",
+                                state.t("settings-policy-manual-hint"),
                             ),
                             (
                                 state.t("settings-policy-notify"),
                                 UpdateMode::Notify,
-                                "Alert when updates are available without auto-installing",
+                                state.t("settings-policy-notify-hint"),
                             ),
                             (
                                 state.t("settings-policy-silent"),
                                 UpdateMode::SilentAuto,
-                                "Automatically upgrade non-running apps as soon as updates are detected",
+                                state.t("settings-policy-silent-hint"),
                             ),
                         ]
                         .into_iter()
@@ -116,7 +122,7 @@ pub(super) fn render_updates_guards_tab(
                                 &lbl,
                                 active,
                                 None,
-                                Some(hint),
+                                Some(hint.as_str()),
                                 cx,
                                 move |_, cx| {
                                     let al = audit_lbl.clone();
@@ -153,19 +159,27 @@ pub(super) fn render_updates_guards_tab(
                         .into_iter()
                         .map(|sched| {
                             let v = view.clone();
+                            let sched_lbl = match sched {
+                                UpdateSchedule::OnStartup => state.t("settings-sched-onstartup"),
+                                UpdateSchedule::Every4Hours => state.t("settings-usched-4h"),
+                                UpdateSchedule::Every6Hours => state.t("settings-usched-6h"),
+                                UpdateSchedule::Every12Hours => state.t("settings-usched-12h"),
+                                UpdateSchedule::Every24Hours => state.t("settings-usched-24h"),
+                            };
                             filter_chip_with_hint(
                                 &format!("upd-sched-{sched:?}"),
-                                sched.display_label(),
+                                &sched_lbl,
                                 s.update_schedule == sched,
                                 None,
-                                Some("Interval between background update checks"),
+                                Some(&state.t("settings-upd-sched-hint")),
                                 cx,
                                 move |_, cx| {
                                     v.update(cx, |app, cx| {
                                         app.state.settings.update_schedule = sched;
                                         app.state.save_settings();
                                         if app.state.settings.background_scheduler_enabled {
-                                            let _ = altair_pm::sync_background_scheduler(true, sched);
+                                            let _ =
+                                                altair_pm::sync_background_scheduler(true, sched);
                                         }
                                         app.audit_setting_change(
                                             "Check Schedule",
@@ -182,7 +196,7 @@ pub(super) fn render_updates_guards_tab(
                 "upd-bg-sched",
                 &state.t("settings-bg-scheduler"),
                 s.background_scheduler_enabled,
-                Some("Creates a Windows Task Scheduler job using --background-check"),
+                Some(&state.t("settings-bg-scheduler-hint")),
                 cx,
                 {
                     let v = view.clone();
@@ -206,12 +220,19 @@ pub(super) fn render_updates_guards_tab(
                         .into_iter()
                         .map(|mode| {
                             let v = view.clone();
+                            let mode_lbl = match mode {
+                                SelfUpdateMode::AutoDownloadPrompt => {
+                                    state.t("settings-selfupd-auto")
+                                }
+                                SelfUpdateMode::Notify => state.t("settings-selfupd-notify"),
+                                SelfUpdateMode::Manual => state.t("settings-selfupd-manual"),
+                            };
                             filter_chip_with_hint(
                                 &format!("self-upd-{mode:?}"),
-                                mode.display_label(),
+                                &mode_lbl,
                                 s.self_update_mode == mode,
                                 None,
-                                Some("Controls how Altair updates itself from GitHub Releases"),
+                                Some(&state.t("settings-self-update-hint")),
                                 cx,
                                 move |_, cx| {
                                     v.update(cx, |app, cx| {
@@ -234,7 +255,7 @@ pub(super) fn render_updates_guards_tab(
                             .xsmall()
                             .icon(IconName::RefreshCw)
                             .label(state.t("settings-btn-check-altair"))
-                            .tooltip("Query GitHub Releases now and open About / Release Changelog")
+                            .tooltip(state.t("settings-btn-check-altair-hint"))
                             .on_click(move |_, _, cx| {
                                 v_chk2.update(cx, |app, cx| {
                                     app.state.about_changelog_expanded = true;
@@ -248,7 +269,7 @@ pub(super) fn render_updates_guards_tab(
                 "gd-gaming",
                 &state.t("settings-guard-gaming"),
                 s.pause_on_gaming_fullscreen,
-                Some("Prevents background downloads or installer interruptions during fullscreen games"),
+                Some(&state.t("settings-guard-gaming-hint")),
                 cx,
                 {
                     let v = view.clone();
@@ -270,7 +291,7 @@ pub(super) fn render_updates_guards_tab(
                 "gd-metered",
                 &state.t("settings-guard-metered"),
                 s.pause_on_metered_network,
-                Some("Skip automatic updates on metered Windows network connections"),
+                Some(&state.t("settings-guard-metered-hint")),
                 cx,
                 {
                     let v = view.clone();
@@ -292,7 +313,7 @@ pub(super) fn render_updates_guards_tab(
                 "gd-battery",
                 &state.t("settings-guard-battery"),
                 s.pause_on_low_battery,
-                Some("Preserve laptop battery by deferring background upgrades"),
+                Some(&state.t("settings-guard-battery-hint")),
                 cx,
                 {
                     let v = view.clone();
@@ -315,12 +336,18 @@ pub(super) fn render_updates_guards_tab(
                 &state.tf(
                     "settings-guard-quiet",
                     &[
-                        ("start", altair_core::FluentValue::from(s.quiet_hours_start.as_str())),
-                        ("end", altair_core::FluentValue::from(s.quiet_hours_end.as_str())),
+                        (
+                            "start",
+                            altair_core::FluentValue::from(s.quiet_hours_start.as_str()),
+                        ),
+                        (
+                            "end",
+                            altair_core::FluentValue::from(s.quiet_hours_end.as_str()),
+                        ),
                     ],
                 ),
                 s.quiet_hours_enabled,
-                Some("Pause silent auto-updates during configured Quiet Hours"),
+                Some(&state.t("settings-guard-quiet-hint")),
                 cx,
                 {
                     let v = view.clone();
@@ -346,21 +373,22 @@ pub(super) fn render_updates_guards_tab(
                     .child(field_label(&state.t("settings-quiet-window-label"), cx))
                     .children(
                         [
-                            ("23:00", "08:00", "Night (23:00–08:00)"),
-                            ("22:00", "07:00", "Early (22:00–07:00)"),
-                            ("00:00", "06:00", "Deep Night (00:00–06:00)"),
-                            ("09:00", "17:00", "Work Hours (09:00–17:00)"),
+                            ("23:00", "08:00", state.t("settings-qh-night")),
+                            ("22:00", "07:00", state.t("settings-qh-early")),
+                            ("00:00", "06:00", state.t("settings-qh-deep")),
+                            ("09:00", "17:00", state.t("settings-qh-work")),
                         ]
                         .into_iter()
                         .map(|(st, en, lbl)| {
                             let v = view.clone();
+                            let audit_lbl = lbl.clone();
                             let active = s.quiet_hours_start == st && s.quiet_hours_end == en;
                             filter_chip_with_hint(
                                 &format!("qh-{st}-{en}"),
-                                lbl,
+                                &lbl,
                                 active,
                                 None,
-                                Some("Select Quiet Hours window"),
+                                Some(&state.t("settings-qh-hint")),
                                 cx,
                                 move |_, cx| {
                                     v.update(cx, |app, cx| {
@@ -369,7 +397,7 @@ pub(super) fn render_updates_guards_tab(
                                         app.state.settings.quiet_hours_end = en.to_string();
                                         app.state.refresh_guard_status();
                                         app.state.save_settings();
-                                        app.audit_setting_change("Quiet Hours Window", lbl);
+                                        app.audit_setting_change("Quiet Hours Window", &audit_lbl);
                                         cx.notify();
                                     });
                                 },
@@ -381,7 +409,7 @@ pub(super) fn render_updates_guards_tab(
                 "gd-auto-elev",
                 &state.t("settings-auto-elevate"),
                 s.auto_elevate_admin_packages,
-                Some("Prompt once up front for Machine-scope / Chocolatey updates & installs instead of failing and retrying manually"),
+                Some(&state.t("settings-auto-elevate-hint")),
                 cx,
                 {
                     let v = view.clone();
@@ -402,7 +430,7 @@ pub(super) fn render_updates_guards_tab(
                 "gd-self",
                 &state.t("settings-skip-self-updaters"),
                 s.auto_ignore_self_updaters,
-                Some("Avoid redundant WinGet upgrades on apps that update themselves"),
+                Some(&state.t("settings-skip-self-updaters-hint")),
                 cx,
                 {
                     let v = view.clone();
@@ -424,7 +452,7 @@ pub(super) fn render_updates_guards_tab(
                 "gd-edge",
                 &state.t("settings-check-edge-updates"),
                 s.check_edge_updates,
-                Some("Off by default: inbox Microsoft Edge updates itself via EdgeUpdate, whereas WinGet distributes MicrosoftEdgeEnterpriseX64.msi (install technology mismatch)."),
+                Some(&state.t("settings-check-edge-updates-hint")),
                 cx,
                 {
                     let v = view.clone();
@@ -461,9 +489,17 @@ pub(super) fn render_updates_guards_tab(
                                     .flex_wrap()
                                     .child(badge_pill(
                                         &if g.is_clear() {
-                                            "Guards: All Clear".to_string()
+                                            state.t("settings-guards-clear")
                                         } else {
-                                            format!("Guards Paused: {}", g.summary_reasons())
+                                            state.tf(
+                                                "settings-guards-paused",
+                                                &[(
+                                                    "reasons",
+                                                    altair_core::FluentValue::from(
+                                                        g.summary_reasons(),
+                                                    ),
+                                                )],
+                                            )
                                         },
                                         if g.is_clear() {
                                             cx.theme().accent
@@ -482,12 +518,12 @@ pub(super) fn render_updates_guards_tab(
                                         cx.theme().popover,
                                     ))
                                     .child(badge_pill(
-                                        net_lbl,
+                                        &net_lbl,
                                         cx.theme().muted_foreground,
                                         cx.theme().popover,
                                     ))
                                     .child(badge_pill(
-                                        fs_lbl,
+                                        &fs_lbl,
                                         cx.theme().muted_foreground,
                                         cx.theme().popover,
                                     )),
@@ -498,7 +534,7 @@ pub(super) fn render_updates_guards_tab(
                                     .xsmall()
                                     .icon(IconName::RefreshCw)
                                     .label(state.t("settings-recheck-now"))
-                                    .tooltip("Re-evaluate battery, network, fullscreen, and process state")
+                                    .tooltip(state.t("settings-recheck-now-hint"))
                                     .on_click(move |_, _, cx| {
                                         v_chk.update(cx, |app, cx| {
                                             app.recheck_guards_and_processes(cx);

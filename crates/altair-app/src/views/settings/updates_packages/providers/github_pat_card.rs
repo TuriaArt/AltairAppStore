@@ -49,10 +49,10 @@ pub(super) fn render_github_pat_card(
                                         .child(state.t("settings-github-pat-heading")),
                                 )
                                 .child(badge_pill(
-                                    if configured {
-                                        "PAT Saved (5,000 req/hr)"
+                                    &if configured {
+                                        state.t("settings-pat-saved")
                                     } else {
-                                        "Unauthenticated (60 req/hr)"
+                                        state.t("settings-pat-unauth")
                                     },
                                     if configured {
                                         cx.theme().success
@@ -67,7 +67,7 @@ pub(super) fn render_github_pat_card(
                                 ))
                                 .when(!configured, |row| {
                                     row.child(badge_pill(
-                                        "Recommended",
+                                        &state.t("settings-pat-recommended"),
                                         cx.theme().accent,
                                         cx.theme().accent.opacity(0.15),
                                     ))
@@ -93,7 +93,7 @@ pub(super) fn render_github_pat_card(
                                         } else {
                                             IconName::ChevronDown
                                         })
-                                        .label("Token setup guide")
+                                        .label(state.t("settings-btn-token-guide"))
                                         .on_click(move |_, _, cx| {
                                             v_toggle_guide.update(cx, |app, cx| {
                                                 app.state.show_pat_setup_guide =
@@ -120,7 +120,7 @@ pub(super) fn render_github_pat_card(
                             .border_color(cx.theme().border)
                             .text_xs()
                             .text_color(cx.theme().muted_foreground)
-                            .child("How to create a safe token: 1) Click \"Create Read-Only Token\" below -> name it (e.g. Altair) & pick an expiration -> 2) Under Repository access, select \"Public Repositories (read-only)\" (leave all account/write permissions off) -> 3) Generate token, paste it here, and click Save Token."),
+                            .child(state.t("settings-pat-guide")),
                     )
                 })
                 .child(
@@ -129,23 +129,20 @@ pub(super) fn render_github_pat_card(
                         .items_center()
                         .flex_wrap()
                         .child(
-                            div()
-                                .flex_1()
-                                .min_w(px(240.0))
-                                .child(
-                                    Input::new(&app_root.github_pat_input)
-                                        .small()
-                                        .content_type(InputContentType::Password)
-                                        .mask_toggle(),
-                                ),
+                            div().flex_1().min_w(px(240.0)).child(
+                                Input::new(&app_root.github_pat_input)
+                                    .small()
+                                    .content_type(InputContentType::Password)
+                                    .mask_toggle(),
+                            ),
                         )
                         .child(
                             Button::new("gh-pat-create-link")
                                 .outline()
                                 .small()
                                 .icon(IconName::ExternalLink)
-                                .label("Create Read-Only Token")
-                                .tooltip("Open GitHub Fine-Grained Personal Access Token generator in your browser")
+                                .label(state.t("settings-btn-create-ro-token"))
+                                .tooltip(state.t("settings-btn-create-ro-token-hint"))
                                 .on_click(|_, _, cx| {
                                     cx.open_url(
                                         "https://github.com/settings/personal-access-tokens/new",
@@ -157,8 +154,8 @@ pub(super) fn render_github_pat_card(
                                 .outline()
                                 .small()
                                 .icon(IconName::RefreshCw)
-                                .label("Refresh Quota")
-                                .tooltip("Verify GitHub API rate limit and refresh remaining quota")
+                                .label(state.t("settings-btn-refresh-quota"))
+                                .tooltip(state.t("settings-btn-refresh-quota-hint"))
                                 .on_click(move |_, _, cx| {
                                     v_test_quota.update(cx, |app, cx| {
                                         app.probe_github_rate_limit(true, cx);
@@ -171,11 +168,11 @@ pub(super) fn render_github_pat_card(
                                 .small()
                                 .icon(IconName::ShieldCheck)
                                 .label(if configured {
-                                    "Update Token"
+                                    state.t("settings-btn-update-token")
                                 } else {
-                                    "Save Token"
+                                    state.t("settings-btn-save-token")
                                 })
-                                .tooltip("Store read-only GitHub PAT encrypted in Windows Credential Manager")
+                                .tooltip(state.t("settings-btn-save-token-hint"))
                                 .on_click(move |_, window, cx| {
                                     v_save_pat.update(cx, |app, cx| {
                                         app.save_github_pat(window, cx);
@@ -189,8 +186,8 @@ pub(super) fn render_github_pat_card(
                                     .outline()
                                     .small()
                                     .icon(IconName::Trash)
-                                    .label("Remove Token")
-                                    .tooltip("Delete saved GitHub token from Windows Credential Manager")
+                                    .label(state.t("settings-btn-remove-pat"))
+                                    .tooltip(state.t("settings-btn-remove-pat-hint"))
                                     .on_click(move |_, window, cx| {
                                         v_clear_pat.update(cx, |app, cx| {
                                             app.clear_github_pat(window, cx);

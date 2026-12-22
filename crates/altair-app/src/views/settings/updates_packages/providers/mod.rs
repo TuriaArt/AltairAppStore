@@ -38,6 +38,7 @@ pub(super) fn is_runtime_installed(
 }
 
 pub(super) fn health_summary(
+    state: &crate::state::AltairState,
     entry: &altair_pm::ProviderDiagnosticEntry,
     cx: &App,
 ) -> (ProviderHealthState, Hsla, String) {
@@ -66,16 +67,32 @@ pub(super) fn health_summary(
     };
     let detail = match &entry.error_summary {
         Some(err) => err.clone(),
-        None => format!(
-            "{} packages • {} updates{}",
-            entry.inventory_count,
-            entry.update_count,
-            entry
+        None => {
+            let checked = entry
                 .last_checked_hms
                 .as_deref()
-                .map(|t| format!(" • checked {t}"))
-                .unwrap_or_default()
-        ),
+                .map(|t| {
+                    state.tf(
+                        "settings-prov-checked",
+                        &[("time", altair_core::FluentValue::from(t))],
+                    )
+                })
+                .unwrap_or_default();
+            state.tf(
+                "settings-prov-detail",
+                &[
+                    (
+                        "packages",
+                        altair_core::FluentValue::from(entry.inventory_count as i64),
+                    ),
+                    (
+                        "updates",
+                        altair_core::FluentValue::from(entry.update_count as i64),
+                    ),
+                    ("checked", altair_core::FluentValue::from(checked.as_str())),
+                ],
+            )
+        }
     };
     (worst, color, detail)
 }

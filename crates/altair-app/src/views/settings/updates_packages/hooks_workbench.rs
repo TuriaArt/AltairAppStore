@@ -59,7 +59,7 @@ pub(super) fn render_hooks_workbench_section(
                 "inst-pwsh7",
                 &state.t("settings-prefer-pwsh7"),
                 s.prefer_pwsh7,
-                Some("Use installed PowerShell 7.x automatically for faster UAC execution, hooks, and UTF-8 logging, with automatic 5.1 fallback"),
+                Some(&state.t("settings-prefer-pwsh7-hint")),
                 cx,
                 move |c, cx| {
                     v_pwsh.update(cx, |app, cx| {
@@ -77,7 +77,7 @@ pub(super) fn render_hooks_workbench_section(
                 "inst-hooks-enable",
                 &state.t("settings-enable-hooks"),
                 s.enable_install_hooks,
-                Some("Execute custom PowerShell commands before or after package operations"),
+                Some(&state.t("settings-enable-hooks-hint")),
                 cx,
                 move |c, cx| {
                     v_enable.update(cx, |app, cx| {
@@ -109,34 +109,56 @@ pub(super) fn render_hooks_workbench_section(
                                         .text_xs()
                                         .font_medium()
                                         .text_color(cx.theme().muted_foreground)
-                                        .child("Injected Context Variables (click to copy):"),
+                                        .child(state.t("settings-hk-vars-heading")),
                                 )
-                                .child(
-                                    h_flex()
-                                        .gap_1p5()
-                                        .flex_wrap()
-                                        .children(HOOK_ENV_VARS.into_iter().map(|(var, hint)| {
-                                            let v_copy = view.clone();
-                                            Button::new(SharedString::from(format!("hk-var-{var}")))
-                                                .outline()
-                                                .xsmall()
-                                                .label(var)
-                                                .tooltip(format!("{hint} — Click to copy"))
-                                                .on_click(move |_, _, cx| {
-                                                    cx.write_to_clipboard(ClipboardItem::new_string(
-                                                        var.to_string(),
-                                                    ));
-                                                    v_copy.update(cx, |app, cx| {
-                                                        app.push_toast(
-                                                            None,
-                                                            format!("Copied {var}"),
-                                                            Some(crate::toasts::ToastLevel::Info),
-                                                            cx,
-                                                        );
-                                                    });
-                                                })
-                                        })),
-                                ),
+                                .child(h_flex().gap_1p5().flex_wrap().children(
+                                    HOOK_ENV_VARS.into_iter().map(|(var, _)| {
+                                        let v_copy = view.clone();
+                                        let hint_t = match var {
+                                            "$env:ALTAIR_APP_NAME" => {
+                                                state.t("settings-hk-var-app-name")
+                                            }
+                                            "$env:ALTAIR_APP_ID" => {
+                                                state.t("settings-hk-var-app-id")
+                                            }
+                                            "$env:ALTAIR_SOURCE" => {
+                                                state.t("settings-hk-var-source")
+                                            }
+                                            "$env:ALTAIR_ACTION" => {
+                                                state.t("settings-hk-var-action")
+                                            }
+                                            _ => state.t("settings-hk-var-phase"),
+                                        };
+                                        let copied_msg = state.tf(
+                                            "settings-hk-copied",
+                                            &[("var", altair_core::FluentValue::from(var))],
+                                        );
+                                        Button::new(SharedString::from(format!("hk-var-{var}")))
+                                            .outline()
+                                            .xsmall()
+                                            .label(var)
+                                            .tooltip(state.tf(
+                                                "settings-hk-copy-hint",
+                                                &[(
+                                                    "hint",
+                                                    altair_core::FluentValue::from(hint_t.as_str()),
+                                                )],
+                                            ))
+                                            .on_click(move |_, _, cx| {
+                                                cx.write_to_clipboard(ClipboardItem::new_string(
+                                                    var.to_string(),
+                                                ));
+                                                v_copy.update(cx, |app, cx| {
+                                                    app.push_toast(
+                                                        None,
+                                                        copied_msg.clone(),
+                                                        Some(crate::toasts::ToastLevel::Info),
+                                                        cx,
+                                                    );
+                                                });
+                                            })
+                                    }),
+                                )),
                         )
                         // Operation scope toggles
                         .child(
@@ -144,13 +166,13 @@ pub(super) fn render_hooks_workbench_section(
                                 .gap_2()
                                 .items_center()
                                 .flex_wrap()
-                                .child(field_label("Run On", cx))
+                                .child(field_label(&state.t("settings-hk-run-on"), cx))
                                 .child(filter_chip_with_hint(
                                     "hk-scope-install",
-                                    "Install",
+                                    &state.t("settings-hk-install"),
                                     s.hook_on_install,
                                     None,
-                                    Some("Run hooks for package installs and adoptions"),
+                                    Some(&state.t("settings-hk-install-hint")),
                                     cx,
                                     move |_, cx| {
                                         v_on_install.update(cx, |app, cx| {
@@ -163,10 +185,10 @@ pub(super) fn render_hooks_workbench_section(
                                 ))
                                 .child(filter_chip_with_hint(
                                     "hk-scope-update",
-                                    "Update",
+                                    &state.t("settings-hk-update"),
                                     s.hook_on_update,
                                     None,
-                                    Some("Run hooks for package updates"),
+                                    Some(&state.t("settings-hk-update-hint")),
                                     cx,
                                     move |_, cx| {
                                         v_on_update.update(cx, |app, cx| {
@@ -179,10 +201,10 @@ pub(super) fn render_hooks_workbench_section(
                                 ))
                                 .child(filter_chip_with_hint(
                                     "hk-scope-uninstall",
-                                    "Uninstall",
+                                    &state.t("settings-hk-uninstall"),
                                     s.hook_on_uninstall,
                                     None,
-                                    Some("Run hooks for package uninstalls"),
+                                    Some(&state.t("settings-hk-uninstall-hint")),
                                     cx,
                                     move |_, cx| {
                                         v_on_uninstall.update(cx, |app, cx| {
@@ -200,7 +222,7 @@ pub(super) fn render_hooks_workbench_section(
                                 .gap_2()
                                 .items_center()
                                 .flex_wrap()
-                                .child(field_label("Timeout", cx))
+                                .child(field_label(&state.t("settings-hk-timeout-label"), cx))
                                 .children([30u64, 60, 120].into_iter().map(|secs| {
                                     let v_to = view.clone();
                                     filter_chip_with_hint(
@@ -208,7 +230,7 @@ pub(super) fn render_hooks_workbench_section(
                                         &format!("{secs}s"),
                                         s.sanitized_hook_timeout_secs() == secs,
                                         None,
-                                        Some("Maximum runtime before aborting a hung hook script"),
+                                        Some(&state.t("settings-hk-timeout-hint")),
                                         cx,
                                         move |_, cx| {
                                             v_to.update(cx, |app, cx| {
@@ -223,9 +245,9 @@ pub(super) fn render_hooks_workbench_section(
                         // Fail-fast toggle
                         .child(toggle_row(
                             "hk-abort-pre",
-                            "Abort operation if Pre-Hook exits non-zero",
+                            &state.t("settings-hk-abort"),
                             s.hook_abort_on_pre_failure,
-                            Some("Recommended for safety: stops the install/update/uninstall when a pre-hook fails"),
+                            Some(&state.t("settings-hk-abort-hint")),
                             cx,
                             move |c, cx| {
                                 v_abort.update(cx, |app, cx| {
@@ -248,7 +270,7 @@ pub(super) fn render_hooks_workbench_section(
                                                 .text_xs()
                                                 .font_semibold()
                                                 .text_color(cx.theme().foreground)
-                                                .child("Pre-Operation Hook"),
+                                                .child(state.t("settings-hk-pre-label")),
                                         )
                                         .child(
                                             Button::new("hk-test-pre")
@@ -257,8 +279,8 @@ pub(super) fn render_hooks_workbench_section(
                                                 .icon(IconName::Play)
                                                 .loading(state.testing_hook)
                                                 .disabled(state.testing_hook)
-                                                .label("Dry-Run Test")
-                                                .tooltip("Run Pre-Hook with dummy ALTAIR_* variables")
+                                                .label(state.t("settings-btn-dry-run"))
+                                                .tooltip(state.t("settings-hk-test-pre-hint"))
                                                 .on_click(move |_, _, cx| {
                                                     v_test_pre.update(cx, |app, cx| {
                                                         app.test_install_hook("pre", cx);
@@ -266,10 +288,7 @@ pub(super) fn render_hooks_workbench_section(
                                                 }),
                                         ),
                                 )
-                                .child(
-                                    Input::new(&app_root.pre_hook_input)
-                                        .cleanable(true),
-                                ),
+                                .child(Input::new(&app_root.pre_hook_input).cleanable(true)),
                         )
                         // Post-Operation Hook (stacked full-width with persistent label)
                         .child(
@@ -284,7 +303,7 @@ pub(super) fn render_hooks_workbench_section(
                                                 .text_xs()
                                                 .font_semibold()
                                                 .text_color(cx.theme().foreground)
-                                                .child("Post-Operation Hook"),
+                                                .child(state.t("settings-hk-post-label")),
                                         )
                                         .child(
                                             Button::new("hk-test-post")
@@ -293,8 +312,8 @@ pub(super) fn render_hooks_workbench_section(
                                                 .icon(IconName::Play)
                                                 .loading(state.testing_hook)
                                                 .disabled(state.testing_hook)
-                                                .label("Dry-Run Test")
-                                                .tooltip("Run Post-Hook with dummy ALTAIR_* variables")
+                                                .label(state.t("settings-btn-dry-run"))
+                                                .tooltip(state.t("settings-hk-test-post-hint"))
                                                 .on_click(move |_, _, cx| {
                                                     v_test_post.update(cx, |app, cx| {
                                                         app.test_install_hook("post", cx);
@@ -302,10 +321,7 @@ pub(super) fn render_hooks_workbench_section(
                                                 }),
                                         ),
                                 )
-                                .child(
-                                    Input::new(&app_root.post_hook_input)
-                                        .cleanable(true),
-                                ),
+                                .child(Input::new(&app_root.post_hook_input).cleanable(true)),
                         )
                         // Inline Dry-Run preview
                         .when_some(state.hook_test_output.as_ref(), |box_el, (ok, msg)| {
@@ -334,7 +350,7 @@ pub(super) fn render_hooks_workbench_section(
                                 .gap_2()
                                 .child(if hooks_dirty {
                                     badge_pill(
-                                        "Unsaved changes",
+                                        &state.t("settings-hk-unsaved"),
                                         cx.theme().warning,
                                         cx.theme().warning.opacity(0.16),
                                     )
@@ -352,7 +368,7 @@ pub(super) fn render_hooks_workbench_section(
                                         } else {
                                             state.t("settings-btn-save-hooks")
                                         })
-                                        .tooltip("Persist pre/post PowerShell hooks")
+                                        .tooltip(state.t("settings-btn-save-hooks-hint"))
                                         .on_click(move |_, window, cx| {
                                             v_save.update(cx, |app, cx| {
                                                 app.save_install_hooks(window, cx);

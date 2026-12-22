@@ -32,30 +32,51 @@ pub(super) fn render_summary_strip(state: &AltairState, cx: &App) -> Div {
 
     let fmt_count = |active: usize, missing: usize, total: usize| {
         if missing > 0 {
-            format!("{active} active · {missing} missing runtime")
+            state.tf(
+                "settings-sum-missing",
+                &[
+                    ("active", altair_core::FluentValue::from(active as i64)),
+                    ("missing", altair_core::FluentValue::from(missing as i64)),
+                ],
+            )
         } else {
-            format!("{active} / {total} active")
+            state.tf(
+                "settings-sum-active",
+                &[
+                    ("active", altair_core::FluentValue::from(active as i64)),
+                    ("total", altair_core::FluentValue::from(total as i64)),
+                ],
+            )
         }
     };
 
     div().grid().grid_cols(4).gap_2p5().w_full().children(
         [
             (
-                "Desktop & Store",
+                state.t("settings-sum-desktop"),
                 fmt_count(desktop_active, desktop_missing, DESKTOP_SOURCES.len()),
                 cx.theme().primary,
             ),
             (
-                "Global Dev CLIs",
+                state.t("settings-sum-dev"),
                 fmt_count(dev_active, dev_missing, DEV_SOURCES.len()),
                 cx.theme().accent,
             ),
             (
-                "Runtimes Detected",
+                state.t("settings-sum-runtimes"),
                 if deps_total == 0 {
-                    "Pending scan".to_string()
+                    state.t("settings-sum-pending")
                 } else {
-                    format!("{deps_detected} / {deps_total} ready")
+                    state.tf(
+                        "settings-sum-ready",
+                        &[
+                            (
+                                "detected",
+                                altair_core::FluentValue::from(deps_detected as i64),
+                            ),
+                            ("total", altair_core::FluentValue::from(deps_total as i64)),
+                        ],
+                    )
                 },
                 if deps_total > 0 && deps_detected == deps_total {
                     cx.theme().success
@@ -64,11 +85,11 @@ pub(super) fn render_summary_strip(state: &AltairState, cx: &App) -> Div {
                 },
             ),
             (
-                "GitHub API Quota",
+                state.t("settings-sum-quota"),
                 if state.github_token_configured {
-                    "5,000 req/hr (PAT)".to_string()
+                    state.t("settings-sum-quota-pat")
                 } else {
-                    "60 req/hr (Anon)".to_string()
+                    state.t("settings-sum-quota-anon")
                 },
                 if state.github_token_configured {
                     cx.theme().success

@@ -146,7 +146,7 @@ pub fn render_settings(
                             div()
                                 .text_xs()
                                 .text_color(cx.theme().muted_foreground)
-                                .child("No matching settings sections"),
+                                .child(state.t("settings-search-empty")),
                         )
                     } else {
                         row.children(hits.into_iter().map(|(label, tab)| {
@@ -265,6 +265,7 @@ pub(super) fn shortcut_row(
     action: ShortcutAction,
     binding: &str,
     capturing: Option<ShortcutAction>,
+    state: &crate::state::AltairState,
     view: Entity<AltairApp>,
     cx: &App,
 ) -> Div {
@@ -285,7 +286,7 @@ pub(super) fn shortcut_row(
                 .items_center()
                 .child(badge_pill(
                     &if is_capturing {
-                        "Press keys... (Esc cancel)".to_string()
+                        state.t("settings-shortcut-pressing")
                     } else {
                         KeyboardShortcuts::format_display(binding)
                     },
@@ -300,8 +301,12 @@ pub(super) fn shortcut_row(
                     Button::new(SharedString::from(format!("sc-rebind-{action:?}")))
                         .outline()
                         .xsmall()
-                        .label(if is_capturing { "Cancel" } else { "Rebind" })
-                        .tooltip("Click and press a new key combination")
+                        .label(if is_capturing {
+                            state.t("settings-btn-cancel")
+                        } else {
+                            state.t("settings-btn-rebind")
+                        })
+                        .tooltip(state.t("settings-rebind-hint"))
                         .on_click(move |_, _, cx| {
                             view.update(cx, |app, cx| {
                                 app.state.capturing_shortcut =

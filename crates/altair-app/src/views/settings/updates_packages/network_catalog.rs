@@ -62,8 +62,8 @@ pub(super) fn render_network_catalog_section(
                             .outline()
                             .small()
                             .icon(IconName::Globe)
-                            .label("Test")
-                            .tooltip("Verify HTTP connectivity using the proxy URL above")
+                            .label(state.t("settings-btn-test-proxy"))
+                            .tooltip(state.t("settings-btn-test-proxy-hint"))
                             .on_click(move |_, _, cx| {
                                 v_test_prx.update(cx, |app, cx| app.test_proxy_connectivity(cx));
                             }),
@@ -78,7 +78,7 @@ pub(super) fn render_network_catalog_section(
                             } else {
                                 state.t("settings-btn-apply-proxy")
                             })
-                            .tooltip("Route Altair HTTP downloads and API checks via this proxy")
+                            .tooltip(state.t("settings-btn-apply-proxy-hint"))
                             .on_click(move |_, window, cx| {
                                 v_prx.update(cx, |app, cx| app.apply_proxy_setting(window, cx));
                             }),
@@ -89,7 +89,7 @@ pub(super) fn render_network_catalog_section(
                                 .ghost()
                                 .small()
                                 .icon(IconName::X)
-                                .tooltip("Clear saved proxy URL")
+                                .tooltip(state.t("settings-btn-clear-proxy-hint"))
                                 .on_click(move |_, window, cx| {
                                     v_clr_prx.update(cx, |app, cx| {
                                         app.proxy_url_input
@@ -128,10 +128,16 @@ pub(super) fn render_network_catalog_section(
                                                     .text_sm()
                                                     .font_medium()
                                                     .text_color(cx.theme().foreground)
-                                                    .child("Official Altair Catalog (dcryptoniun/altair-catalog)"),
+                                                    .child(
+                                                        state.t("settings-catalog-official-name"),
+                                                    ),
                                             )
                                             .child(badge_pill(
-                                                if enabled { "Read-Only" } else { "Disabled" },
+                                                &if enabled {
+                                                    state.t("settings-src-readonly")
+                                                } else {
+                                                    state.t("settings-src-disabled")
+                                                },
                                                 cx.theme().muted_foreground,
                                                 cx.theme().muted_foreground.opacity(0.14),
                                             )),
@@ -162,7 +168,7 @@ pub(super) fn render_network_catalog_section(
                                             } else {
                                                 state.t("settings-btn-check-catalog")
                                             })
-                                            .tooltip("Sync official dcryptoniun/altair-catalog updates without updating Altair")
+                                            .tooltip(state.t("settings-btn-check-catalog-hint"))
                                             .on_click(move |_, _, cx| {
                                                 v_off.update(cx, |app, cx| {
                                                     app.sync_official_catalog(cx);
@@ -193,7 +199,7 @@ pub(super) fn render_network_catalog_section(
                     .gap_2()
                     .items_center()
                     .flex_wrap()
-                    .child(field_label("Custom Catalog URL", cx))
+                    .child(field_label(&state.t("settings-catalog-custom-label"), cx))
                     .child(
                         div()
                             .flex_1()
@@ -210,11 +216,11 @@ pub(super) fn render_network_catalog_section(
                             .label(if state.syncing_remote_catalog {
                                 state.t("settings-btn-checking")
                             } else if cat_dirty {
-                                "Apply & Sync *".to_string()
+                                format!("{} *", state.t("settings-btn-apply-sync"))
                             } else {
-                                "Apply & Sync".to_string()
+                                state.t("settings-btn-apply-sync")
                             })
-                            .tooltip("Apply and sync an optional custom third-party HTTPS catalog manifest URL without altering the official catalog")
+                            .tooltip(state.t("settings-btn-apply-sync-hint"))
                             .on_click(move |_, window, cx| {
                                 v_cat.update(cx, |app, cx| {
                                     app.apply_custom_catalog_url(window, cx);
@@ -227,8 +233,8 @@ pub(super) fn render_network_catalog_section(
                                 .outline()
                                 .small()
                                 .icon(IconName::X)
-                                .label("Clear")
-                                .tooltip("Remove custom catalog URL and return to Official Altair Catalog")
+                                .label(state.t("settings-btn-clear-path"))
+                                .tooltip(state.t("settings-btn-clear-catalog-hint"))
                                 .on_click(move |_, window, cx| {
                                     v_clr_cat.update(cx, |app, cx| {
                                         app.clear_custom_catalog_url(window, cx);
@@ -241,7 +247,7 @@ pub(super) fn render_network_catalog_section(
                 "cat-auto-sync",
                 &state.t("settings-auto-sync-catalog"),
                 s.auto_sync_remote_catalog,
-                Some("Automatically check dcryptoniun/altair-catalog for nightly SHA-256 verified catalog updates"),
+                Some(&state.t("settings-auto-sync-catalog-hint")),
                 cx,
                 {
                     let v = view.clone();
