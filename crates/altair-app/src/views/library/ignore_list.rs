@@ -550,7 +550,7 @@ pub(super) fn render_ignore_list_body(
                                                                                     .child(display_name),
                                                                             )
                                                                             .child(badge_pill(
-                                                                                state.t("ign-badge-all"),
+                                                                                &state.t("ign-badge-all"),
                                                                                 cx.theme().warning,
                                                                                 cx.theme().warning.opacity(0.16),
                                                                             ))
@@ -563,7 +563,7 @@ pub(super) fn render_ignore_list_body(
                                                                             })
                                                                             .when(inst.is_none(), |b| {
                                                                                 b.child(badge_pill(
-                                                                                    state.t("lib-not-installed"),
+                                                                                    &state.t("lib-not-installed"),
                                                                                     cx.theme().muted_foreground,
                                                                                     cx.theme().popover,
                                                                                 ))
@@ -786,7 +786,7 @@ pub(super) fn render_ignore_list_body(
                                                                             })
                                                                             .when(inst.is_none(), |b| {
                                                                                 b.child(badge_pill(
-                                                                                    state.t("lib-not-installed"),
+                                                                                    &state.t("lib-not-installed"),
                                                                                     cx.theme().muted_foreground,
                                                                                     cx.theme().popover,
                                                                                 ))
