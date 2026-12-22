@@ -908,69 +908,65 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                 ));
                             } else if row_has_footer && row_idx == row_visible {
                                 let v_show_more = view_ent.clone();
-                                let footer_el = div()
-                                    .id("lib-vrow-footer")
-                                    .w_full()
-                                    .pt_1()
-                                    .child(
-                                        h_flex()
-                                            .justify_between()
-                                            .items_center()
-                                            .px_4()
-                                            .py_2p5()
-                                            .rounded(px(10.0))
-                                            .bg(cx.theme().popover)
-                                            .border_1()
-                                            .border_color(cx.theme().border)
-                                            .child(
-                                                div()
-                                                    .text_xs()
-                                                    .text_color(cx.theme().muted_foreground)
-                                                    .child(state.tf(
-                                                        "lib-showing",
-                                                        &[
-                                                            (
-                                                                "visible",
-                                                                altair_core::FluentValue::from(
-                                                                    row_visible as i64,
-                                                                ),
+                                let footer_el = div().id("lib-vrow-footer").w_full().pt_1().child(
+                                    h_flex()
+                                        .justify_between()
+                                        .items_center()
+                                        .px_4()
+                                        .py_2p5()
+                                        .rounded(px(10.0))
+                                        .bg(cx.theme().popover)
+                                        .border_1()
+                                        .border_color(cx.theme().border)
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .text_color(cx.theme().muted_foreground)
+                                                .child(state.tf(
+                                                    "lib-showing",
+                                                    &[
+                                                        (
+                                                            "visible",
+                                                            altair_core::FluentValue::from(
+                                                                row_visible as i64,
                                                             ),
-                                                            (
-                                                                "total",
-                                                                altair_core::FluentValue::from(
-                                                                    row_total as i64,
-                                                                ),
+                                                        ),
+                                                        (
+                                                            "total",
+                                                            altair_core::FluentValue::from(
+                                                                row_total as i64,
                                                             ),
-                                                        ],
-                                                    )),
-                                            )
-                                            .child(
-                                                Button::new("lib-toggle-show-all")
-                                                    .outline()
-                                                    .xsmall()
-                                                    .label(if row_show_all {
-                                                        state.t("library-collapse")
-                                                    } else {
-                                                        state.tf(
-                                                            "library-show-all",
-                                                            &[(
-                                                                "count",
-                                                                altair_core::FluentValue::from(
-                                                                    row_total as i64,
-                                                                ),
-                                                            )],
-                                                        )
-                                                    })
-                                                    .tooltip(state.t("lib-showall-hint"))
-                                                    .on_click(move |_, _, cx| {
-                                                        v_show_more.update(cx, |app, cx| {
-                                                            app.state.library_show_all =
-                                                                !app.state.library_show_all;
-                                                            cx.notify();
-                                                        });
-                                                    }),
-                                            ),
-                                    );
+                                                        ),
+                                                    ],
+                                                )),
+                                        )
+                                        .child(
+                                            Button::new("lib-toggle-show-all")
+                                                .outline()
+                                                .xsmall()
+                                                .label(if row_show_all {
+                                                    state.t("library-collapse")
+                                                } else {
+                                                    state.tf(
+                                                        "library-show-all",
+                                                        &[(
+                                                            "count",
+                                                            altair_core::FluentValue::from(
+                                                                row_total as i64,
+                                                            ),
+                                                        )],
+                                                    )
+                                                })
+                                                .tooltip(state.t("lib-showall-hint"))
+                                                .on_click(move |_, _, cx| {
+                                                    v_show_more.update(cx, |app, cx| {
+                                                        app.state.library_show_all =
+                                                            !app.state.library_show_all;
+                                                        cx.notify();
+                                                    });
+                                                }),
+                                        ),
+                                );
                                 rows.push(attach_smooth_scroll(
                                     footer_el,
                                     "lib-smooth-scroll",
@@ -1057,7 +1053,9 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                                 "lib-install-missing",
                                                 &[(
                                                     "count",
-                                                    altair_core::FluentValue::from(missing_n as i64),
+                                                    altair_core::FluentValue::from(
+                                                        missing_n as i64,
+                                                    ),
                                                 )],
                                             ))
                                             .on_click(move |_, window, cx| {
@@ -1147,52 +1145,52 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
     } else if state.library_filter == LibraryFilter::All && dup_group_count > 0 {
         let v_go_dups = view.clone();
         Some(
-                div()
-                    .px_4()
-                    .py_2p5()
-                    .rounded(px(10.0))
-                    .bg(cx.theme().warning.opacity(0.10))
-                    .border_1()
-                    .border_color(cx.theme().warning.opacity(0.45))
-                    .child(
-                        h_flex()
-                            .justify_between()
-                            .items_center()
-                            .flex_wrap()
-                            .gap_2()
-                            .child(
-                                h_flex()
-                                    .gap_2()
-                                    .items_center()
-                                    .child(badge_pill(
-                                        &format!("{dup_group_count} Duplicate(s)"),
-                                        cx.theme().warning,
-                                        cx.theme().warning.opacity(0.18),
-                                    ))
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .text_color(cx.theme().foreground)
-                                            .child(state.t("lib-dup-banner")),
-                                    ),
-                            )
-                            .child(
-                                Button::new("lib-open-dups")
-                                    .outline()
-                                    .small()
-                                    .icon(IconName::Layers)
-                                    .label(state.t("lib-review-dupes"))
-                                    .tooltip(state.t("lib-review-dupes-hint"))
-                                    .on_click(move |_, _, cx| {
-                                        v_go_dups.update(cx, |app, cx| {
-                                            app.state.library_filter = LibraryFilter::Duplicates;
-                                            cx.notify();
-                                        });
-                                    }),
-                            ),
-                    )
-                    .into_any_element(),
-            )
+            div()
+                .px_4()
+                .py_2p5()
+                .rounded(px(10.0))
+                .bg(cx.theme().warning.opacity(0.10))
+                .border_1()
+                .border_color(cx.theme().warning.opacity(0.45))
+                .child(
+                    h_flex()
+                        .justify_between()
+                        .items_center()
+                        .flex_wrap()
+                        .gap_2()
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .items_center()
+                                .child(badge_pill(
+                                    &format!("{dup_group_count} Duplicate(s)"),
+                                    cx.theme().warning,
+                                    cx.theme().warning.opacity(0.18),
+                                ))
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(cx.theme().foreground)
+                                        .child(state.t("lib-dup-banner")),
+                                ),
+                        )
+                        .child(
+                            Button::new("lib-open-dups")
+                                .outline()
+                                .small()
+                                .icon(IconName::Layers)
+                                .label(state.t("lib-review-dupes"))
+                                .tooltip(state.t("lib-review-dupes-hint"))
+                                .on_click(move |_, _, cx| {
+                                    v_go_dups.update(cx, |app, cx| {
+                                        app.state.library_filter = LibraryFilter::Duplicates;
+                                        cx.notify();
+                                    });
+                                }),
+                        ),
+                )
+                .into_any_element(),
+        )
     } else {
         None
     };
