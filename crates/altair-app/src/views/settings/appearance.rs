@@ -45,7 +45,7 @@ pub(super) fn render_appearance_tab(
                                     .small()
                                     .icon(IconName::Upload)
                                     .label(state.t("settings-import-theme"))
-                                    .tooltip("Import a custom .toml color theme into Altair")
+                                    .tooltip(state.t("settings-import-theme-hint"))
                                     .on_click(move |_, window, cx| {
                                         v_imp_thm.update(cx, |app, cx| {
                                             app.import_custom_theme_file(window, cx)
@@ -67,7 +67,7 @@ pub(super) fn render_appearance_tab(
                                     &chip_label,
                                     active,
                                     None,
-                                    Some("Apply this theme preset"),
+                                    Some(&state.t("settings-theme-chip-hint")),
                                     cx,
                                     move |window, cx| {
                                         let n = name.clone();
@@ -96,7 +96,7 @@ pub(super) fn render_appearance_tab(
                                 &lbl,
                                 s.backdrop == mode,
                                 None,
-                                Some("Switch window surface translucency style"),
+                                Some(&state.t("settings-backdrop-chip-hint")),
                                 cx,
                                 move |window, cx| {
                                     v.update(cx, |app, cx| app.set_backdrop(mode, window, cx));
@@ -128,7 +128,7 @@ pub(super) fn render_appearance_tab(
                                 &lbl,
                                 s.card_density == d,
                                 None,
-                                Some("Adjust card & row spacing across Browse and Library"),
+                                Some(&state.t("settings-density-chip-hint")),
                                 cx,
                                 move |_, cx| {
                                     let al = audit_lbl.clone();
@@ -158,12 +158,17 @@ pub(super) fn render_appearance_tab(
                         .into_iter()
                         .map(|width| {
                             let v = view.clone();
+                            let sbw_lbl = match width {
+                                SearchBarWidth::Compact => state.t("settings-sbw-compact"),
+                                SearchBarWidth::Comfortable => state.t("settings-sbw-comfortable"),
+                                SearchBarWidth::FullWidth => state.t("settings-sbw-fullwidth"),
+                            };
                             filter_chip_with_hint(
                                 &format!("sbw-{width:?}"),
-                                width.display_label(),
+                                &sbw_lbl,
                                 s.search_bar_width == width,
                                 None,
-                                Some("Choose Compact, Comfortable, or Full Width top search bar sizing"),
+                                Some(&state.t("settings-search-width-chip-hint")),
                                 cx,
                                 move |_, cx| {
                                     v.update(cx, |app, cx| {
@@ -201,7 +206,7 @@ pub(super) fn render_appearance_tab(
                                 lbl,
                                 (s.sanitized_font_scale() - sc).abs() < 0.02,
                                 None,
-                                Some("Scale UI typography size across Altair"),
+                                Some(&state.t("settings-font-scale-chip-hint")),
                                 cx,
                                 move |window, cx| {
                                     v.update(cx, |app, cx| app.set_font_scale(sc, window, cx));
@@ -226,7 +231,7 @@ pub(super) fn render_appearance_tab(
                                     &state.t("settings-accent-default"),
                                     s.custom_accent_hex.is_none() && !s.sync_windows_accent,
                                     None,
-                                    Some("Use the active theme's built-in primary accent color"),
+                                    Some(&state.t("settings-accent-default-hint")),
                                     cx,
                                     move |window, cx| {
                                         v_def.update(cx, |app, cx| {
@@ -249,6 +254,22 @@ pub(super) fn render_appearance_tab(
                                 .into_iter()
                                 .map(|(lbl, hex)| {
                                     let v = view.clone();
+                                    let accent_name = state.t(&format!(
+                                        "settings-accent-color-{}",
+                                        lbl.to_ascii_lowercase()
+                                    ));
+                                    let accent_tip = state.tf(
+                                        "settings-accent-color-hint",
+                                        &[
+                                            (
+                                                "name",
+                                                altair_core::FluentValue::from(
+                                                    accent_name.as_str(),
+                                                ),
+                                            ),
+                                            ("hex", altair_core::FluentValue::from(hex)),
+                                        ],
+                                    );
                                     let active = s
                                         .custom_accent_hex
                                         .as_deref()
@@ -275,10 +296,7 @@ pub(super) fn render_appearance_tab(
                                         })
                                         .hover(|s| s.opacity(0.92))
                                         .tooltip(move |window, cx| {
-                                            Tooltip::new(format!(
-                                                "Set accent color to {lbl} ({hex})"
-                                            ))
-                                            .build(window, cx)
+                                            Tooltip::new(accent_tip.clone()).build(window, cx)
                                         })
                                         .flex()
                                         .items_center()
@@ -303,7 +321,7 @@ pub(super) fn render_appearance_tab(
                                             div()
                                                 .text_xs()
                                                 .text_color(cx.theme().foreground)
-                                                .child(lbl),
+                                                .child(accent_name),
                                         )
                                 }),
                             ),
@@ -325,7 +343,7 @@ pub(super) fn render_appearance_tab(
                                     .small()
                                     .icon(IconName::Check)
                                     .label(state.t("settings-accent-apply"))
-                                    .tooltip("Apply custom #RRGGBB hex accent with auto-contrast")
+                                    .tooltip(state.t("settings-accent-apply-hint"))
                                     .on_click(move |_, window, cx| {
                                         v_hex.update(cx, |app, cx| {
                                             app.apply_custom_accent_from_input(window, cx);
@@ -338,7 +356,7 @@ pub(super) fn render_appearance_tab(
                 "set-reduced-motion",
                 &state.t("settings-reduced-motion"),
                 s.reduced_motion,
-                Some("Turn off screen entrance and overlay animations"),
+                Some(&state.t("settings-reduced-motion-hint")),
                 cx,
                 {
                     let v = view.clone();
@@ -359,7 +377,7 @@ pub(super) fn render_appearance_tab(
                 "set-os-motion",
                 &state.t("settings-os-motion"),
                 s.respect_os_reduced_motion,
-                Some("Automatically follow Windows accessibility animation settings"),
+                Some(&state.t("settings-os-motion-hint")),
                 cx,
                 {
                     let v = view.clone();
@@ -378,9 +396,9 @@ pub(super) fn render_appearance_tab(
                     .py_2()
                     .rounded(px(8.0))
                     .hover(|s| s.bg(cx.theme().secondary.opacity(0.45)))
-                    .tooltip(|window, cx| {
-                        Tooltip::new("Read your Windows DWM accent color and apply it across buttons and highlights")
-                            .build(window, cx)
+                    .tooltip({
+                        let win_accent_tip = state.t("settings-win-accent-tooltip");
+                        move |window, cx| Tooltip::new(win_accent_tip.clone()).build(window, cx)
                     })
                     .child(
                         v_flex()
@@ -394,12 +412,12 @@ pub(super) fn render_appearance_tab(
                                     .text_color(cx.theme().foreground)
                                     .child(state.t("settings-sync-win-accent")),
                             )
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(cx.theme().muted_foreground)
-                                    .child("Match primary accent highlights with your Windows personalization color"),
-                            ),
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(cx.theme().muted_foreground)
+                                        .child(state.t("settings-sync-win-accent-desc")),
+                                ),
                     )
                     .child(
                         Switch::new("set-win-accent")
@@ -419,7 +437,7 @@ pub(super) fn render_appearance_tab(
                 "set-fetch-icons",
                 &state.t("settings-fetch-icons"),
                 s.auto_fetch_icons,
-                Some("Download curated app PNG icons locally for fast rendering"),
+                Some(&state.t("settings-fetch-icons-hint")),
                 cx,
                 {
                     let v = view.clone();
@@ -443,7 +461,7 @@ pub(super) fn render_appearance_tab(
                 "set-fetch-shots",
                 &state.t("settings-fetch-shots"),
                 s.auto_fetch_screenshots,
-                Some("Lazily cache GitHub/website previews when opening App Detail"),
+                Some(&state.t("settings-fetch-shots-hint")),
                 cx,
                 {
                     let v = view.clone();
