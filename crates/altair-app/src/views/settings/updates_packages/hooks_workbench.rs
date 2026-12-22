@@ -151,7 +151,7 @@ pub(super) fn render_hooks_workbench_section(
                                                 v_copy.update(cx, |app, cx| {
                                                     app.push_toast(
                                                         None,
-                                                        copied_msg,
+                                                        copied_msg.clone(),
                                                         Some(crate::toasts::ToastLevel::Info),
                                                         cx,
                                                     );
