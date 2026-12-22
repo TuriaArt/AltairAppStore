@@ -107,10 +107,7 @@ pub fn render_discover(state: &AltairState, view: Entity<AltairApp>, cx: &App) -
         .gap_3()
         .w_full()
         .when(state.scanning_inventory, |this| {
-            this.child(loading_banner(
-                "Scanning installed Windows apps and checking for updates...",
-                cx,
-            ))
+            this.child(loading_banner(&state.t("discover-scanning"), cx))
         })
         .child(
             h_flex()
@@ -157,7 +154,7 @@ pub fn render_discover(state: &AltairState, view: Entity<AltairApp>, cx: &App) -
                                             altair_core::FluentValue::from(pending_updates as i64),
                                         )],
                                     ))
-                                    .tooltip("Jump to Updates & Auto-Update Center")
+                                    .tooltip(state.t("discover-updates-pill-hint"))
                                     .on_click(move |_, _, cx| {
                                         v_go_upd.update(cx, |app, cx| {
                                             app.navigate(Screen::Updates, cx);
@@ -177,7 +174,7 @@ pub fn render_discover(state: &AltairState, view: Entity<AltairApp>, cx: &App) -
                     state.t("browse-title-all").as_str(),
                     false,
                     Some(IconName::LayoutGrid),
-                    Some("Open full catalog across all categories in Browse"),
+                    Some(&state.t("discover-all-hint")),
                     cx,
                     {
                         let v = view.clone();
@@ -242,8 +239,11 @@ pub fn render_discover(state: &AltairState, view: Entity<AltairApp>, cx: &App) -
                             .primary()
                             .xsmall()
                             .icon(IconName::Download)
-                            .label(format!("Install Selected ({count})"))
-                            .tooltip("Queue silent installs/updates for all checked apps")
+                            .label(state.tf(
+                                "discover-install-selected",
+                                &[("count", altair_core::FluentValue::from(count as i64))],
+                            ))
+                            .tooltip(state.t("discover-install-selected-hint"))
                             .on_click(move |_, window, cx| {
                                 v_inst.update(cx, |app, cx| {
                                     app.enqueue_selected_catalog_installs(window, cx);
@@ -255,8 +255,8 @@ pub fn render_discover(state: &AltairState, view: Entity<AltairApp>, cx: &App) -
                             .outline()
                             .xsmall()
                             .icon(IconName::Package)
-                            .label("Save as Pack")
-                            .tooltip("Open Pack Builder pre-filled with selected apps")
+                            .label(state.t("discover-save-pack"))
+                            .tooltip(state.t("discover-save-pack-hint"))
                             .on_click(move |_, _, cx| {
                                 v_pack.update(cx, |app, cx| {
                                     app.save_selected_catalog_as_pack(cx);
@@ -267,7 +267,7 @@ pub fn render_discover(state: &AltairState, view: Entity<AltairApp>, cx: &App) -
                         Button::new("disc-sel-clear")
                             .outline()
                             .xsmall()
-                            .label("Clear")
+                            .label(state.t("settings-btn-clear-path"))
                             .on_click(move |_, _, cx| {
                                 v_clr.update(cx, |app, cx| {
                                     app.state.selected_catalog_slugs.clear();
@@ -371,7 +371,7 @@ pub fn render_discover(state: &AltairState, view: Entity<AltairApp>, cx: &App) -
                                             Button::new("disc-fav-view-all")
                                                 .ghost()
                                                 .xsmall()
-                                                .label("View all in Browse →")
+                                                .label(state.t("discover-view-all"))
                                                 .on_click(move |_, _, cx| {
                                                     v_all.update(cx, |app, cx| {
                                                         app.state.browse_favorites_only = true;
@@ -467,7 +467,7 @@ pub fn render_discover(state: &AltairState, view: Entity<AltairApp>, cx: &App) -
                                                             )))
                                                             .primary()
                                                             .xsmall()
-                                                            .label("Install")
+                                                            .label(state.t("settings-btn-install"))
                                                             .on_click(move |_, window, cx| {
                                                                 if let (Some(src), Some(pkg)) =
                                                                     (fav_src, fav_pkg.clone())
@@ -499,7 +499,7 @@ pub fn render_discover(state: &AltairState, view: Entity<AltairApp>, cx: &App) -
                                                             )))
                                                             .outline()
                                                             .xsmall()
-                                                            .label("Details")
+                                                            .label(state.t("discover-details"))
                                                             .on_click(move |_, _, cx| {
                                                                 let s = slug_open.clone();
                                                                 v_act_open.update(cx, |app, cx| {
@@ -639,7 +639,7 @@ pub fn render_discover(state: &AltairState, view: Entity<AltairApp>, cx: &App) -
                                                 .child(
                                                     Button::new("hero-explore")
                                                         .outline()
-                                                        .label("Explore Pack")
+                                                        .label(state.t("discover-explore-pack"))
                                                         .on_click(move |_, _, cx| {
                                                             let _ = &pack_slug;
                                                             v_open.update(cx, |app, cx| {

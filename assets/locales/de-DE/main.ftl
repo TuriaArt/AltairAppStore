@@ -781,3 +781,56 @@ settings-shortcut-pressing = Tasten drücken... (Esc = Abbrechen)
 settings-btn-cancel = Abbrechen
 settings-btn-rebind = Neu belegen
 settings-rebind-hint = Klicken und eine neue Tastenkombination drücken
+
+# --- Discover tab labels (extracted from views/discover.rs) ---
+discover-scanning = Installierte Windows-Apps werden gescannt und nach Updates geprüft...
+discover-updates-pill-hint = Zum Updates- & Auto-Update-Center springen
+discover-all-hint = Vollständigen Katalog aller Kategorien im Katalog öffnen
+discover-install-selected = Ausgewählte installieren ({ $count })
+discover-install-selected-hint = Stille Installationen/Updates für alle markierten Apps einreihen
+discover-save-pack = Als Pack speichern
+discover-save-pack-hint = Pack-Builder mit vorausgefüllten ausgewählten Apps öffnen
+discover-view-all = Alle im Katalog ansehen →
+discover-details = Details
+discover-explore-pack = Pack erkunden
+
+# --- Browse tab labels (extracted from views/browse.rs) ---
+browse-wg-indexing = Microsoft-WinGet-source2.msix-Katalog wird heruntergeladen und indiziert...
+browse-search-wg = Suche im Live-WinGet-Repository für „{ $query }“...
+browse-search-tool-fallback = Entwicklertool
+browse-search-registry = Suche im Live-Register für { $tool }: „{ $query }“...
+browse-search-gh = Suche GitHub-Repositories via HTTPS für „{ $query }“ (kein git.exe nötig)...
+browse-gh-disabled = GitHub-Releases-Suche ist in Einstellungen → Pakete & Hooks deaktiviert (HTTPS-API — funktioniert ohne git.exe).
+browse-gh-enable = GitHub-Releases aktivieren
+browse-refresh-inv = Lokales Inventar installierter Pakete wird aktualisiert...
+browse-wg-index-hint = Vollständiges WinGet-source2.msix-SQLite-Repository herunterladen & indizieren
+browse-sort-hint = Sortierreihenfolge wechseln: Beliebt → Alphabetisch → Aktualisiert
+browse-hint-all = Apps aus allen Kategorien anzeigen
+browse-hint-fav = Nur Ihre markierten Favoriten anzeigen
+browse-hint-fav-first = Markierte Favoriten oben in den Ergebnissen halten
+browse-hint-foss = Nur freie & Open-Source-Pakete anzeigen
+browse-hint-portable = Apps als portable / Scoop-Builds ohne Vollinstallation
+browse-hint-nouac = Apps, die sauber pro Benutzer ohne UAC-Abfragen installieren
+browse-hint-verified = Auf verifizierte offizielle Publisher-Einträge filtern
+browse-hint-notelem = Nur Apps ohne eingebaute Telemetrie anzeigen
+browse-hint-autoupd = Apps mit eingebauter Auto-Update-Unterstützung anzeigen
+browse-hint-raw = Rohes source2.msix & Live-WinGet-Pakete jenseits der kuratierten Vitrine einbeziehen
+browse-export-fav = Favoriten exportieren (.toml)
+browse-clear-hint = Kategorie-, Such-, Quell- und Attributfilter zurücksetzen
+browse-selectall-hint = Alle aktuell sichtbaren Apps für Stapelinstallation oder Pack-Export auswählen
+browse-pypi-hint = Paket { $name } über den genauen PyPI-Paketnamen installieren
+browse-status-wg = Suche im Live-WinGet-Repository...
+browse-status-gh = Suche nach GitHub-Releases...
+browse-status-registry = Suche im Live-Paketregister...
+browse-empty-msstore = 2+ Zeichen oben eingeben, um Microsoft-Store-Apps zu durchsuchen (`winget search --source msstore`).
+browse-empty-npm = 2+ Zeichen oben eingeben, um das Live-npm-Register zu durchsuchen (global `npm install -g`).
+browse-empty-nuget = 2+ Zeichen oben eingeben, um NuGet-.NET-Global-Tools zu durchsuchen (`dotnet tool install --global`).
+browse-empty-crates = 2+ Zeichen oben eingeben, um crates.io-Rust-Binaries zu durchsuchen (`cargo install --locked`).
+browse-empty-pwsh = 2+ Zeichen oben eingeben, um PowerShell-Gallery-Module zu durchsuchen (CurrentUser-Bereich).
+browse-empty-bun = 2+ Zeichen oben eingeben, um npm-Pakete für globales Bun zu durchsuchen (`bun add -g`).
+browse-empty-vcpkg = 2+ Zeichen oben eingeben, um klassische vcpkg-Ports zu durchsuchen (`vcpkg search`).
+browse-pypi-nosearch = PyPI bietet keine Live-Suche-API — exakten Paketnamen im Feld oben eingeben zu installieren.
+browse-clear-hint-keep = Kategorie-, Quell- und Attributfilter zurücksetzen (Suchanfrage bleibt erhalten)
+browse-cycle-status-hint = Installationsstatus-Filter wechseln: Standardeinstellung / Nicht installiert / Installiert
+browse-cycle-source-hint = Paketquellen-Filter wechseln (inkl. aktivierter globaler Entwickler-Tools)
+browse-src-label = Quelle: { $name }
