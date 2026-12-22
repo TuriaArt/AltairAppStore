@@ -129,6 +129,10 @@ pub(super) fn render_hooks_workbench_section(
                                             }
                                             _ => state.t("settings-hk-var-phase"),
                                         };
+                                        let copied_msg = state.tf(
+                                            "settings-hk-copied",
+                                            &[("var", altair_core::FluentValue::from(var))],
+                                        );
                                         Button::new(SharedString::from(format!("hk-var-{var}")))
                                             .outline()
                                             .xsmall()
@@ -147,13 +151,7 @@ pub(super) fn render_hooks_workbench_section(
                                                 v_copy.update(cx, |app, cx| {
                                                     app.push_toast(
                                                         None,
-                                                        state.tf(
-                                                            "settings-hk-copied",
-                                                            &[(
-                                                                "var",
-                                                                altair_core::FluentValue::from(var),
-                                                            )],
-                                                        ),
+                                                        copied_msg,
                                                         Some(crate::toasts::ToastLevel::Info),
                                                         cx,
                                                     );
