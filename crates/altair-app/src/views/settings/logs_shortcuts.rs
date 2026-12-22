@@ -58,10 +58,10 @@ pub(super) fn render_logs_queue_tab(
                                                 .text_xs()
                                                 .font_semibold()
                                                 .text_color(cx.theme().foreground)
-                                                .child("100% Local Privacy & Issue Reporting"),
+                                                .child(state.t("settings-privacy-title")),
                                         )
                                         .child(badge_pill(
-                                            "On-Device Only",
+                                            &state.t("settings-privacy-badge"),
                                             cx.theme().success,
                                             cx.theme().success.opacity(0.16),
                                         )),
@@ -72,7 +72,7 @@ pub(super) fn render_logs_queue_tab(
                                         .min_w_0()
                                         .text_xs()
                                         .text_color(cx.theme().muted_foreground)
-                                        .child("All Activity Logs, Queue output, and Local Diagnostics stay strictly on your PC and are never sent anywhere automatically. Auto-pruning on a day interval (default: 15 days for Activity Logs, 14 days for Diagnostics) keeps disk usage small while preserving multi-day context. If you open a GitHub issue for a bug or error, copying Diagnostics or attaching a local log file helps pinpoint the exact cause fast."),
+                                        .child(state.t("settings-privacy-desc")),
                                 ),
                         ),
                 ),
@@ -85,7 +85,7 @@ pub(super) fn render_logs_queue_tab(
                     "q-always-show-term",
                     &state.t("settings-always-show-terminal"),
                     s.always_show_queue_terminal,
-                    Some("On by default. Keeps the bottom Terminal Output drawer open whenever viewing Activity Queue."),
+                    Some(&state.t("settings-always-show-terminal-hint")),
                     cx,
                     {
                         let v = view.clone();
@@ -117,28 +117,32 @@ pub(super) fn render_logs_queue_tab(
                         .child(field_label(&state.t("settings-auto-remove-label"), cx))
                         .children(
                             [
-                                (0u32, "Off (Manual)"),
-                                (5, "5 min"),
-                                (15, "15 min"),
-                                (30, "30 min"),
-                                (60, "1 hour"),
-                                (1440, "24 hours"),
+                                (0u32, state.t("settings-q-autoclr-off")),
+                                (5, state.t("settings-q-autoclr-5m")),
+                                (15, state.t("settings-q-autoclr-15m")),
+                                (30, state.t("settings-q-autoclr-30m")),
+                                (60, state.t("settings-q-autoclr-1h")),
+                                (1440, state.t("settings-q-autoclr-24h")),
                             ]
                             .into_iter()
                             .map(|(mins, lbl)| {
                                 let v = view.clone();
+                                let audit_lbl = lbl.clone();
                                 filter_chip_with_hint(
                                     &format!("q-autoclr-{mins}"),
-                                    lbl,
+                                    &lbl,
                                     s.queue_auto_clear_minutes == mins,
                                     None,
-                                    Some("Prune finished Activity Queue entries once older than this duration"),
+                                    Some(&state.t("settings-q-autoclr-hint")),
                                     cx,
                                     move |_, cx| {
                                         v.update(cx, |app, cx| {
                                             app.state.settings.queue_auto_clear_minutes = mins;
                                             app.state.save_settings();
-                                            app.audit_setting_change("Queue Auto-Remove Interval", lbl);
+                                            app.audit_setting_change(
+                                                "Queue Auto-Remove Interval",
+                                                &audit_lbl,
+                                            );
                                             cx.notify();
                                         });
                                     },
@@ -160,12 +164,20 @@ pub(super) fn render_logs_queue_tab(
                             .into_iter()
                             .map(|scope| {
                                 let v = view.clone();
+                                let scope_lbl = match scope {
+                                    QueueAutoClearScope::CompletedOnly => {
+                                        state.t("settings-q-scope-completed")
+                                    }
+                                    QueueAutoClearScope::AllFinished => {
+                                        state.t("settings-q-scope-all")
+                                    }
+                                };
                                 filter_chip_with_hint(
                                     &format!("q-clrscope-{scope:?}"),
-                                    scope.display_label(),
+                                    &scope_lbl,
                                     s.queue_auto_clear_scope == scope,
                                     None,
-                                    Some("Choose whether failed/cancelled queue entries are also auto-pruned"),
+                                    Some(&state.t("settings-q-clrscope-hint")),
                                     cx,
                                     move |_, cx| {
                                         v.update(cx, |app, cx| {
@@ -187,7 +199,7 @@ pub(super) fn render_logs_queue_tab(
                                 .small()
                                 .icon(IconName::Trash)
                                 .label(state.t("settings-btn-clear-queue-now"))
-                                .tooltip("Immediately remove all finished entries from Activity Queue")
+                                .tooltip(state.t("settings-btn-clear-queue-now-hint"))
                                 .on_click(move |_, _, cx| {
                                     v_clr_q.update(cx, |app, cx| {
                                         app.state.queue.retain(|t| t.status.is_active());
@@ -226,21 +238,21 @@ pub(super) fn render_logs_queue_tab(
                         .child(field_label(&state.t("settings-audit-retention-label"), cx))
                         .children(
                             [
-                                (0u16, "Manual (Keep)"),
-                                (3, "3 days"),
-                                (7, "7 days"),
-                                (15, "15 days"),
-                                (30, "30 days"),
+                                (0u16, state.t("settings-days-manual")),
+                                (3, state.t("settings-days-3")),
+                                (7, state.t("settings-days-7")),
+                                (15, state.t("settings-days-15")),
+                                (30, state.t("settings-days-30")),
                             ]
                             .into_iter()
                             .map(|(days, lbl)| {
                                 let v = view.clone();
                                 filter_chip_with_hint(
                                     &format!("audit-ret-{days}"),
-                                    lbl,
+                                    &lbl,
                                     s.audit_log_retention_days == days,
                                     None,
-                                    Some("Automatically prune persistent Activity Logs older than this many days (default: 15 days)"),
+                                    Some(&state.t("settings-audit-retention-hint")),
                                     cx,
                                     move |_, cx| {
                                         v.update(cx, |app, cx| {
@@ -256,23 +268,23 @@ pub(super) fn render_logs_queue_tab(
                         .gap_2()
                         .items_center()
                         .flex_wrap()
-                        .child(field_label("Diagnostic Logs:", cx))
+                        .child(field_label(&state.t("settings-diagnostic-logs-label"), cx))
                         .children(
                             [
-                                (0u16, "Manual (Keep)"),
-                                (7, "7 days"),
-                                (14, "14 days (Recommended)"),
-                                (30, "30 days"),
+                                (0u16, state.t("settings-days-manual")),
+                                (7, state.t("settings-days-7")),
+                                (14, state.t("settings-days-14-rec")),
+                                (30, state.t("settings-days-30")),
                             ]
                             .into_iter()
                             .map(|(days, lbl)| {
                                 let v = view.clone();
                                 filter_chip_with_hint(
                                     &format!("diag-ret-{days}"),
-                                    lbl,
+                                    &lbl,
                                     s.diagnostic_log_retention_days == days,
                                     None,
-                                    Some("Rotate & auto-prune local altair-diag-YYYY-MM-DD.log files older than this many days (14 days recommended)"),
+                                    Some(&state.t("settings-diag-retention-hint")),
                                     cx,
                                     move |_, cx| {
                                         v.update(cx, |app, cx| {
@@ -293,7 +305,7 @@ pub(super) fn render_logs_queue_tab(
                                 .small()
                                 .icon(IconName::ScrollText)
                                 .label(state.t("settings-btn-open-logs-page"))
-                                .tooltip("Browse, filter, and search recorded application & package history")
+                                .tooltip(state.t("settings-btn-open-logs-page-hint"))
                                 .on_click(move |_, _, cx| {
                                     v_open_logs.update(cx, |app, cx| {
                                         app.navigate(Screen::Logs, cx);
@@ -306,7 +318,7 @@ pub(super) fn render_logs_queue_tab(
                                 .small()
                                 .icon(IconName::Download)
                                 .label(state.t("settings-btn-export-audit"))
-                                .tooltip("Save audit log history to a .txt or .jsonl file")
+                                .tooltip(state.t("settings-btn-export-audit-hint"))
                                 .on_click(move |_, window, cx| {
                                     v_exp_logs.update(cx, |app, cx| app.export_audit_logs(window, cx));
                                 }),
@@ -316,19 +328,22 @@ pub(super) fn render_logs_queue_tab(
                                 .outline()
                                 .small()
                                 .icon(IconName::Copy)
-                                .label("Copy Diagnostics")
-                                .tooltip("Copy Altair version, PM status, and recent errors to paste into a GitHub issue")
-                                .on_click(move |_, _, cx| {
-                                    v_diag_cp.update(cx, |app, cx| {
-                                        let diag = app.state.build_diagnostic_summary();
-                                        cx.write_to_clipboard(ClipboardItem::new_string(diag));
-                                        app.push_toast(
-                                            None,
-                                            "Copied local diagnostic summary to clipboard",
-                                            Some(ToastLevel::Success),
-                                            cx,
-                                        );
-                                    });
+                                .label(state.t("settings-btn-copy-diagnostics"))
+                                .tooltip(state.t("settings-btn-copy-diag-hint"))
+                                .on_click({
+                                    let copied_msg = state.t("settings-diag-copied");
+                                    move |_, _, cx| {
+                                        v_diag_cp.update(cx, |app, cx| {
+                                            let diag = app.state.build_diagnostic_summary();
+                                            cx.write_to_clipboard(ClipboardItem::new_string(diag));
+                                            app.push_toast(
+                                                None,
+                                                copied_msg.clone(),
+                                                Some(ToastLevel::Success),
+                                                cx,
+                                            );
+                                        });
+                                    }
                                 }),
                         )
                         .child(
@@ -336,8 +351,8 @@ pub(super) fn render_logs_queue_tab(
                                 .outline()
                                 .small()
                                 .icon(IconName::FolderOpen)
-                                .label("Open Logs Folder")
-                                .tooltip("Open local logs directory containing audit.jsonl and altair-diag-*.log files")
+                                .label(state.t("settings-btn-open-logs-folder"))
+                                .tooltip(state.t("settings-btn-open-logs-folder-hint"))
                                 .on_click(move |_, _, cx| {
                                     let _ = std::fs::create_dir_all(&logs_dir);
                                     cx.open_with_system(&logs_dir);
@@ -350,7 +365,7 @@ pub(super) fn render_logs_queue_tab(
                                 .small()
                                 .icon(IconName::Trash)
                                 .label(state.t("settings-btn-clear-audit"))
-                                .tooltip("Erase stored audit history from disk")
+                                .tooltip(state.t("settings-btn-clear-audit-hint"))
                                 .on_click(move |_, _, cx| {
                                     v_clr_logs.update(cx, |app, cx| app.clear_audit_logs(cx));
                                 }),
@@ -416,7 +431,7 @@ pub(super) fn render_shortcuts_tab(app_root: &AltairApp, view: Entity<AltairApp>
                             .outline()
                             .small()
                             .label(state.t("settings-btn-reset-shortcuts"))
-                            .tooltip("Restore default Ctrl+K, Ctrl+B, Ctrl+R, and Ctrl+F bindings")
+                            .tooltip(state.t("settings-btn-reset-shortcuts-hint"))
                             .on_click(move |_, _, cx| {
                                 v_reset.update(cx, |app, cx| {
                                     app.state.settings.shortcuts = KeyboardShortcuts::default();
@@ -434,14 +449,14 @@ pub(super) fn render_shortcuts_tab(app_root: &AltairApp, view: Entity<AltairApp>
             cx,
         ))
         .child(settings_section(
-            "Screen Navigation Shortcuts",
+            &state.t("settings-screen-nav-section"),
             v_flex()
                 .gap_2()
                 .child(
                     div()
                         .text_xs()
                         .text_color(cx.theme().muted_foreground)
-                        .child("Built-in screen shortcuts follow your left sidebar order cleanly (hidden from sidebar labels to keep navigation clutter-free):"),
+                        .child(state.t("settings-screen-nav-hint")),
                 )
                 .child(
                     div()
@@ -450,18 +465,18 @@ pub(super) fn render_shortcuts_tab(app_root: &AltairApp, view: Entity<AltairApp>
                         .gap_2()
                         .children(
                             [
-                                ("Ctrl+1", "Discover"),
-                                ("Ctrl+2", "Browse Catalog"),
-                                ("Ctrl+3", "Starter Packs"),
-                                ("Ctrl+4", "Installed Library"),
-                                ("Ctrl+5", "Startup Apps"),
-                                ("Ctrl+6", "Updates"),
-                                ("Ctrl+7", "Activity Queue"),
-                                ("Ctrl+8", "Settings"),
-                                ("Ctrl+9", "Support & Diagnostics"),
-                                ("Ctrl+0", "About Altair"),
-                                ("Ctrl+L", "Persistent Activity Logs"),
-                                ("Esc", "Go Back / Close Command Palette"),
+                                ("Ctrl+1", state.t("settings-screen-nav-discover")),
+                                ("Ctrl+2", state.t("settings-screen-nav-browse")),
+                                ("Ctrl+3", state.t("settings-screen-nav-packs")),
+                                ("Ctrl+4", state.t("settings-screen-nav-library")),
+                                ("Ctrl+5", state.t("settings-screen-nav-startup")),
+                                ("Ctrl+6", state.t("settings-screen-nav-updates")),
+                                ("Ctrl+7", state.t("settings-screen-nav-queue")),
+                                ("Ctrl+8", state.t("settings-screen-nav-settings")),
+                                ("Ctrl+9", state.t("settings-screen-nav-support")),
+                                ("Ctrl+0", state.t("settings-screen-nav-about")),
+                                ("Ctrl+L", state.t("settings-screen-nav-logs")),
+                                ("Esc", state.t("settings-screen-nav-back")),
                             ]
                             .into_iter()
                             .map(|(keys, desc)| {
@@ -509,7 +524,7 @@ fn render_headless_cli_card(app_root: &AltairApp, view: Entity<AltairApp>, cx: &
     let state = &app_root.state;
     let on_path = state.cli_on_windows_path;
     let dir_label = if state.cli_install_dir.is_empty() {
-        "Resolving executable directory...".to_string()
+        state.t("settings-cli-resolving")
     } else {
         state.cli_install_dir.clone()
     };
@@ -519,39 +534,39 @@ fn render_headless_cli_card(app_root: &AltairApp, view: Entity<AltairApp>, cx: &
     let examples = [
         (
             "cli-ui",
-            "Launch GUI Window",
+            state.t("settings-cli-ui-title"),
             "altair ui",
-            "Open or focus the Altair App Store desktop window from terminal (alias: altair launch)",
+            state.t("settings-cli-ui-desc"),
         ),
         (
             "cli-check",
-            "Check Updates",
+            state.t("settings-cli-check-title"),
             "altair check",
-            "List pending WinGet updates synchronously respecting pinned & ignored lists",
+            state.t("settings-cli-check-desc"),
         ),
         (
             "cli-sync",
-            "Sync Remote Catalog",
+            state.t("settings-cli-sync-title"),
             "altair sync",
-            "Fetch latest SHA-256 verified catalog.sqlite.zst from dcryptoniun/altair-catalog",
+            state.t("settings-cli-sync-desc"),
         ),
         (
             "cli-update",
-            "Update All",
+            state.t("settings-cli-update-title"),
             "altair update --all",
-            "Install pending WinGet updates headlessly from PowerShell or scripts",
+            state.t("settings-cli-update-desc"),
         ),
         (
             "cli-export-json",
-            "Export WinGet JSON",
+            state.t("settings-cli-export-json-title"),
             "altair export --format winget-json --out apps.json",
-            "Generate native winget import JSON snapshot of installed packages",
+            state.t("settings-cli-export-json-desc"),
         ),
         (
             "cli-export-ps1",
-            "Export .ps1 Script",
+            state.t("settings-cli-export-ps1-title"),
             "altair export --format ps1 --out setup.ps1",
-            "Generate a standalone PowerShell bootstrap installer script",
+            state.t("settings-cli-export-ps1-desc"),
         ),
     ];
 
@@ -585,17 +600,17 @@ fn render_headless_cli_card(app_root: &AltairApp, view: Entity<AltairApp>, cx: &
                                                 .text_xs()
                                                 .font_semibold()
                                                 .text_color(cx.theme().foreground)
-                                                .child("Windows Terminal PATH Registration"),
+                                                .child(state.t("settings-path-title")),
                                         )
                                         .child(if on_path {
                                             badge_pill(
-                                                "Registered on PATH",
+                                                &state.t("settings-path-registered"),
                                                 cx.theme().primary_foreground,
                                                 cx.theme().success,
                                             )
                                         } else {
                                             badge_pill(
-                                                "Not on PATH",
+                                                &state.t("settings-path-not-registered"),
                                                 cx.theme().primary_foreground,
                                                 cx.theme().warning,
                                             )
@@ -605,8 +620,12 @@ fn render_headless_cli_card(app_root: &AltairApp, view: Entity<AltairApp>, cx: &
                                     div()
                                         .text_xs()
                                         .text_color(cx.theme().muted_foreground)
-                                        .child(format!(
-                                            "Folder: {dir_label} — Open a new PowerShell or CMD window after adding to PATH."
+                                        .child(state.tf(
+                                            "settings-path-folder",
+                                            &[(
+                                                "dir",
+                                                altair_core::FluentValue::from(dir_label.as_str()),
+                                            )],
                                         )),
                                 ),
                         )
@@ -618,7 +637,7 @@ fn render_headless_cli_card(app_root: &AltairApp, view: Entity<AltairApp>, cx: &
                                         .ghost()
                                         .xsmall()
                                         .icon(IconName::RefreshCw)
-                                        .tooltip("Re-check Windows PATH registry")
+                                        .tooltip(state.t("settings-path-recheck-hint"))
                                         .on_click(move |_, _, cx| {
                                             v_recheck.update(cx, |app, cx| {
                                                 app.refresh_cli_path_status(cx);
@@ -630,7 +649,7 @@ fn render_headless_cli_card(app_root: &AltairApp, view: Entity<AltairApp>, cx: &
                                         .outline()
                                         .xsmall()
                                         .label(state.t("settings-btn-remove-path"))
-                                        .tooltip("Remove Altair's folder from HKCU\\Environment\\Path")
+                                        .tooltip(state.t("settings-btn-remove-path-hint"))
                                         .on_click(move |_, _, cx| {
                                             v_path.update(cx, |app, cx| {
                                                 app.toggle_cli_windows_path(cx);
@@ -641,7 +660,7 @@ fn render_headless_cli_card(app_root: &AltairApp, view: Entity<AltairApp>, cx: &
                                         .primary()
                                         .xsmall()
                                         .label(state.t("settings-btn-add-path"))
-                                        .tooltip("Register Altair's folder in HKCU\\Environment\\Path so `altair check`, `altair ui`, etc. work from any terminal")
+                                        .tooltip(state.t("settings-btn-add-path-hint"))
                                         .on_click(move |_, _, cx| {
                                             v_path.update(cx, |app, cx| {
                                                 app.toggle_cli_windows_path(cx);
@@ -655,11 +674,15 @@ fn render_headless_cli_card(app_root: &AltairApp, view: Entity<AltairApp>, cx: &
             div()
                 .text_xs()
                 .text_color(cx.theme().muted_foreground)
-                .child("Run `altair <command>` in PowerShell / CMD via `altair.com` for synchronous output and reliable `$LASTEXITCODE` (`0` Ok, `1` Failed, `2` Invalid Args, `3` Unavailable/Unsupported, `4` Partial Failure)."),
+                .child(state.t("settings-cli-run-hint")),
         )
         .children(examples.into_iter().map(|(id, title, cmd, desc)| {
             let v_copy = view.clone();
             let cmd_str = cmd.to_string();
+            let copied_msg = state.tf(
+                "settings-cli-copied",
+                &[("cmd", altair_core::FluentValue::from(cmd))],
+            );
             div()
                 .px_3()
                 .py_2()
@@ -713,16 +736,15 @@ fn render_headless_cli_card(app_root: &AltairApp, view: Entity<AltairApp>, cx: &
                                 .xsmall()
                                 .icon(IconName::Copy)
                                 .label(state.t("settings-btn-copy"))
-                                .tooltip("Copy CLI command to clipboard")
+                                .tooltip(state.t("settings-btn-copy-hint"))
                                 .on_click(move |_, _, cx| {
                                     cx.write_to_clipboard(ClipboardItem::new_string(
                                         cmd_str.clone(),
                                     ));
-                                    let copied_cmd = cmd_str.clone();
                                     v_copy.update(cx, |app, cx| {
                                         app.push_toast(
                                             None,
-                                            format!("Copied `{copied_cmd}` to clipboard"),
+                                            copied_msg.clone(),
                                             Some(ToastLevel::Success),
                                             cx,
                                         );
@@ -735,6 +757,6 @@ fn render_headless_cli_card(app_root: &AltairApp, view: Entity<AltairApp>, cx: &
             div()
                 .text_xs()
                 .text_color(cx.theme().muted_foreground)
-                .child("GUI & scheduler flags (`altair.exe`): `--background-check` (Task Scheduler pass), `--minimized` (tray boot), `--open-window`, `--open-uri altair://updates`."),
+                .child(state.t("settings-cli-flags-hint")),
         )
 }
