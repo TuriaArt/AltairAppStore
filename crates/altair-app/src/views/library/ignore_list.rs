@@ -196,7 +196,7 @@ pub(super) fn render_ignore_list_body(
                                                         .text_sm()
                                                         .font_semibold()
                                                         .text_color(cx.theme().foreground)
-                                                        .child("Update Exclusions & Ignore List"),
+                                                        .child(state.t("ign-title")),
                                                 )
                                                 .child(badge_pill(
                                                     &format!("{total}"),
@@ -216,7 +216,7 @@ pub(super) fn render_ignore_list_body(
                                             div()
                                                 .text_xs()
                                                 .text_color(cx.theme().muted_foreground)
-                                                .child("Canonical center for ignored applications and skipped versions. Use the top search bar to filter exclusions."),
+                                                .child(state.t("ign-desc")),
                                         ),
                                 )
                                 .child(
@@ -229,8 +229,16 @@ pub(super) fn render_ignore_list_body(
                                                     .outline()
                                                     .xsmall()
                                                     .icon(IconName::Bookmark)
-                                                    .label(format!("Pinned Apps ({pinned_count})"))
-                                                    .tooltip("Switch to Library → Pinned to inspect pinned versions")
+                                                    .label(state.tf(
+                                                        "lib-pinned-apps",
+                                                        &[(
+                                                            "count",
+                                                            altair_core::FluentValue::from(
+                                                                pinned_count as i64,
+                                                            ),
+                                                        )],
+                                                    ))
+                                                    .tooltip(state.t("ign-pinned-hint"))
                                                     .on_click(move |_, _, cx| {
                                                         v_pinned.update(cx, |app, cx| {
                                                             app.state.library_filter =
@@ -246,8 +254,8 @@ pub(super) fn render_ignore_list_body(
                                                     .outline()
                                                     .xsmall()
                                                     .icon(IconName::RotateCcw)
-                                                    .label("Restore All")
-                                                    .tooltip("Remove all ignored apps and skipped versions")
+                                                    .label(state.t("ign-restore-all"))
+                                                    .tooltip(state.t("ign-restore-all-hint"))
                                                     .on_click(move |_, _, cx| {
                                                         v_clear_all.update(cx, |app, cx| {
                                                             app.clear_all_ignored_and_skipped(cx);
@@ -266,18 +274,18 @@ pub(super) fn render_ignore_list_body(
                                 .w_full()
                                 .children([
                                     (
-                                        "Ignore",
-                                        "Hides all future updates for an app from Updates and notifications.",
+                                        state.t("ign-guide-ignore"),
+                                        state.t("ign-guide-ignore-desc"),
                                         cx.theme().warning,
                                     ),
                                     (
-                                        "Skip Version",
-                                        "Skips only one specific release; newer versions will still appear.",
+                                        state.t("ign-guide-skip"),
+                                        state.t("ign-guide-skip-desc"),
                                         cx.theme().primary,
                                     ),
                                     (
-                                        "Pin",
-                                        "Locks your current version to pause automatic updates (managed in Pinned).",
+                                        state.t("ign-guide-pin"),
+                                        state.t("ign-guide-pin-desc"),
                                         cx.theme().accent,
                                     ),
                                 ].into_iter().map(|(title, desc, color)| {
@@ -318,10 +326,16 @@ pub(super) fn render_ignore_list_body(
                                 .flex_wrap()
                                 .child(filter_chip_with_hint(
                                     "ign-flt-all",
-                                    &format!("All Exclusions ({total})"),
+                                    &state.tf(
+                                        "ign-flt-all",
+                                        &[(
+                                            "count",
+                                            altair_core::FluentValue::from(total as i64),
+                                        )],
+                                    ),
                                     active_subfilter == IgnoreListFilter::All,
                                     None,
-                                    Some("Show both ignored applications and skipped versions"),
+                                    Some(&state.t("ign-flt-all-hint")),
                                     cx,
                                     move |_, cx| {
                                         v_flt_all.update(cx, |app, cx| {
@@ -332,10 +346,16 @@ pub(super) fn render_ignore_list_body(
                                 ))
                                 .child(filter_chip_with_hint(
                                     "ign-flt-apps",
-                                    &format!("Ignored Apps ({})", ignored.len()),
+                                    &state.tf(
+                                        "ign-flt-apps",
+                                        &[(
+                                            "count",
+                                            altair_core::FluentValue::from(ignored.len() as i64),
+                                        )],
+                                    ),
                                     active_subfilter == IgnoreListFilter::IgnoredApps,
                                     None,
-                                    Some("Show only applications excluded from all future updates"),
+                                    Some(&state.t("ign-flt-apps-hint")),
                                     cx,
                                     move |_, cx| {
                                         v_flt_ign.update(cx, |app, cx| {
@@ -347,10 +367,16 @@ pub(super) fn render_ignore_list_body(
                                 ))
                                 .child(filter_chip_with_hint(
                                     "ign-flt-skipped",
-                                    &format!("Skipped Versions ({})", skipped.len()),
+                                    &state.tf(
+                                        "ign-flt-skipped",
+                                        &[(
+                                            "count",
+                                            altair_core::FluentValue::from(skipped.len() as i64),
+                                        )],
+                                    ),
                                     active_subfilter == IgnoreListFilter::SkippedVersions,
                                     None,
-                                    Some("Show only version-specific skips"),
+                                    Some(&state.t("ign-flt-skipped-hint")),
                                     cx,
                                     move |_, cx| {
                                         v_flt_skip.update(cx, |app, cx| {
@@ -407,7 +433,7 @@ pub(super) fn render_ignore_list_body(
                                                             .text_sm()
                                                             .font_semibold()
                                                             .text_color(cx.theme().foreground)
-                                                            .child("Ignored Applications"),
+                                                            .child(state.t("ign-apps-title")),
                                                     )
                                                     .child(badge_pill(
                                                         &format!("{}", matching_ignored.len()),
@@ -419,7 +445,7 @@ pub(super) fn render_ignore_list_body(
                                                 div()
                                                     .text_xs()
                                                     .text_color(cx.theme().muted_foreground)
-                                                    .child("Applications excluded from future update prompts and the Updates list."),
+                                                    .child(state.t("ign-apps-desc")),
                                             ),
                                     ),
                             )
@@ -524,7 +550,7 @@ pub(super) fn render_ignore_list_body(
                                                                                     .child(display_name),
                                                                             )
                                                                             .child(badge_pill(
-                                                                                "Ignored (All Updates)",
+                                                                                state.t("ign-badge-all"),
                                                                                 cx.theme().warning,
                                                                                 cx.theme().warning.opacity(0.16),
                                                                             ))
@@ -537,7 +563,7 @@ pub(super) fn render_ignore_list_body(
                                                                             })
                                                                             .when(inst.is_none(), |b| {
                                                                                 b.child(badge_pill(
-                                                                                    "Not installed",
+                                                                                    state.t("lib-not-installed"),
                                                                                     cx.theme().muted_foreground,
                                                                                     cx.theme().popover,
                                                                                 ))
@@ -567,8 +593,8 @@ pub(super) fn render_ignore_list_body(
                                                                         ))
                                                                         .outline()
                                                                         .xsmall()
-                                                                        .label("Details")
-                                                                        .tooltip("Open App Detail page")
+                                                                        .label(state.t("discover-details"))
+                                                                        .tooltip(state.t("ign-details-hint"))
                                                                         .on_click(move |_, _, cx| {
                                                                             let inst_opt = inst_cloned.clone();
                                                                             let s_opt = slug.clone();
@@ -590,8 +616,8 @@ pub(super) fn render_ignore_list_body(
                                                                 .outline()
                                                                 .xsmall()
                                                                 .icon(IconName::RotateCcw)
-                                                                .label("Restore")
-                                                                .tooltip("Re-enable update notifications and Updates visibility")
+                                                                .label(state.t("ign-restore"))
+                                                                .tooltip(state.t("ign-restore-hint"))
                                                                 .on_click(move |_, _, cx| {
                                                                     let p = pkg_restore.clone();
                                                                     v_restore.update(cx, |app, cx| {
@@ -636,7 +662,7 @@ pub(super) fn render_ignore_list_body(
                                                             .text_sm()
                                                             .font_semibold()
                                                             .text_color(cx.theme().foreground)
-                                                            .child("Skipped Versions"),
+                                                            .child(state.t("ign-versions-title")),
                                                     )
                                                     .child(badge_pill(
                                                         &format!("{}", matching_skipped.len()),
@@ -648,7 +674,7 @@ pub(super) fn render_ignore_list_body(
                                                 div()
                                                     .text_xs()
                                                     .text_color(cx.theme().muted_foreground)
-                                                    .child("Specific versions skipped by you; newer releases will automatically surface in Updates."),
+                                                    .child(state.t("ign-versions-desc")),
                                             ),
                                     ),
                             )
@@ -739,7 +765,15 @@ pub(super) fn render_ignore_list_body(
                                                                                     .child(display_name),
                                                                             )
                                                                             .child(badge_pill(
-                                                                                &format!("Skipped v{skipped_disp}"),
+                                                                                &state.tf(
+                                                                                "ign-skipped-v",
+                                                                                &[(
+                                                                                    "version",
+                                                                                    altair_core::FluentValue::from(
+                                                                                        skipped_disp.as_str(),
+                                                                                    ),
+                                                                                )],
+                                                                            ),
                                                                                 cx.theme().primary,
                                                                                 cx.theme().primary.opacity(0.14),
                                                                             ))
@@ -752,7 +786,7 @@ pub(super) fn render_ignore_list_body(
                                                                             })
                                                                             .when(inst.is_none(), |b| {
                                                                                 b.child(badge_pill(
-                                                                                    "Not installed",
+                                                                                    state.t("lib-not-installed"),
                                                                                     cx.theme().muted_foreground,
                                                                                     cx.theme().popover,
                                                                                 ))
@@ -782,8 +816,8 @@ pub(super) fn render_ignore_list_body(
                                                                         ))
                                                                         .outline()
                                                                         .xsmall()
-                                                                        .label("Details")
-                                                                        .tooltip("Open App Detail page")
+                                                                        .label(state.t("discover-details"))
+                                                                        .tooltip(state.t("ign-details-hint"))
                                                                         .on_click(move |_, _, cx| {
                                                                             let inst_opt = inst_cloned.clone();
                                                                             let s_opt = slug.clone();
@@ -805,8 +839,8 @@ pub(super) fn render_ignore_list_body(
                                                                 .outline()
                                                                 .xsmall()
                                                                 .icon(IconName::RotateCcw)
-                                                                .label("Restore")
-                                                                .tooltip("Clear this skipped version so it reappears in Updates")
+                                                                .label(state.t("ign-restore"))
+                                                                .tooltip(state.t("ign-restore-version-hint"))
                                                                 .on_click(move |_, _, cx| {
                                                                     let p = pkg_clear.clone();
                                                                     let v = ver_clear.clone();
