@@ -581,11 +581,7 @@ fn render_backup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App
 }
 
 #[inline(never)]
-fn render_backup_selectors(
-    app_root: &AltairApp,
-    view: Entity<AltairApp>,
-    cx: &App,
-) -> AnyElement {
+fn render_backup_selectors(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -> AnyElement {
     let state = &app_root.state;
     let s = &state.settings;
     v_flex()
@@ -739,14 +735,14 @@ fn render_backup_paths_box(app_root: &AltairApp, view: Entity<AltairApp>, cx: &A
                 .child(
                     div()
                         .text_xs()
-                    .text_color(cx.theme().foreground)
-                    .child(state.tf(
-                        "settings-backup-folder",
-                        &[(
-                            "dir",
-                            altair_core::FluentValue::from(backup_dir_str.as_str()),
-                        )],
-                    )),
+                        .text_color(cx.theme().foreground)
+                        .child(state.tf(
+                            "settings-backup-folder",
+                            &[(
+                                "dir",
+                                altair_core::FluentValue::from(backup_dir_str.as_str()),
+                            )],
+                        )),
                 )
                 .child(
                     h_flex()
@@ -780,10 +776,10 @@ fn render_backup_paths_box(app_root: &AltairApp, view: Entity<AltairApp>, cx: &A
                             Button::new("bkp-open-dir")
                                 .outline()
                                 .xsmall()
-                                    .label(state.t("settings-btn-open-folder"))
-                                    .on_click(move |_, _, cx| {
-                                        v_b_open.update(cx, |app, cx| {
-                                            app.open_backup_directory(cx);
+                                .label(state.t("settings-btn-open-folder"))
+                                .on_click(move |_, _, cx| {
+                                    v_b_open.update(cx, |app, cx| {
+                                        app.open_backup_directory(cx);
                                     });
                                 }),
                         ),
@@ -805,9 +801,9 @@ fn render_backup_paths_box(app_root: &AltairApp, view: Entity<AltairApp>, cx: &A
                     Button::new("bkp-save-prefix")
                         .outline()
                         .small()
-                    .label(state.t("settings-btn-save-prefix"))
-                    .on_click(move |_, _, cx| {
-                        v_b_prefix.update(cx, |app, cx| {
+                        .label(state.t("settings-btn-save-prefix"))
+                        .on_click(move |_, _, cx| {
+                            v_b_prefix.update(cx, |app, cx| {
                                 app.save_backup_filename_prefix(cx);
                             });
                         }),
