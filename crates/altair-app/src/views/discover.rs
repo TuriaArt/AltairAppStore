@@ -107,10 +107,7 @@ pub fn render_discover(state: &AltairState, view: Entity<AltairApp>, cx: &App) -
         .gap_3()
         .w_full()
         .when(state.scanning_inventory, |this| {
-            this.child(loading_banner(
-                &state.t("discover-scanning"),
-                cx,
-            ))
+            this.child(loading_banner(&state.t("discover-scanning"), cx))
         })
         .child(
             h_flex()
@@ -243,12 +240,9 @@ pub fn render_discover(state: &AltairState, view: Entity<AltairApp>, cx: &App) -
                             .xsmall()
                             .icon(IconName::Download)
                             .label(state.tf(
-                                        "discover-install-selected",
-                                        &[(
-                                            "count",
-                                            altair_core::FluentValue::from(count as i64),
-                                        )],
-                                    ))
+                                "discover-install-selected",
+                                &[("count", altair_core::FluentValue::from(count as i64))],
+                            ))
                             .tooltip(state.t("discover-install-selected-hint"))
                             .on_click(move |_, window, cx| {
                                 v_inst.update(cx, |app, cx| {

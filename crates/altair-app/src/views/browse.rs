@@ -787,32 +787,16 @@ pub fn render_browse(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) ->
         } else {
             let is_search_miss = !live_q.is_empty() && !has_non_search_filters;
             let fallback_desc = match state.browse_source {
-                Some(PackageSourceKind::MsStore) => {
-                    state.t("browse-empty-msstore")
-                }
-                Some(PackageSourceKind::Npm) => {
-                    state.t("browse-empty-npm")
-                }
-                Some(PackageSourceKind::DotNet) => {
-                    state.t("browse-empty-nuget")
-                }
-                Some(PackageSourceKind::Cargo) => {
-                    state.t("browse-empty-crates")
-                }
-                Some(PackageSourceKind::PowerShellGallery) => {
-                    state.t("browse-empty-pwsh")
-                }
-                Some(PackageSourceKind::Bun) => {
-                    state.t("browse-empty-bun")
-                }
-                Some(PackageSourceKind::Vcpkg) => {
-                    state.t("browse-empty-vcpkg")
-                }
+                Some(PackageSourceKind::MsStore) => state.t("browse-empty-msstore"),
+                Some(PackageSourceKind::Npm) => state.t("browse-empty-npm"),
+                Some(PackageSourceKind::DotNet) => state.t("browse-empty-nuget"),
+                Some(PackageSourceKind::Cargo) => state.t("browse-empty-crates"),
+                Some(PackageSourceKind::PowerShellGallery) => state.t("browse-empty-pwsh"),
+                Some(PackageSourceKind::Bun) => state.t("browse-empty-bun"),
+                Some(PackageSourceKind::Vcpkg) => state.t("browse-empty-vcpkg"),
                 Some(
                     PackageSourceKind::Pipx | PackageSourceKind::UvTool | PackageSourceKind::Pip,
-                ) => {
-                    state.t("browse-pypi-nosearch")
-                }
+                ) => state.t("browse-pypi-nosearch"),
                 _ if !is_search_miss && has_non_search_filters => {
                     state.t("empty-browse-filtered-desc")
                 }
@@ -1114,10 +1098,7 @@ fn render_source_cycle_chip(
         Some(PackageSourceKind::Unknown) => state.t("browse-src-all"),
         Some(src) => state.tf(
             "browse-src-label",
-            &[(
-                "name",
-                altair_core::FluentValue::from(src.display_name()),
-            )],
+            &[("name", altair_core::FluentValue::from(src.display_name()))],
         ),
     };
     filter_chip_with_hint(
