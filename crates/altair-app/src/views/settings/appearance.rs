@@ -412,12 +412,12 @@ pub(super) fn render_appearance_tab(
                                     .text_color(cx.theme().foreground)
                                     .child(state.t("settings-sync-win-accent")),
                             )
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(cx.theme().muted_foreground)
-                                        .child(state.t("settings-sync-win-accent-desc")),
-                                ),
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child(state.t("settings-sync-win-accent-desc")),
+                            ),
                     )
                     .child(
                         Switch::new("set-win-accent")
