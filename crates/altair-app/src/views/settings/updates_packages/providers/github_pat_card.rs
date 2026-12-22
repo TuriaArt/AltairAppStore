@@ -129,15 +129,12 @@ pub(super) fn render_github_pat_card(
                         .items_center()
                         .flex_wrap()
                         .child(
-                            div()
-                                .flex_1()
-                                .min_w(px(240.0))
-                                .child(
-                                    Input::new(&app_root.github_pat_input)
-                                        .small()
-                                        .content_type(InputContentType::Password)
-                                        .mask_toggle(),
-                                ),
+                            div().flex_1().min_w(px(240.0)).child(
+                                Input::new(&app_root.github_pat_input)
+                                    .small()
+                                    .content_type(InputContentType::Password)
+                                    .mask_toggle(),
+                            ),
                         )
                         .child(
                             Button::new("gh-pat-create-link")

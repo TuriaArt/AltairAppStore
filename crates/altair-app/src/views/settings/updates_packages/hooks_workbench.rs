@@ -101,58 +101,67 @@ pub(super) fn render_hooks_workbench_section(
                         .border_1()
                         .border_color(cx.theme().border)
                         // Available environment variables bar (click to copy)
-                                        .child(
-                                            v_flex()
-                                                .gap_1p5()
-                                                .child(
-                                                    div()
-                                                        .text_xs()
-                                                        .font_medium()
-                                                        .text_color(cx.theme().muted_foreground)
-                                                        .child(
-                                                            state.t("settings-hk-vars-heading"),
+                        .child(
+                            v_flex()
+                                .gap_1p5()
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_medium()
+                                        .text_color(cx.theme().muted_foreground)
+                                        .child(state.t("settings-hk-vars-heading")),
+                                )
+                                .child(h_flex().gap_1p5().flex_wrap().children(
+                                    HOOK_ENV_VARS.into_iter().map(|(var, _)| {
+                                        let v_copy = view.clone();
+                                        let hint_t = match var {
+                                            "$env:ALTAIR_APP_NAME" => {
+                                                state.t("settings-hk-var-app-name")
+                                            }
+                                            "$env:ALTAIR_APP_ID" => {
+                                                state.t("settings-hk-var-app-id")
+                                            }
+                                            "$env:ALTAIR_SOURCE" => {
+                                                state.t("settings-hk-var-source")
+                                            }
+                                            "$env:ALTAIR_ACTION" => {
+                                                state.t("settings-hk-var-action")
+                                            }
+                                            _ => state.t("settings-hk-var-phase"),
+                                        };
+                                        Button::new(SharedString::from(format!("hk-var-{var}")))
+                                            .outline()
+                                            .xsmall()
+                                            .label(var)
+                                            .tooltip(state.tf(
+                                                "settings-hk-copy-hint",
+                                                &[(
+                                                    "hint",
+                                                    altair_core::FluentValue::from(hint_t.as_str()),
+                                                )],
+                                            ))
+                                            .on_click(move |_, _, cx| {
+                                                cx.write_to_clipboard(ClipboardItem::new_string(
+                                                    var.to_string(),
+                                                ));
+                                                v_copy.update(cx, |app, cx| {
+                                                    app.push_toast(
+                                                        None,
+                                                        state.tf(
+                                                            "settings-hk-copied",
+                                                            &[(
+                                                                "var",
+                                                                altair_core::FluentValue::from(var),
+                                                            )],
                                                         ),
-                                                )
-                                                .child(
-                                                    h_flex()
-                                                        .gap_1p5()
-                                                        .flex_wrap()
-                                                        .children(HOOK_ENV_VARS.into_iter().map(|(var, _)| {
-                                                            let v_copy = view.clone();
-                                                            let hint_t = match var {
-                                                                "$env:ALTAIR_APP_NAME" => state.t("settings-hk-var-app-name"),
-                                                                "$env:ALTAIR_APP_ID" => state.t("settings-hk-var-app-id"),
-                                                                "$env:ALTAIR_SOURCE" => state.t("settings-hk-var-source"),
-                                                                "$env:ALTAIR_ACTION" => state.t("settings-hk-var-action"),
-                                                                _ => state.t("settings-hk-var-phase"),
-                                                            };
-                                                            Button::new(SharedString::from(format!("hk-var-{var}")))
-                                                                .outline()
-                                                                .xsmall()
-                                                                .label(var)
-                                                                .tooltip(state.tf(
-                                                                    "settings-hk-copy-hint",
-                                                                    &[("hint", altair_core::FluentValue::from(hint_t.as_str()))],
-                                                                ))
-                                                                .on_click(move |_, _, cx| {
-                                                                    cx.write_to_clipboard(ClipboardItem::new_string(
-                                                                        var.to_string(),
-                                                                    ));
-                                                                    v_copy.update(cx, |app, cx| {
-                                                                        app.push_toast(
-                                                                            None,
-                                                                            state.tf(
-                                                                                "settings-hk-copied",
-                                                                                &[("var", altair_core::FluentValue::from(var))],
-                                                                            ),
-                                                                            Some(crate::toasts::ToastLevel::Info),
-                                                                            cx,
-                                                                        );
-                                                                    });
-                                                                })
-                                                        })),
-                                                ),
-                                        )
+                                                        Some(crate::toasts::ToastLevel::Info),
+                                                        cx,
+                                                    );
+                                                });
+                                            })
+                                    }),
+                                )),
+                        )
                         // Operation scope toggles
                         .child(
                             h_flex()
@@ -281,10 +290,7 @@ pub(super) fn render_hooks_workbench_section(
                                                 }),
                                         ),
                                 )
-                                .child(
-                                    Input::new(&app_root.pre_hook_input)
-                                        .cleanable(true),
-                                ),
+                                .child(Input::new(&app_root.pre_hook_input).cleanable(true)),
                         )
                         // Post-Operation Hook (stacked full-width with persistent label)
                         .child(
@@ -317,10 +323,7 @@ pub(super) fn render_hooks_workbench_section(
                                                 }),
                                         ),
                                 )
-                                .child(
-                                    Input::new(&app_root.post_hook_input)
-                                        .cleanable(true),
-                                ),
+                                .child(Input::new(&app_root.post_hook_input).cleanable(true)),
                         )
                         // Inline Dry-Run preview
                         .when_some(state.hook_test_output.as_ref(), |box_el, (ok, msg)| {

@@ -298,12 +298,8 @@ pub(super) fn render_install_defaults_section(
                             })
                     })
                     .child(if let Some(usage) = usage_label {
-                        badge_pill(
-                            &usage,
-                            cx.theme().muted_foreground,
-                            cx.theme().secondary,
-                        )
-                        .into_any_element()
+                        badge_pill(&usage, cx.theme().muted_foreground, cx.theme().secondary)
+                            .into_any_element()
                     } else {
                         let v_measure = view.clone();
                         Button::new("set-measure-cache")

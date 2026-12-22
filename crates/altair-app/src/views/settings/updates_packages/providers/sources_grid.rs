@@ -52,12 +52,12 @@ pub(super) fn render_sources_section(
         let retrying_this = state.retrying_provider == Some(source);
 
         let (dot_color, status_label) = if !runtime_installed {
-            (
-                cx.theme().warning,
-                state.t("settings-src-not-installed"),
-            )
+            (cx.theme().warning, state.t("settings-src-not-installed"))
         } else if !effective_enabled {
-            (cx.theme().muted_foreground, state.t("settings-src-disabled"))
+            (
+                cx.theme().muted_foreground,
+                state.t("settings-src-disabled"),
+            )
         } else if let Some((worst, col, _)) = &health {
             (*col, status_lbl(*worst))
         } else {
@@ -218,9 +218,7 @@ pub(super) fn render_sources_section(
                                         "settings-btn-retry-hint",
                                         &[(
                                             "source",
-                                            altair_core::FluentValue::from(
-                                                source.display_name(),
-                                            ),
+                                            altair_core::FluentValue::from(source.display_name()),
                                         )],
                                     ))
                                     .on_click(
@@ -382,9 +380,7 @@ pub(super) fn render_sources_section(
                                                 div()
                                                     .text_xs()
                                                     .text_color(cx.theme().muted_foreground)
-                                                    .child(
-                                                        state.t("settings-src-arp-desc"),
-                                                    ),
+                                                    .child(state.t("settings-src-arp-desc")),
                                             ),
                                     )
                                     .child(
@@ -395,13 +391,9 @@ pub(super) fn render_sources_section(
                                             .text_xs()
                                             .text_color(cx.theme().muted_foreground)
                                             .truncate()
-                                            .child(
-                                                arp_entry
-                                                    .map(|(_, _, d)| d)
-                                                    .unwrap_or_else(|| {
-                                                        state.t("settings-src-arp-auto")
-                                                    }),
-                                            ),
+                                            .child(arp_entry.map(|(_, _, d)| d).unwrap_or_else(
+                                                || state.t("settings-src-arp-auto"),
+                                            )),
                                     ),
                             ),
                     ),
@@ -435,42 +427,42 @@ pub(super) fn render_sources_section(
                             .grid_cols(3)
                             .gap_2p5()
                             .w_full()
-                    .child(render_source_card(
-                        PackageSourceKind::Npm,
-                        state.t("settings-src-desc-npm"),
-                    ))
-                    .child(render_source_card(
-                        PackageSourceKind::Pipx,
-                        state.t("settings-src-desc-pipx"),
-                    ))
-                    .child(render_source_card(
-                        PackageSourceKind::UvTool,
-                        state.t("settings-src-desc-uvtool"),
-                    ))
-                    .child(render_source_card(
-                        PackageSourceKind::DotNet,
-                        state.t("settings-src-desc-dotnet"),
-                    ))
-                    .child(render_source_card(
-                        PackageSourceKind::Cargo,
-                        state.t("settings-src-desc-cargo"),
-                    ))
-                    .child(render_source_card(
-                        PackageSourceKind::PowerShellGallery,
-                        state.t("settings-src-desc-pwsh"),
-                    ))
-                    .child(render_source_card(
-                        PackageSourceKind::Bun,
-                        state.t("settings-src-desc-bun"),
-                    ))
-                    .child(render_source_card(
-                        PackageSourceKind::Pip,
-                        state.t("settings-src-desc-pip"),
-                    ))
-                    .child(render_source_card(
-                        PackageSourceKind::Vcpkg,
-                        state.t("settings-src-desc-vcpkg"),
-                    )),
+                            .child(render_source_card(
+                                PackageSourceKind::Npm,
+                                state.t("settings-src-desc-npm"),
+                            ))
+                            .child(render_source_card(
+                                PackageSourceKind::Pipx,
+                                state.t("settings-src-desc-pipx"),
+                            ))
+                            .child(render_source_card(
+                                PackageSourceKind::UvTool,
+                                state.t("settings-src-desc-uvtool"),
+                            ))
+                            .child(render_source_card(
+                                PackageSourceKind::DotNet,
+                                state.t("settings-src-desc-dotnet"),
+                            ))
+                            .child(render_source_card(
+                                PackageSourceKind::Cargo,
+                                state.t("settings-src-desc-cargo"),
+                            ))
+                            .child(render_source_card(
+                                PackageSourceKind::PowerShellGallery,
+                                state.t("settings-src-desc-pwsh"),
+                            ))
+                            .child(render_source_card(
+                                PackageSourceKind::Bun,
+                                state.t("settings-src-desc-bun"),
+                            ))
+                            .child(render_source_card(
+                                PackageSourceKind::Pip,
+                                state.t("settings-src-desc-pip"),
+                            ))
+                            .child(render_source_card(
+                                PackageSourceKind::Vcpkg,
+                                state.t("settings-src-desc-vcpkg"),
+                            )),
                     ),
             )
             .child(pat_card),

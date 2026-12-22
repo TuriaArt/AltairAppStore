@@ -178,7 +178,8 @@ pub(super) fn render_updates_guards_tab(
                                         app.state.settings.update_schedule = sched;
                                         app.state.save_settings();
                                         if app.state.settings.background_scheduler_enabled {
-                                            let _ = altair_pm::sync_background_scheduler(true, sched);
+                                            let _ =
+                                                altair_pm::sync_background_scheduler(true, sched);
                                         }
                                         app.audit_setting_change(
                                             "Check Schedule",
@@ -335,8 +336,14 @@ pub(super) fn render_updates_guards_tab(
                 &state.tf(
                     "settings-guard-quiet",
                     &[
-                        ("start", altair_core::FluentValue::from(s.quiet_hours_start.as_str())),
-                        ("end", altair_core::FluentValue::from(s.quiet_hours_end.as_str())),
+                        (
+                            "start",
+                            altair_core::FluentValue::from(s.quiet_hours_start.as_str()),
+                        ),
+                        (
+                            "end",
+                            altair_core::FluentValue::from(s.quiet_hours_end.as_str()),
+                        ),
                     ],
                 ),
                 s.quiet_hours_enabled,
@@ -390,10 +397,7 @@ pub(super) fn render_updates_guards_tab(
                                         app.state.settings.quiet_hours_end = en.to_string();
                                         app.state.refresh_guard_status();
                                         app.state.save_settings();
-                                        app.audit_setting_change(
-                                            "Quiet Hours Window",
-                                            &audit_lbl,
-                                        );
+                                        app.audit_setting_change("Quiet Hours Window", &audit_lbl);
                                         cx.notify();
                                     });
                                 },

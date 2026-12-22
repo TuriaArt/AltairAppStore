@@ -38,7 +38,10 @@ pub(super) fn render_dependencies_section(
         state.tf(
             "settings-deps-drawer-count",
             &[
-                ("detected", altair_core::FluentValue::from(deps_detected as i64)),
+                (
+                    "detected",
+                    altair_core::FluentValue::from(deps_detected as i64),
+                ),
                 ("total", altair_core::FluentValue::from(deps_total as i64)),
             ],
         )
@@ -246,9 +249,7 @@ pub(super) fn render_dependencies_section(
                                             .xsmall()
                                             .icon(IconName::FolderOpen)
                                             .label(state.t("settings-btn-open-folder"))
-                                            .tooltip(
-                                                state.t("settings-btn-open-folder-tool-hint"),
-                                            )
+                                            .tooltip(state.t("settings-btn-open-folder-tool-hint"))
                                             .on_click(move |_, _, cx| {
                                                 cx.open_with_system(&dir);
                                             }),
@@ -304,14 +305,11 @@ pub(super) fn render_dependencies_section(
                                                         .label(state.t("settings-btn-set-path"))
                                                         .tooltip(kind.install_tooltip(false))
                                                         .on_click(move |_, window, cx| {
-                                                            v_browse_vcpkg.update(
-                                                                cx,
-                                                                |app, cx| {
-                                                                    app.browse_custom_tool_path(
-                                                                        kind, window, cx,
-                                                                    );
-                                                                },
-                                                            );
+                                                            v_browse_vcpkg.update(cx, |app, cx| {
+                                                                app.browse_custom_tool_path(
+                                                                    kind, window, cx,
+                                                                );
+                                                            });
                                                         }),
                                                 )
                                             } else {

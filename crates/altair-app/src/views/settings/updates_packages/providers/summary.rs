@@ -70,7 +70,10 @@ pub(super) fn render_summary_strip(state: &AltairState, cx: &App) -> Div {
                     state.tf(
                         "settings-sum-ready",
                         &[
-                            ("detected", altair_core::FluentValue::from(deps_detected as i64)),
+                            (
+                                "detected",
+                                altair_core::FluentValue::from(deps_detected as i64),
+                            ),
                             ("total", altair_core::FluentValue::from(deps_total as i64)),
                         ],
                     )
