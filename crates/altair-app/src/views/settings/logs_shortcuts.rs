@@ -320,7 +320,8 @@ pub(super) fn render_logs_queue_tab(
                                 .label(state.t("settings-btn-export-audit"))
                                 .tooltip(state.t("settings-btn-export-audit-hint"))
                                 .on_click(move |_, window, cx| {
-                                    v_exp_logs.update(cx, |app, cx| app.export_audit_logs(window, cx));
+                                    v_exp_logs
+                                        .update(cx, |app, cx| app.export_audit_logs(window, cx));
                                 }),
                         )
                         .child(
@@ -459,57 +460,53 @@ pub(super) fn render_shortcuts_tab(app_root: &AltairApp, view: Entity<AltairApp>
                         .child(state.t("settings-screen-nav-hint")),
                 )
                 .child(
-                    div()
-                        .grid()
-                        .grid_cols(2)
-                        .gap_2()
-                        .children(
-                            [
-                                ("Ctrl+1", state.t("settings-screen-nav-discover")),
-                                ("Ctrl+2", state.t("settings-screen-nav-browse")),
-                                ("Ctrl+3", state.t("settings-screen-nav-packs")),
-                                ("Ctrl+4", state.t("settings-screen-nav-library")),
-                                ("Ctrl+5", state.t("settings-screen-nav-startup")),
-                                ("Ctrl+6", state.t("settings-screen-nav-updates")),
-                                ("Ctrl+7", state.t("settings-screen-nav-queue")),
-                                ("Ctrl+8", state.t("settings-screen-nav-settings")),
-                                ("Ctrl+9", state.t("settings-screen-nav-support")),
-                                ("Ctrl+0", state.t("settings-screen-nav-about")),
-                                ("Ctrl+L", state.t("settings-screen-nav-logs")),
-                                ("Esc", state.t("settings-screen-nav-back")),
-                            ]
-                            .into_iter()
-                            .map(|(keys, desc)| {
-                                h_flex()
-                                    .justify_between()
-                                    .items_center()
-                                    .px_2p5()
-                                    .py_1p5()
-                                    .rounded(px(6.0))
-                                    .bg(cx.theme().secondary.opacity(0.65))
-                                    .border_1()
-                                    .border_color(cx.theme().border)
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .text_color(cx.theme().foreground)
-                                            .child(desc),
-                                    )
-                                    .child(
-                                        div()
-                                            .px_2()
-                                            .py_0p5()
-                                            .rounded(px(4.0))
-                                            .bg(cx.theme().background)
-                                            .border_1()
-                                            .border_color(cx.theme().border)
-                                            .text_xs()
-                                            .font_medium()
-                                            .text_color(cx.theme().foreground)
-                                            .child(keys),
-                                    )
-                            }),
-                        ),
+                    div().grid().grid_cols(2).gap_2().children(
+                        [
+                            ("Ctrl+1", state.t("settings-screen-nav-discover")),
+                            ("Ctrl+2", state.t("settings-screen-nav-browse")),
+                            ("Ctrl+3", state.t("settings-screen-nav-packs")),
+                            ("Ctrl+4", state.t("settings-screen-nav-library")),
+                            ("Ctrl+5", state.t("settings-screen-nav-startup")),
+                            ("Ctrl+6", state.t("settings-screen-nav-updates")),
+                            ("Ctrl+7", state.t("settings-screen-nav-queue")),
+                            ("Ctrl+8", state.t("settings-screen-nav-settings")),
+                            ("Ctrl+9", state.t("settings-screen-nav-support")),
+                            ("Ctrl+0", state.t("settings-screen-nav-about")),
+                            ("Ctrl+L", state.t("settings-screen-nav-logs")),
+                            ("Esc", state.t("settings-screen-nav-back")),
+                        ]
+                        .into_iter()
+                        .map(|(keys, desc)| {
+                            h_flex()
+                                .justify_between()
+                                .items_center()
+                                .px_2p5()
+                                .py_1p5()
+                                .rounded(px(6.0))
+                                .bg(cx.theme().secondary.opacity(0.65))
+                                .border_1()
+                                .border_color(cx.theme().border)
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(cx.theme().foreground)
+                                        .child(desc),
+                                )
+                                .child(
+                                    div()
+                                        .px_2()
+                                        .py_0p5()
+                                        .rounded(px(4.0))
+                                        .bg(cx.theme().background)
+                                        .border_1()
+                                        .border_color(cx.theme().border)
+                                        .text_xs()
+                                        .font_medium()
+                                        .text_color(cx.theme().foreground)
+                                        .child(keys),
+                                )
+                        }),
+                    ),
                 ),
             cx,
         ))
