@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Russian localization & i18n coverage (`assets/locales/*/main.ftl`, `assets/catalog/*.toml`, `crates/altair-app/src/views/{discover,settings/appearance,settings/general}.rs`):**
   - Added complete Russian (ru-RU) translations for all embedded locale keys plus catalog taxonomy (categories, Discover collections, starter packs), and extracted 60 previously hardcoded English UI strings from the Appearance and General settings tabs into Fluent keys mirrored across all 9 embedded locales.
   - Added an `i18n CI Helper` workflow (auto `cargo fmt` + annotated clippy/test runs on the i18n branch) and switched `rust.yml` to the Windows runner used by the rest of the CI, since the workspace requires Windows system dependencies to build.
+  - Continued the Settings i18n migration: extracted all visible English UI strings from the **Backup** tab (`crates/altair-app/src/views/settings/backup.rs`) into 76 new Fluent keys mirrored across all 9 embedded locales (471 → 547 keys), covering the config backup/import-export section, installed-packages backup toggles, retention notes, Gist token card, status badges, schedule/format/keep selectors, and the backup paths box. Audit-log labels remain English (deferred).
+- **Distinguishable Windows build artifacts (`.github/workflows/ci.yml`, `.github/workflows/rust.yml`):**
+  - The CI (release) and Rust (debug) workflows now upload the built binaries as named artifacts `altair-win64-v{version}-{release|debug}-{branch}-{sha7}-{timestamp}` so downloaded builds can be told apart at a glance.
 
 ## [0.6.3] - 2026-12-20
 
