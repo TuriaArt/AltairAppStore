@@ -786,3 +786,15 @@ settings-shortcut-pressing = Press keys... (Esc cancel)
 settings-btn-cancel = Cancel
 settings-btn-rebind = Rebind
 settings-rebind-hint = Click and press a new key combination
+
+# --- Discover tab labels (extracted from views/discover.rs) ---
+discover-scanning = Scanning installed Windows apps and checking for updates...
+discover-updates-pill-hint = Jump to Updates & Auto-Update Center
+discover-all-hint = Open full catalog across all categories in Browse
+discover-install-selected = Install Selected ({ $count })
+discover-install-selected-hint = Queue silent installs/updates for all checked apps
+discover-save-pack = Save as Pack
+discover-save-pack-hint = Open Pack Builder pre-filled with selected apps
+discover-view-all = View all in Browse →
+discover-details = Details
+discover-explore-pack = Explore Pack

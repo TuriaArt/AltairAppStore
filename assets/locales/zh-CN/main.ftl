@@ -781,3 +781,15 @@ settings-shortcut-pressing = 按下按键... (Esc 取消)
 settings-btn-cancel = 取消
 settings-btn-rebind = 重新绑定
 settings-rebind-hint = 点击并按下新的组合键
+
+# --- Discover tab labels (extracted from views/discover.rs) ---
+discover-scanning = 正在扫描已安装的 Windows 应用并检查更新...
+discover-updates-pill-hint = 跳转到更新与自动更新中心
+discover-all-hint = 在目录中打开全部分类的完整目录
+discover-install-selected = 安装所选 ({ $count })
+discover-install-selected-hint = 将所有勾选应用的静默安装/更新加入队列
+discover-save-pack = 保存为合集
+discover-save-pack-hint = 打开预填所选应用的合集构建器
+discover-view-all = 在目录中查看全部 →
+discover-details = 详情
+discover-explore-pack = 查看合集

@@ -781,3 +781,15 @@ settings-shortcut-pressing = Pressione teclas... (Esc cancela)
 settings-btn-cancel = Cancelar
 settings-btn-rebind = Reatribuir
 settings-rebind-hint = Clique e pressione uma nova combinação de teclas
+
+# --- Discover tab labels (extracted from views/discover.rs) ---
+discover-scanning = Verificando aplicativos do Windows instalados e procurando atualizações...
+discover-updates-pill-hint = Ir para o Central de Atualizações e Autoatualização
+discover-all-hint = Abrir o catálogo completo de todas as categorias em Catálogo
+discover-install-selected = Instalar as selecionadas ({ $count })
+discover-install-selected-hint = Enfileirar instalações/atualizações silenciosas de todos os apps marcados
+discover-save-pack = Salvar como pacote
+discover-save-pack-hint = Abrir o construtor de pacotes com os apps selecionados pré-preenchidos
+discover-view-all = Ver tudo no Catálogo →
+discover-details = Detalhes
+discover-explore-pack = Explorar pacote

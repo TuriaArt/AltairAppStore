@@ -781,3 +781,15 @@ settings-shortcut-pressing = キーを押してください... (Esc でキャン
 settings-btn-cancel = キャンセル
 settings-btn-rebind = 再割り当て
 settings-rebind-hint = クリックして新しいキーの組み合わせを押してください
+
+# --- Discover tab labels (extracted from views/discover.rs) ---
+discover-scanning = インストール済み Windows アプリをスキャンし、更新を確認中...
+discover-updates-pill-hint = 更新＆自動更新センターへジャンプ
+discover-all-hint = カタログですべてのカテゴリのフルカタログを開く
+discover-install-selected = 選択をインストール ({ $count })
+discover-install-selected-hint = チェックしたすべてのアプリのサイレントインストール/更新をキューに
+discover-save-pack = パックとして保存
+discover-save-pack-hint = 選択アプリを事前入力してパックビルダーを開く
+discover-view-all = カタログですべて見る →
+discover-details = 詳細
+discover-explore-pack = パックを見る

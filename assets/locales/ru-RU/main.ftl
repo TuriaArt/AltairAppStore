@@ -786,3 +786,15 @@ settings-shortcut-pressing = Нажмите клавиши... (Esc — отме�
 settings-btn-cancel = Отмена
 settings-btn-rebind = Переназначить
 settings-rebind-hint = Нажмите и введите новое сочетание клавиш
+
+# --- Discover tab labels (extracted from views/discover.rs) ---
+discover-scanning = Сканирование установленных приложений Windows и проверка обновлений...
+discover-updates-pill-hint = Перейти в центр обновлений и автообновления
+discover-all-hint = Открыть полный каталог всех категорий в Каталоге
+discover-install-selected = Установить выбранные ({ $count })
+discover-install-selected-hint = Поставить в очередь тихую установку или обновление всех отмеченных приложений
+discover-save-pack = Сохранить как подборку
+discover-save-pack-hint = Открыть конструктор подборок с предзаполненными выбранными приложениями
+discover-view-all = Смотреть всё в Каталоге →
+discover-details = Подробнее
+discover-explore-pack = Открыть подборку

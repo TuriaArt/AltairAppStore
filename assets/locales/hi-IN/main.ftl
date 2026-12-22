@@ -781,3 +781,15 @@ settings-shortcut-pressing = कुंजियाँ दबाएँ... (Esc �
 settings-btn-cancel = रद्द करें
 settings-btn-rebind = फिर से बाइंड करें
 settings-rebind-hint = क्लिक करें और नया कुंजी-संयोजन दबाएँ
+
+# --- Discover tab labels (extracted from views/discover.rs) ---
+discover-scanning = इंस्टॉल Windows ऐप्स स्कैन हो रहे हैं और अपडेट जाँचे जा रहे हैं...
+discover-updates-pill-hint = अपडेट और ऑटो-अपडेट केंटर पर जाएँ
+discover-all-hint = कैटलॉग में सभी श्रेणियों का पूरा कैटलॉग खोलें
+discover-install-selected = चुने इंस्टॉल करें ({ $count })
+discover-install-selected-hint = सभी चेक किए ऐप्स की साइलेंट इंस्टॉल/अपडेट कतार में डालें
+discover-save-pack = पैक के रूप में सहेजें
+discover-save-pack-hint = चुने हुए ऐप्स के साथ पैक बिल्डर खोलें
+discover-view-all = कैटलॉग में सब देखें →
+discover-details = विवरण
+discover-explore-pack = पैक एक्सप्लोर करें
