@@ -85,7 +85,7 @@ fn render_language_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &A
                                     .small()
                                     .icon(IconName::Globe)
                                     .label(format!("{current_lang_label}  ▾"))
-                                    .tooltip("Choose Altair interface language")
+                                    .tooltip(state.t("settings-language-dropdown-hint"))
                                     .dropdown_menu(move |menu, _, _| {
                                         let v_auto = v_lang_menu.clone();
                                         let auto_text = auto_lbl.clone();
@@ -132,7 +132,7 @@ fn render_language_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &A
                                     .small()
                                     .icon(IconName::FolderOpen)
                                     .label(state.t("settings-language-open-folder"))
-                                    .tooltip("Open local .ftl folder to test custom community translations without rebuilding")
+                                    .tooltip(state.t("settings-language-open-folder-hint"))
                                     .on_click(move |_, _, cx| {
                                         v_lang_open.update(cx, |app, cx| {
                                             app.open_locales_folder(cx);
@@ -145,7 +145,7 @@ fn render_language_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &A
                                     .small()
                                     .icon(IconName::RefreshCw)
                                     .label(state.t("settings-language-reload"))
-                                    .tooltip("Re-scan embedded and local .ftl translation files")
+                                    .tooltip(state.t("settings-language-reload-hint"))
                                     .on_click(move |_, _, cx| {
                                         v_lang_reload.update(cx, |app, cx| {
                                             app.reload_translations(cx);
@@ -167,8 +167,9 @@ fn render_language_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &A
                             .text_xs()
                             .text_color(cx.theme().muted_foreground)
                             .child(format!(
-                                "{} Want to help translate Altair into your language or refine a translation? Contributions are warmly welcome on GitHub!",
-                                state.t("settings-language-hint")
+                                "{} {}",
+                                state.t("settings-language-hint"),
+                                state.t("settings-language-contribute")
                             )),
                     )
                     .child(
@@ -177,7 +178,7 @@ fn render_language_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &A
                             .small()
                             .icon(IconName::Github)
                             .label(state.t("settings-help-translate"))
-                            .tooltip("Open translation submission guide on GitHub")
+                                .tooltip(state.t("settings-help-translate-hint"))
                             .on_click(|_, _, cx| {
                                 cx.open_url(
                                     "https://github.com/dcryptoniun/AltairAppStore/issues/new?template=translation.yml",
@@ -209,7 +210,7 @@ fn render_startup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &Ap
                 "sys-autostart",
                 &state.t("settings-autostart"),
                 s.launch_at_login,
-                Some("Register Windows sign-in Run entry for the current profile"),
+                Some(&state.t("settings-autostart-hint")),
                 cx,
                 {
                     let v = view.clone();
@@ -229,12 +230,12 @@ fn render_startup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &Ap
                             (
                                 state.t("settings-start-window"),
                                 false,
-                                "Open main window immediately on launch",
+                                state.t("settings-start-window-hint"),
                             ),
                             (
                                 state.t("settings-start-tray"),
                                 true,
-                                "Boot silently in the System Tray until clicked",
+                                state.t("settings-start-tray-hint"),
                             ),
                         ]
                         .into_iter()
@@ -246,7 +247,7 @@ fn render_startup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &Ap
                                 &lbl,
                                 s.start_minimized_to_tray == minimized,
                                 None,
-                                Some(hint),
+                                Some(hint.as_str()),
                                 cx,
                                 move |_, cx| {
                                     let al = audit_lbl.clone();
@@ -263,7 +264,7 @@ fn render_startup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &Ap
                 "sys-close-tray",
                 &state.t("settings-close-tray"),
                 s.minimize_to_tray_on_close,
-                Some("Keep Altair running in the background tray when closing the window"),
+                Some(&state.t("settings-close-tray-hint")),
                 cx,
                 {
                     let v = view.clone();
@@ -284,7 +285,7 @@ fn render_startup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &Ap
                 "sys-tray-badges",
                 &state.t("settings-tray-dots"),
                 s.show_tray_status_badges,
-                Some("Draw colored circle indicators on the tray icon for updates, active installs, pauses, or errors"),
+                Some(&state.t("settings-tray-dots-hint")),
                 cx,
                 {
                     let v = view.clone();
@@ -306,10 +307,12 @@ fn render_startup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &Ap
                 "sys-desktop-notifications",
                 &state.t("settings-enable-desktop-notifications"),
                 s.desktop_notifications,
-                Some("Show native Windows desktop notifications when Altair is minimized, in the tray, or running background checks"),
+                Some(&state.t("settings-desktop-notifications-hint")),
                 cx,
                 {
                     let v = view.clone();
+                    let toast_on = state.t("settings-desktop-notifications-on");
+                    let toast_off = state.t("settings-desktop-notifications-off");
                     move |c, cx| {
                         v.update(cx, |app, cx| {
                             app.state.settings.desktop_notifications = c;
@@ -324,9 +327,9 @@ fn render_startup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &Ap
                             app.push_toast(
                                 None,
                                 if c {
-                                    "Desktop notifications enabled."
+                                    toast_on.as_str()
                                 } else {
-                                    "Desktop notifications disabled."
+                                    toast_off.as_str()
                                 },
                                 Some(crate::toasts::ToastLevel::Info),
                                 cx,
@@ -340,10 +343,12 @@ fn render_startup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &Ap
                 "sys-inapp-notifications",
                 &state.t("settings-enable-inapp-notifications"),
                 s.in_app_notifications,
-                Some("Show floating in-app toast confirmations and progress alerts inside the Altair window"),
+                Some(&state.t("settings-inapp-notifications-hint")),
                 cx,
                 {
                     let v = view.clone();
+                    let toast_on = state.t("settings-inapp-notifications-on");
+                    let banner_off = state.t("settings-inapp-notifications-off");
                     move |c, cx| {
                         v.update(cx, |app, cx| {
                             app.state.settings.in_app_notifications = c;
@@ -358,12 +363,12 @@ fn render_startup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &Ap
                             if c {
                                 app.push_toast(
                                     None,
-                                    "In-app notifications enabled.",
+                                    toast_on.as_str(),
                                     Some(crate::toasts::ToastLevel::Info),
                                     cx,
                                 );
                             } else {
-                                app.set_status_banner("In-app notifications disabled.", cx);
+                                app.set_status_banner(banner_off.clone(), cx);
                             }
                             cx.notify();
                         });
@@ -378,12 +383,32 @@ fn render_startup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &Ap
                     .child(field_label(&state.t("settings-toast-placement"), cx))
                     .children(NotificationPlacement::all().into_iter().map(|pl| {
                         let v = view.clone();
+                        let pl_lbl = match pl {
+                            NotificationPlacement::TopRight => {
+                                state.t("settings-toast-placement-top-right")
+                            }
+                            NotificationPlacement::TopLeft => {
+                                state.t("settings-toast-placement-top-left")
+                            }
+                            NotificationPlacement::TopCenter => {
+                                state.t("settings-toast-placement-top-center")
+                            }
+                            NotificationPlacement::BottomRight => {
+                                state.t("settings-toast-placement-bottom-right")
+                            }
+                            NotificationPlacement::BottomLeft => {
+                                state.t("settings-toast-placement-bottom-left")
+                            }
+                            NotificationPlacement::BottomCenter => {
+                                state.t("settings-toast-placement-bottom-center")
+                            }
+                        };
                         filter_chip_with_hint(
                             &format!("toast-pl-{pl:?}"),
-                            pl.display_label(),
+                            &pl_lbl,
                             s.notification_placement == pl,
                             None,
-                            Some("Anchor corner for floating in-app notifications"),
+                            Some(&state.t("settings-toast-placement-hint")),
                             cx,
                             move |window, cx| {
                                 v.update(cx, |app, cx| {
@@ -406,7 +431,7 @@ fn render_startup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &Ap
                             &format!("{secs}s"),
                             s.sanitized_notification_duration() == u64::from(secs),
                             None,
-                            Some("Auto-hide delay for floating in-app toast popups"),
+                            Some(&state.t("settings-toast-duration-hint")),
                             cx,
                             move |_, cx| {
                                 v.update(cx, |app, cx| {
@@ -440,6 +465,10 @@ fn render_startup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &Ap
                         .map(|(secs, lbl)| {
                             let v = view.clone();
                             let audit_lbl = lbl.clone();
+                            let banner_msg = state.tf(
+                                "settings-banner-timer-set",
+                                &[("value", altair_core::FluentValue::from(lbl.as_str()))],
+                            );
                             let active = if secs == 0 {
                                 s.status_banner_duration_secs == 0
                             } else {
@@ -450,7 +479,7 @@ fn render_startup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &Ap
                                 &lbl,
                                 active,
                                 None,
-                                Some("Auto-dismiss timer for the top status banner with visual countdown"),
+                                Some(&state.t("settings-banner-timer-hint")),
                                 cx,
                                 move |_, cx| {
                                     let al = audit_lbl.clone();
@@ -458,10 +487,7 @@ fn render_startup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &Ap
                                         app.state.settings.status_banner_duration_secs = secs;
                                         app.state.save_settings();
                                         app.audit_setting_change("Top Banner Timer", &al);
-                                        app.set_status_banner(
-                                            format!("Top status banner timer set to {al}."),
-                                            cx,
-                                        );
+                                        app.set_status_banner(banner_msg.clone(), cx);
                                     });
                                 },
                             )
@@ -524,7 +550,7 @@ fn render_startup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &Ap
                                     div()
                                         .text_xs()
                                         .text_color(cx.theme().muted_foreground)
-                                        .child("Windows UIPI may block non-admin screenshot or global hotkeys while an elevated window is focused. Standard mode is recommended."),
+                                        .child(state.t("settings-uipi-warning")),
                                 )
                             })
                             .child(
@@ -538,7 +564,7 @@ fn render_startup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &Ap
                                                 .small()
                                                 .icon(IconName::ShieldCheck)
                                                 .label(state.t("settings-relaunch-admin"))
-                                                .tooltip("Restart Altair with full Windows Administrator privileges")
+                                                .tooltip(state.t("settings-relaunch-admin-hint"))
                                                 .on_click(move |_, window, cx| {
                                                     v_elev.update(cx, |app, cx| {
                                                         app.relaunch_elevated(window, cx);
@@ -552,15 +578,18 @@ fn render_startup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &Ap
                                             .small()
                                             .icon(IconName::Bell)
                                             .label(state.t("settings-test-notification"))
-                                            .tooltip("Preview both the top countdown banner and floating toast")
-                                            .on_click(move |_, _, cx| {
-                                                v_test.update(cx, |app, cx| {
-                                                    app.set_status_banner(
-                                                        "Preview status banner — hover to pause countdown!",
-                                                        cx,
-                                                    );
-                                                    app.send_test_notification(cx);
-                                                });
+                                            .tooltip(state.t("settings-test-notification-hint"))
+                                            .on_click({
+                                                let preview_msg = state.t("settings-preview-banner");
+                                                move |_, _, cx| {
+                                                    v_test.update(cx, |app, cx| {
+                                                        app.set_status_banner(
+                                                            preview_msg.clone(),
+                                                            cx,
+                                                        );
+                                                        app.send_test_notification(cx);
+                                                    });
+                                                }
                                             }),
                                     )
                                     .child(
@@ -568,7 +597,7 @@ fn render_startup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &Ap
                                             .outline()
                                             .small()
                                             .label(state.t("settings-hide-tray"))
-                                            .tooltip("Hide main window cleanly into the Windows System Tray")
+                                            .tooltip(state.t("settings-hide-tray-hint"))
                                             .on_click(move |_, window, cx| {
                                                 v_hide.update(cx, |app, _cx| {
                                                     app.hide_to_tray(window);
@@ -581,7 +610,7 @@ fn render_startup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &Ap
                                             .outline()
                                             .small()
                                             .label(state.t("settings-quit-altair"))
-                                            .tooltip("Shut down Altair completely (including System Tray)")
+                                            .tooltip(state.t("settings-quit-altair-hint"))
                                             .on_click(move |_, _, cx| {
                                                 v_quit.update(cx, |app, cx| {
                                                     app.quit_app(cx);
@@ -612,7 +641,7 @@ fn render_storefront_section(
                 "gen-show-installed-discover",
                 &state.t("settings-show-installed-discover"),
                 s.show_installed_on_discover,
-                Some("Include already-installed apps inside Discover storefront rails"),
+                Some(&state.t("settings-show-installed-discover-hint")),
                 cx,
                 {
                     let v = view.clone();
@@ -634,7 +663,7 @@ fn render_storefront_section(
                 "gen-show-installed-browse",
                 &state.t("settings-show-installed-browse"),
                 s.show_installed_on_browse,
-                Some("Include already-installed apps in Browse category and search grids"),
+                Some(&state.t("settings-show-installed-browse-hint")),
                 cx,
                 move |c, cx| {
                     view.update(cx, |app, cx| {
