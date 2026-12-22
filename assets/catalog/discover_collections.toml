@@ -53,6 +53,10 @@ subtitle = "Substitutos limpos para tarefas diárias do Windows"
 title = "Windows 必备升级"
 subtitle = "日常 Windows 任务的清爽高效替代工具"
 
+
+[collections.i18n.ru-RU]
+title = "Необходимые улучшения Windows"
+subtitle = "Чистые замены для повседневных задач Windows"
 [[collections]]
 id = "foss-picks"
 order = 20
@@ -93,6 +97,10 @@ subtitle = "Software auditável mantido pela comunidade"
 title = "100% 开源精选"
 subtitle = "可审计、由社区持续维护的开源软件"
 
+
+[collections.i18n.ru-RU]
+title = "100% открытого ПО"
+subtitle = "Проверяемое ПО, поддерживаемое сообществом"
 [[collections]]
 id = "ai-dev-workstation"
 order = 30
@@ -132,3 +140,8 @@ subtitle = "LLMs locais, editores modernos e ferramentas CLI"
 [collections.i18n.zh-CN]
 title = "AI 与开发者工作站"
 subtitle = "本地大模型、现代编辑器与命令行工具"
+
+
+[collections.i18n.ru-RU]
+title = "Рабочая станция ИИ и разработчика"
+subtitle = "Локальные LLM, редакторы на Rust и инструменты CLI"

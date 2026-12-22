@@ -174,7 +174,7 @@ pub fn render_discover(state: &AltairState, view: Entity<AltairApp>, cx: &App) -
                 .flex_wrap()
                 .child(filter_chip_with_hint(
                     "disc-chip-all",
-                    "Browse All Applications",
+                    state.t("browse-title-all").as_str(),
                     false,
                     Some(IconName::LayoutGrid),
                     Some("Open full catalog across all categories in Browse"),
