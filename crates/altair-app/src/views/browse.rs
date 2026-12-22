@@ -54,15 +54,18 @@ pub fn render_browse(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) ->
         .w_full()
         .when(state.syncing_index, |this| {
             this.child(loading_banner(
-                "Downloading and indexing Microsoft WinGet source2.msix catalog...",
+                &state.t("browse-wg-indexing"),
                 cx,
             ))
         })
         .when(!state.syncing_index && state.searching_winget, |this| {
             this.child(loading_banner(
-                &format!(
-                    "Searching live WinGet repository for \"{}\"...",
-                    state.search_text.trim()
+                &state.tf(
+                    "browse-search-wg",
+                    &[(
+                        "query",
+                        altair_core::FluentValue::from(state.search_text.trim()),
+                    )],
                 ),
                 cx,
             ))
@@ -70,21 +73,30 @@ pub fn render_browse(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) ->
         .when(state.searching_dev_tools, |this| {
             let tool_lbl = state
                 .browse_source
-                .map(|s| s.display_name())
-                .unwrap_or("developer tool");
+                .map(|s| s.display_name().to_string())
+                .unwrap_or_else(|| state.t("browse-search-tool-fallback"));
             this.child(loading_banner(
-                &format!(
-                    "Searching live {tool_lbl} registry for \"{}\"...",
-                    state.search_text.trim()
+                &state.tf(
+                    "browse-search-registry",
+                    &[
+                        ("tool", altair_core::FluentValue::from(tool_lbl.as_str())),
+                        (
+                            "query",
+                            altair_core::FluentValue::from(state.search_text.trim()),
+                        ),
+                    ],
                 ),
                 cx,
             ))
         })
         .when(state.searching_github, |this| {
             this.child(loading_banner(
-                &format!(
-                    "Searching GitHub repositories via HTTPS for \"{}\" (no git.exe needed)...",
-                    state.search_text.trim()
+                &state.tf(
+                    "browse-search-gh",
+                    &[(
+                        "query",
+                        altair_core::FluentValue::from(state.search_text.trim()),
+                    )],
                 ),
                 cx,
             ))
@@ -108,13 +120,13 @@ pub fn render_browse(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) ->
                             div()
                                 .text_xs()
                                 .text_color(cx.theme().foreground)
-                                .child("GitHub Releases discovery is disabled in Settings → Packages & Hooks (HTTPS API — works without git.exe)."),
+                                .child(state.t("browse-gh-disabled")),
                         )
                         .child(
                             Button::new("browse-enable-gh")
                                 .primary()
                                 .xsmall()
-                                .label("Enable GitHub Releases")
+                                .label(state.t("browse-gh-enable"))
                                 .on_click(move |_, _, cx| {
                                     v_en_gh.update(cx, |app, cx| {
                                         app.set_package_source_enabled(
@@ -139,7 +151,7 @@ pub fn render_browse(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) ->
                 && state.scanning_inventory,
             |this| {
                 this.child(loading_banner(
-                    "Refreshing local installed package inventory...",
+                    &state.t("browse-refresh-inv"),
                     cx,
                 ))
             },
@@ -204,7 +216,7 @@ pub fn render_browse(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) ->
                                 } else {
                                     state.t("browse-sync-index")
                                 })
-                                .tooltip("Download & index the full WinGet source2.msix SQLite repository")
+                                .tooltip(state.t("browse-wg-index-hint"))
                                 .on_click(move |_, window, cx| {
                                     v_sync.update(cx, |app, cx| {
                                         app.sync_winget_index(window, cx);
@@ -221,7 +233,7 @@ pub fn render_browse(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) ->
                                     CatalogSort::Alphabetical => state.t("browse-sort-az"),
                                     CatalogSort::RecentlyUpdated => state.t("browse-sort-updated"),
                                 })
-                                .tooltip("Cycle sort order: Popular → Alphabetical → Updated")
+                                .tooltip(state.t("browse-sort-hint"))
                                 .on_click(move |_, _, cx| {
                                     v_sort.update(cx, |app, cx| {
                                         app.state.browse_sort = match app.state.browse_sort {
@@ -248,7 +260,7 @@ pub fn render_browse(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) ->
                     &state.t("browse-cat-all"),
                     state.browse_category.is_none(),
                     None,
-                    Some("Show apps from every category"),
+                    Some(&state.t("browse-hint-all")),
                     cx,
                     {
                         let v = view.clone();
@@ -309,7 +321,7 @@ pub fn render_browse(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) ->
                     &format!("★ Favorites ({})", state.favorite_count()),
                     state.browse_favorites_only,
                     None,
-                    Some("Show only your starred favorite apps"),
+                    Some(&state.t("browse-hint-fav")),
                     cx,
                     {
                         let v_fav_flt = view.clone();
@@ -327,7 +339,7 @@ pub fn render_browse(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) ->
                     "Favorites First",
                     state.favorites_first,
                     None,
-                    Some("Keep starred favorite apps sorted to the top of results"),
+                    Some(&state.t("browse-hint-fav-first")),
                     cx,
                     {
                         let v_ff = view.clone();
@@ -345,7 +357,7 @@ pub fn render_browse(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) ->
                     &state.t("browse-flt-foss"),
                     state.filter_foss,
                     Some(IconName::ShieldCheck),
-                    Some("Show only free & open-source packages"),
+                    Some(&state.t("browse-hint-foss")),
                     cx,
                     move |_, cx| {
                         v_foss.update(cx, |app, cx| {
@@ -360,7 +372,7 @@ pub fn render_browse(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) ->
                     &state.t("browse-flt-portable"),
                     state.filter_portable,
                     Some(IconName::Package),
-                    Some("Apps available as portable / Scoop builds without full installation"),
+                    Some(&state.t("browse-hint-portable")),
                     cx,
                     move |_, cx| {
                         v_port.update(cx, |app, cx| {
@@ -375,7 +387,7 @@ pub fn render_browse(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) ->
                     &state.t("browse-flt-noadmin"),
                     state.filter_no_admin,
                     None,
-                    Some("Apps that install per-user cleanly without UAC prompts"),
+                    Some(&state.t("browse-hint-nouac")),
                     cx,
                     move |_, cx| {
                         v_noadmin.update(cx, |app, cx| {
@@ -390,7 +402,7 @@ pub fn render_browse(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) ->
                     &state.t("browse-flt-verified"),
                     state.filter_verified,
                     Some(IconName::Check),
-                    Some("Filter to verified official publisher entries"),
+                    Some(&state.t("browse-hint-verified")),
                     cx,
                     move |_, cx| {
                         v_verified.update(cx, |app, cx| {
@@ -405,7 +417,7 @@ pub fn render_browse(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) ->
                     &state.t("browse-flt-notelemetry"),
                     state.filter_no_telemetry,
                     Some(IconName::EyeOff),
-                    Some("Show only apps flagged with zero built-in telemetry"),
+                    Some(&state.t("browse-hint-notelem")),
                     cx,
                     move |_, cx| {
                         v_notelem.update(cx, |app, cx| {
@@ -420,7 +432,7 @@ pub fn render_browse(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) ->
                     &state.t("browse-flt-selfupdate"),
                     state.filter_self_updating,
                     Some(IconName::RefreshCw),
-                    Some("Show apps that include built-in auto-update support"),
+                    Some(&state.t("browse-hint-autoupd")),
                     cx,
                     move |_, cx| {
                         v_selfupd.update(cx, |app, cx| {
@@ -441,7 +453,7 @@ pub fn render_browse(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) ->
                     &state.t("browse-flt-raw"),
                     state.browse_raw_sources,
                     Some(IconName::Globe),
-                    Some("Include raw source2.msix & live WinGet packages beyond the curated storefront"),
+                    Some(&state.t("browse-hint-raw")),
                     cx,
                     move |_, cx| {
                         v_raw.update(cx, |app, cx| {
@@ -483,7 +495,7 @@ pub fn render_browse(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) ->
                                     .outline()
                                     .xsmall()
                                     .icon(IconName::Package)
-                                    .label("Export Favorites (.toml)")
+                                    .label(state.t("browse-export-fav"))
                                     .on_click(move |_, window, cx| {
                                         v_exp_favs.update(cx, |app, cx| {
                                             app.export_favorites_bundle(window, cx);
@@ -506,7 +518,7 @@ pub fn render_browse(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) ->
                             .xsmall()
                             .icon(IconName::RotateCcw)
                             .label(state.t("browse-reset-filters"))
-                            .tooltip("Clear category, search, source, and attribute filters")
+                            .tooltip(state.t("browse-clear-hint"))
                             .on_click(move |_, window, cx| {
                                 v_clr_flt.update(cx, |app, cx| {
                                     reset_all_browse_filters(app, window, cx);
@@ -524,7 +536,7 @@ pub fn render_browse(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) ->
                             .xsmall()
                             .icon(IconName::Check)
                             .label(state.t("browse-select-visible"))
-                            .tooltip("Select all currently visible apps for batch install or pack export")
+                            .tooltip(state.t("browse-selectall-hint"))
                             .on_click(move |_, _, cx| {
                                 let slugs = visible_slugs.clone();
                                 v_sel_vis.update(cx, |app, cx| {
@@ -573,9 +585,14 @@ pub fn render_browse(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) ->
                                         .text_xs()
                                         .font_semibold()
                                         .text_color(cx.theme().foreground)
-                                        .child(format!(
-                                            "Install {} package by exact PyPI package name",
-                                            src.display_name()
+                                        .child(state.tf(
+                                            "browse-pypi-hint",
+                                            &[(
+                                                "name",
+                                                altair_core::FluentValue::from(
+                                                    src.display_name(),
+                                                ),
+                                            )],
                                         )),
                                 )
                                 .child(
@@ -671,8 +688,14 @@ pub fn render_browse(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) ->
                             .primary()
                             .xsmall()
                             .icon(IconName::Download)
-                            .label(format!("Install Selected ({count})"))
-                            .tooltip("Queue silent installs/updates for all checked apps")
+                            .label(state.tf(
+                            "discover-install-selected",
+                            &[(
+                                "count",
+                                altair_core::FluentValue::from(count as i64),
+                            )],
+                        ))
+                            .tooltip(state.t("discover-install-selected-hint"))
                             .on_click(move |_, window, cx| {
                                 v_inst.update(cx, |app, cx| {
                                     app.enqueue_selected_catalog_installs(window, cx);
@@ -684,8 +707,8 @@ pub fn render_browse(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) ->
                             .outline()
                             .xsmall()
                             .icon(IconName::Package)
-                            .label("Save as Pack")
-                            .tooltip("Open Pack Builder pre-filled with selected apps")
+                            .label(state.t("discover-save-pack"))
+                            .tooltip(state.t("discover-save-pack-hint"))
                             .on_click(move |_, _, cx| {
                                 v_pack.update(cx, |app, cx| {
                                     app.save_selected_catalog_as_pack(cx);
@@ -696,7 +719,7 @@ pub fn render_browse(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) ->
                         Button::new("browse-sel-clear")
                             .outline()
                             .xsmall()
-                            .label("Clear")
+                            .label(state.t("settings-btn-clear-path"))
                             .on_click(move |_, _, cx| {
                                 v_clr.update(cx, |app, cx| {
                                     app.state.selected_catalog_slugs.clear();
@@ -735,11 +758,11 @@ pub fn render_browse(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) ->
             )
         } else if state.searching_winget || state.searching_github || state.searching_dev_tools {
             let desc = if state.searching_winget {
-                "Searching live WinGet repository...".to_string()
+                state.t("browse-status-wg")
             } else if state.searching_github {
-                "Searching GitHub releases...".to_string()
+                state.t("browse-status-gh")
             } else {
-                "Searching live package registry...".to_string()
+                state.t("browse-status-registry")
             };
             (
                 IconName::RefreshCw,
@@ -765,38 +788,30 @@ pub fn render_browse(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) ->
             let is_search_miss = !live_q.is_empty() && !has_non_search_filters;
             let fallback_desc = match state.browse_source {
                 Some(PackageSourceKind::MsStore) => {
-                    "Type 2+ characters above to search Microsoft Store apps (`winget search --source msstore`)."
-                        .to_string()
+                    state.t("browse-empty-msstore")
                 }
                 Some(PackageSourceKind::Npm) => {
-                    "Type 2+ characters above to search the live npm registry (global `npm install -g`)."
-                        .to_string()
+                    state.t("browse-empty-npm")
                 }
                 Some(PackageSourceKind::DotNet) => {
-                    "Type 2+ characters above to search NuGet .NET global tools (`dotnet tool install --global`)."
-                        .to_string()
+                    state.t("browse-empty-nuget")
                 }
                 Some(PackageSourceKind::Cargo) => {
-                    "Type 2+ characters above to search crates.io Rust binaries (`cargo install --locked`)."
-                        .to_string()
+                    state.t("browse-empty-crates")
                 }
                 Some(PackageSourceKind::PowerShellGallery) => {
-                    "Type 2+ characters above to search PowerShell Gallery modules (CurrentUser scope)."
-                        .to_string()
+                    state.t("browse-empty-pwsh")
                 }
                 Some(PackageSourceKind::Bun) => {
-                    "Type 2+ characters above to search npm packages for global Bun (`bun add -g`)."
-                        .to_string()
+                    state.t("browse-empty-bun")
                 }
                 Some(PackageSourceKind::Vcpkg) => {
-                    "Type 2+ characters above to search classic-mode vcpkg ports (`vcpkg search`)."
-                        .to_string()
+                    state.t("browse-empty-vcpkg")
                 }
                 Some(
                     PackageSourceKind::Pipx | PackageSourceKind::UvTool | PackageSourceKind::Pip,
                 ) => {
-                    "PyPI does not provide a live search API — enter the exact package name in the panel above to install."
-                        .to_string()
+                    state.t("browse-pypi-nosearch")
                 }
                 _ if !is_search_miss && has_non_search_filters => {
                     state.t("empty-browse-filtered-desc")
@@ -831,7 +846,7 @@ pub fn render_browse(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) ->
                     .small()
                     .icon(IconName::RotateCcw)
                     .label(state.t("empty-clear-filters-cta"))
-                    .tooltip("Clear category, source, and attribute filters (keeps search query)")
+                    .tooltip(state.t("browse-clear-hint-keep"))
                     .on_click(move |_, _, cx| {
                         v_reset.update(cx, |app, cx| {
                             clear_browse_filters_keeping_search(app, cx);
@@ -1076,7 +1091,7 @@ fn render_install_filter_chip(
         &label,
         current != BrowseInstallFilter::All,
         None,
-        Some("Cycle install status filter: Default setting / Not Installed / Installed"),
+        Some(&state.t("browse-cycle-status-hint")),
         cx,
         move |_, cx| {
             view.update(cx, |app, cx| {
@@ -1097,14 +1112,20 @@ fn render_source_cycle_chip(
     let label = match current {
         None => state.t("browse-src-curated"),
         Some(PackageSourceKind::Unknown) => state.t("browse-src-all"),
-        Some(src) => format!("Source: {}", src.display_name()),
+        Some(src) => state.tf(
+            "browse-src-label",
+            &[(
+                "name",
+                altair_core::FluentValue::from(src.display_name()),
+            )],
+        ),
     };
     filter_chip_with_hint(
         "flt-src",
         &label,
         current.is_some(),
         None,
-        Some("Cycle package source filter (including enabled global developer-tool providers)"),
+        Some(&state.t("browse-cycle-source-hint")),
         cx,
         move |_, cx| {
             view.update(cx, |app, cx| {
