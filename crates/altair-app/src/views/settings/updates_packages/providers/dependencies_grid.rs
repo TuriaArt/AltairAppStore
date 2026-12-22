@@ -33,25 +33,31 @@ pub(super) fn render_dependencies_section(
     let v_logs = view.clone();
 
     let drawer_label = if deps_total == 0 {
-        "Advanced Runtime Paths & Repair".to_string()
+        state.t("settings-deps-drawer")
     } else {
-        format!("Advanced Runtime Paths & Repair ({deps_detected}/{deps_total} detected)")
+        state.tf(
+            "settings-deps-drawer-count",
+            &[
+                ("detected", altair_core::FluentValue::from(deps_detected as i64)),
+                ("total", altair_core::FluentValue::from(deps_total as i64)),
+            ],
+        )
     };
 
     let deps_rows: AnyElement = if !expanded {
         div()
             .text_xs()
             .text_color(cx.theme().muted_foreground)
-            .child("Runtime executable paths, custom overrides, Git, and PowerShell fallbacks are hidden to keep this screen compact. Click above to expand.")
+            .child(state.t("settings-deps-hidden"))
             .into_any_element()
     } else if state.pm_dependencies.is_empty() {
         div()
             .text_xs()
             .text_color(cx.theme().muted_foreground)
             .child(if state.checking_pm_deps {
-                "Probing system package managers & toolchains..."
+                state.t("settings-deps-probing")
             } else {
-                "Click 'Check Dependencies' to scan installed package managers and dev-tool CLIs."
+                state.t("settings-deps-click-check")
             })
             .into_any_element()
     } else {
@@ -98,11 +104,11 @@ pub(super) fn render_dependencies_section(
                     dep.version
                         .as_deref()
                         .map(|v| format!("v{v}"))
-                        .unwrap_or_else(|| "Installed".to_string())
+                        .unwrap_or_else(|| state.t("settings-deps-installed"))
                 } else if kind.is_core_dependency() {
-                    "Missing (Required)".to_string()
+                    state.t("settings-deps-missing-required")
                 } else {
-                    "Not Installed".to_string()
+                    state.t("settings-src-not-installed")
                 };
                 let status_color = if installed {
                     cx.theme().success
@@ -112,9 +118,21 @@ pub(super) fn render_dependencies_section(
                     cx.theme().muted_foreground
                 };
                 let subtitle_text = if has_custom && dep.exe_path.is_none() {
-                    format!("{} • Custom path override not runnable", dep.note)
+                    state.tf(
+                        "settings-deps-custom-not-runnable",
+                        &[("note", altair_core::FluentValue::from(dep.note.as_str()))],
+                    )
                 } else if let Some(path) = dep.exe_path.as_ref() {
-                    format!("{} • {}", dep.note, path.display())
+                    state.tf(
+                        "settings-deps-note-path",
+                        &[
+                            ("note", altair_core::FluentValue::from(dep.note.as_str())),
+                            (
+                                "path",
+                                altair_core::FluentValue::from(path.display().to_string().as_str()),
+                            ),
+                        ],
+                    )
                 } else {
                     dep.note.clone()
                 };
@@ -163,7 +181,15 @@ pub(super) fn render_dependencies_section(
                                                 dep.available_version.as_deref(),
                                                 |b, new_ver| {
                                                     b.child(badge_pill(
-                                                        &format!("Update v{new_ver}"),
+                                                        &state.tf(
+                                                            "settings-deps-update-badge",
+                                                            &[(
+                                                                "version",
+                                                                altair_core::FluentValue::from(
+                                                                    new_ver,
+                                                                ),
+                                                            )],
+                                                        ),
                                                         cx.theme().primary,
                                                         cx.theme().primary.opacity(0.16),
                                                     ))
@@ -171,19 +197,25 @@ pub(super) fn render_dependencies_section(
                                             )
                                             .when(kind.is_os_builtin() && installed, |b| {
                                                 let (fb_lbl, fb_color) = if has_pwsh7 {
-                                                    ("Standby Fallback", cx.theme().muted_foreground)
+                                                    (
+                                                        state.t("settings-deps-standby-fb"),
+                                                        cx.theme().muted_foreground,
+                                                    )
                                                 } else {
-                                                    ("Active Fallback", cx.theme().warning)
+                                                    (
+                                                        state.t("settings-deps-active-fb"),
+                                                        cx.theme().warning,
+                                                    )
                                                 };
                                                 b.child(badge_pill(
-                                                    fb_lbl,
+                                                    &fb_lbl,
                                                     fb_color,
                                                     fb_color.opacity(0.16),
                                                 ))
                                             })
                                             .when(has_custom, |b| {
                                                 b.child(badge_pill(
-                                                    "Custom Path",
+                                                    &state.t("settings-deps-custom-path"),
                                                     cx.theme().accent,
                                                     cx.theme().accent.opacity(0.16),
                                                 ))
@@ -214,7 +246,9 @@ pub(super) fn render_dependencies_section(
                                             .xsmall()
                                             .icon(IconName::FolderOpen)
                                             .label(state.t("settings-btn-open-folder"))
-                                            .tooltip("Open this tool's install folder in File Explorer")
+                                            .tooltip(
+                                                state.t("settings-btn-open-folder-tool-hint"),
+                                            )
                                             .on_click(move |_, _, cx| {
                                                 cx.open_with_system(&dir);
                                             }),
@@ -228,8 +262,8 @@ pub(super) fn render_dependencies_section(
                                             .outline()
                                             .xsmall()
                                             .icon(IconName::Settings)
-                                            .label("Set Path...")
-                                            .tooltip("Select a custom executable/script path for this tool")
+                                            .label(state.t("settings-btn-set-path"))
+                                            .tooltip(state.t("settings-btn-set-path-hint"))
                                             .on_click(move |_, window, cx| {
                                                 v_browse.update(cx, |app, cx| {
                                                     app.browse_custom_tool_path(kind, window, cx);
@@ -246,8 +280,8 @@ pub(super) fn render_dependencies_section(
                                             .outline()
                                             .xsmall()
                                             .icon(IconName::X)
-                                            .label("Clear")
-                                            .tooltip("Clear custom path and restore automatic detection")
+                                            .label(state.t("settings-btn-clear-path"))
+                                            .tooltip(state.t("settings-btn-clear-path-hint"))
                                             .on_click(move |_, _, cx| {
                                                 v_clear.update(cx, |app, cx| {
                                                     app.clear_custom_tool_path(kind, cx);
@@ -267,7 +301,7 @@ pub(super) fn render_dependencies_section(
                                                         .outline()
                                                         .xsmall()
                                                         .icon(IconName::FolderOpen)
-                                                        .label("Set Path...")
+                                                        .label(state.t("settings-btn-set-path"))
                                                         .tooltip(kind.install_tooltip(false))
                                                         .on_click(move |_, window, cx| {
                                                             v_browse_vcpkg.update(
@@ -284,9 +318,22 @@ pub(super) fn render_dependencies_section(
                                                 let act_tip = if let Some(new_ver) =
                                                     dep.available_version.as_deref()
                                                 {
-                                                    format!(
-                                                        "Update {} to v{new_ver}",
-                                                        kind.short_name()
+                                                    state.tf(
+                                                        "settings-deps-update-to",
+                                                        &[
+                                                            (
+                                                                "name",
+                                                                altair_core::FluentValue::from(
+                                                                    kind.short_name(),
+                                                                ),
+                                                            ),
+                                                            (
+                                                                "version",
+                                                                altair_core::FluentValue::from(
+                                                                    new_ver,
+                                                                ),
+                                                            ),
+                                                        ],
                                                     )
                                                 } else {
                                                     kind.install_tooltip(installed).to_string()
@@ -311,14 +358,14 @@ pub(super) fn render_dependencies_section(
                                                     })
                                                     .label(if busy_this {
                                                         if installed {
-                                                            "Updating..."
+                                                            state.t("settings-btn-updating")
                                                         } else {
-                                                            "Installing..."
+                                                            state.t("settings-btn-installing")
                                                         }
                                                     } else if installed {
-                                                        "Update"
+                                                        state.t("settings-btn-update")
                                                     } else {
-                                                        "Install"
+                                                        state.t("settings-btn-install")
                                                     })
                                                     .tooltip(act_tip)
                                                     .on_click(move |_, _, cx| {
@@ -377,7 +424,7 @@ pub(super) fn render_dependencies_section(
                                     .icon(IconName::RefreshCw)
                                     .disabled(state.scanning_inventory)
                                     .label(state.t("settings-btn-rescan-inventory"))
-                                    .tooltip("Refresh inventory & live provider scan health now")
+                                    .tooltip(state.t("settings-btn-rescan-inventory-hint"))
                                     .on_click(move |_, _, cx| {
                                         v_scan.update(cx, |app, cx| {
                                             app.refresh_installed_inventory(true, cx);
@@ -395,7 +442,7 @@ pub(super) fn render_dependencies_section(
                                     } else {
                                         state.t("settings-btn-repair-winget")
                                     })
-                                    .tooltip("Reset and update WinGet package sources (requires Admin UAC)")
+                                    .tooltip(state.t("settings-btn-repair-winget-hint"))
                                     .on_click(move |_, _, cx| {
                                         v_repair.update(cx, |app, cx| {
                                             app.repair_winget_sources(cx);
@@ -413,7 +460,7 @@ pub(super) fn render_dependencies_section(
                                     } else {
                                         state.t("settings-btn-sync-pins")
                                     })
-                                    .tooltip("Import packages pinned in 'winget pin list' into Altair")
+                                    .tooltip(state.t("settings-btn-sync-pins-hint"))
                                     .on_click(move |_, _, cx| {
                                         v_pins.update(cx, |app, cx| {
                                             app.sync_winget_pins(cx);
@@ -431,7 +478,7 @@ pub(super) fn render_dependencies_section(
                                     } else {
                                         state.t("settings-btn-check-deps")
                                     })
-                                    .tooltip("Scan WinGet, PowerShell, Scoop, Chocolatey, Git, and dev runtimes")
+                                    .tooltip(state.t("settings-btn-check-deps-hint"))
                                     .on_click(move |_, _, cx| {
                                         v_check_deps.update(cx, |app, cx| {
                                             app.refresh_pm_dependencies(cx);
@@ -444,7 +491,7 @@ pub(super) fn render_dependencies_section(
                                     .xsmall()
                                     .icon(IconName::ScrollText)
                                     .label(state.t("nav-logs"))
-                                    .tooltip("Open persistent Activity Logs history")
+                                    .tooltip(state.t("settings-btn-logs-hint"))
                                     .on_click(move |_, _, cx| {
                                         v_logs.update(cx, |app, cx| {
                                             app.navigate(crate::state::Screen::Logs, cx);

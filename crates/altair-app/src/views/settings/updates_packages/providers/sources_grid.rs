@@ -24,7 +24,16 @@ pub(super) fn render_sources_section(
     let s = &state.settings;
     let scan_providers = &state.scan_report.providers;
 
-    let render_source_card = |source: PackageSourceKind, desc: &'static str| {
+    let status_lbl = |w: ProviderHealthState| match w {
+        ProviderHealthState::Ready => state.t("settings-src-ready"),
+        ProviderHealthState::ScanFailed => state.t("settings-src-scan-failed"),
+        ProviderHealthState::Unavailable => state.t("settings-src-unavailable"),
+        ProviderHealthState::OfflineSkipped => state.t("settings-src-offline"),
+        ProviderHealthState::Disabled => state.t("settings-src-disabled"),
+        ProviderHealthState::NotScanned => state.t("settings-src-pending"),
+    };
+
+    let render_source_card = |source: PackageSourceKind, desc: String| {
         let enabled = s.is_source_enabled(source);
         let dep_kind = source_dep_kind(source);
         let dep_status = dep_kind.and_then(|k| state.pm_dependencies.iter().find(|d| d.kind == k));
@@ -36,44 +45,44 @@ pub(super) fn render_sources_section(
         let health = scan_providers
             .iter()
             .find(|e| e.source == source)
-            .map(|e| health_summary(e, cx));
+            .map(|e| health_summary(state, e, cx));
         let is_scan_failed = health
             .as_ref()
             .is_some_and(|(w, _, _)| *w == ProviderHealthState::ScanFailed);
         let retrying_this = state.retrying_provider == Some(source);
 
         let (dot_color, status_label) = if !runtime_installed {
-            (cx.theme().warning, "Not Installed".to_string())
+            (
+                cx.theme().warning,
+                state.t("settings-src-not-installed"),
+            )
         } else if !effective_enabled {
-            (cx.theme().muted_foreground, "Disabled".to_string())
+            (cx.theme().muted_foreground, state.t("settings-src-disabled"))
         } else if let Some((worst, col, _)) = &health {
-            let lbl = match worst {
-                ProviderHealthState::Ready => "Ready",
-                ProviderHealthState::ScanFailed => "Scan Failed",
-                ProviderHealthState::Unavailable => "Unavailable",
-                ProviderHealthState::OfflineSkipped => "Offline",
-                ProviderHealthState::Disabled => "Disabled",
-                ProviderHealthState::NotScanned => "Pending",
-            };
-            (*col, lbl.to_string())
+            (*col, status_lbl(*worst))
         } else {
-            (cx.theme().success, "Ready".to_string())
+            (cx.theme().success, state.t("settings-src-ready"))
         };
 
         let detail_text = if !runtime_installed {
             if dep_kind == Some(PackageManagerKind::Vcpkg) {
-                "Configure via custom path or VCPKG_ROOT".to_string()
+                state.t("settings-src-vcpkg-hint")
             } else {
-                format!(
-                    "Install {} runtime first to enable",
-                    dep_kind.map(|k| k.short_name()).unwrap_or("runtime")
+                state.tf(
+                    "settings-src-install-first",
+                    &[(
+                        "name",
+                        altair_core::FluentValue::from(
+                            dep_kind.map(|k| k.short_name()).unwrap_or("runtime"),
+                        ),
+                    )],
                 )
             }
         } else {
             match &health {
                 Some((_, _, d)) if effective_enabled => d.clone(),
-                _ if effective_enabled => "Ready to scan".to_string(),
-                _ => "Disabled by user".to_string(),
+                _ if effective_enabled => state.t("settings-src-ready-scan"),
+                _ => state.t("settings-src-disabled-user"),
             }
         };
         let detail_tooltip = detail_text.clone();
@@ -204,8 +213,16 @@ pub(super) fn render_sources_section(
                                     .xsmall()
                                     .loading(retrying_this)
                                     .icon(IconName::RefreshCw)
-                                    .label("Retry")
-                                    .tooltip(format!("Retry scanning {}", source.display_name()))
+                                    .label(state.t("settings-btn-retry"))
+                                    .tooltip(state.tf(
+                                        "settings-btn-retry-hint",
+                                        &[(
+                                            "source",
+                                            altair_core::FluentValue::from(
+                                                source.display_name(),
+                                            ),
+                                        )],
+                                    ))
                                     .on_click(
                                         move |_, _, cx| {
                                             v_retry.update(cx, |app, cx| {
@@ -225,7 +242,7 @@ pub(super) fn render_sources_section(
                                             .outline()
                                             .xsmall()
                                             .icon(IconName::FolderOpen)
-                                            .label("Set Path...")
+                                            .label(state.t("settings-btn-set-path"))
                                             .tooltip(k.install_tooltip(false))
                                             .on_click(move |_, window, cx| {
                                                 v_browse.update(cx, |app, cx| {
@@ -244,9 +261,9 @@ pub(super) fn render_sources_section(
                                             .disabled(busy_any)
                                             .icon(IconName::Download)
                                             .label(if busy_this {
-                                                "Installing..."
+                                                state.t("settings-btn-installing")
                                             } else {
-                                                "Install"
+                                                state.t("settings-btn-install")
                                             })
                                             .tooltip(k.install_tooltip(false))
                                             .on_click(move |_, _, cx| {
@@ -269,7 +286,7 @@ pub(super) fn render_sources_section(
     let arp_entry = scan_providers
         .iter()
         .find(|e| e.source == PackageSourceKind::Unknown)
-        .map(|e| health_summary(e, cx));
+        .map(|e| health_summary(state, e, cx));
 
     settings_section(
         &state.t("settings-sources-section"),
@@ -289,23 +306,23 @@ pub(super) fn render_sources_section(
                     .w_full()
                     .child(render_source_card(
                         PackageSourceKind::Winget,
-                        "Primary Windows application catalog and silent installer provider",
+                        state.t("settings-src-desc-winget"),
                     ))
                     .child(render_source_card(
                         PackageSourceKind::MsStore,
-                        "Per-user Microsoft Store apps via WinGet (--source msstore, no OS frameworks)",
+                        state.t("settings-src-desc-msstore"),
                     ))
                     .child(render_source_card(
                         PackageSourceKind::Scoop,
-                        "Per-user portable manifests and CLI developer apps (unprivileged)",
+                        state.t("settings-src-desc-scoop"),
                     ))
                     .child(render_source_card(
                         PackageSourceKind::Chocolatey,
-                        "Optional system-wide Chocolatey package feed (requires Admin UAC)",
+                        state.t("settings-src-desc-choco"),
                     ))
                     .child(render_source_card(
                         PackageSourceKind::GitHub,
-                        "Release notes, portable ZIPs, and fallback update checks for linked repos",
+                        state.t("settings-src-desc-github"),
                     ))
                     .child(
                         div()
@@ -341,10 +358,12 @@ pub(super) fn render_sources_section(
                                                             .text_xs()
                                                             .font_semibold()
                                                             .text_color(cx.theme().foreground)
-                                                            .child("Windows Registry (ARP)"),
+                                                            .child(
+                                                                state.t("settings-src-arp-name"),
+                                                            ),
                                                     )
                                                     .child(badge_pill(
-                                                        "Built-in",
+                                                        &state.t("settings-src-arp-builtin"),
                                                         cx.theme().primary,
                                                         cx.theme().primary.opacity(0.14),
                                                     ))
@@ -352,7 +371,7 @@ pub(super) fn render_sources_section(
                                                         arp_entry.as_ref(),
                                                         |b, (worst, hcolor, _)| {
                                                             b.child(badge_pill(
-                                                                worst.label(),
+                                                                &status_lbl(*worst),
                                                                 *hcolor,
                                                                 hcolor.opacity(0.16),
                                                             ))
@@ -363,7 +382,9 @@ pub(super) fn render_sources_section(
                                                 div()
                                                     .text_xs()
                                                     .text_color(cx.theme().muted_foreground)
-                                                    .child("Always-on installed software inventory from Windows Uninstall keys."),
+                                                    .child(
+                                                        state.t("settings-src-arp-desc"),
+                                                    ),
                                             ),
                                     )
                                     .child(
@@ -378,7 +399,7 @@ pub(super) fn render_sources_section(
                                                 arp_entry
                                                     .map(|(_, _, d)| d)
                                                     .unwrap_or_else(|| {
-                                                        "Scans automatically".to_string()
+                                                        state.t("settings-src-arp-auto")
                                                     }),
                                             ),
                                     ),
@@ -414,42 +435,42 @@ pub(super) fn render_sources_section(
                             .grid_cols(3)
                             .gap_2p5()
                             .w_full()
-                            .child(render_source_card(
-                                PackageSourceKind::Npm,
-                                "Global npm CLI packages (npm ls -g / npm install -g)",
-                            ))
-                            .child(render_source_card(
-                                PackageSourceKind::Pipx,
-                                "Isolated Python CLI apps (pipx list --json / pipx upgrade)",
-                            ))
-                            .child(render_source_card(
-                                PackageSourceKind::UvTool,
-                                "Fast Python toolchains (uv tool list / uv tool upgrade)",
-                            ))
-                            .child(render_source_card(
-                                PackageSourceKind::DotNet,
-                                ".NET global CLI tools (dotnet tool list --global)",
-                            ))
-                            .child(render_source_card(
-                                PackageSourceKind::Cargo,
-                                "Rust binary crates (~/.cargo/.crates2.json / crates.io)",
-                            ))
-                            .child(render_source_card(
-                                PackageSourceKind::PowerShellGallery,
-                                "PowerShell modules (PSResourceGet / CurrentUser)",
-                            ))
-                            .child(render_source_card(
-                                PackageSourceKind::Bun,
-                                "Global Bun CLI tools (bun pm ls -g / bun add -g)",
-                            ))
-                            .child(render_source_card(
-                                PackageSourceKind::Pip,
-                                "Global Python pip (Advanced — prefer pipx or uv tool)",
-                            ))
-                            .child(render_source_card(
-                                PackageSourceKind::Vcpkg,
-                                "Classic-mode vcpkg ports (VCPKG_ROOT or custom path)",
-                            )),
+                    .child(render_source_card(
+                        PackageSourceKind::Npm,
+                        state.t("settings-src-desc-npm"),
+                    ))
+                    .child(render_source_card(
+                        PackageSourceKind::Pipx,
+                        state.t("settings-src-desc-pipx"),
+                    ))
+                    .child(render_source_card(
+                        PackageSourceKind::UvTool,
+                        state.t("settings-src-desc-uvtool"),
+                    ))
+                    .child(render_source_card(
+                        PackageSourceKind::DotNet,
+                        state.t("settings-src-desc-dotnet"),
+                    ))
+                    .child(render_source_card(
+                        PackageSourceKind::Cargo,
+                        state.t("settings-src-desc-cargo"),
+                    ))
+                    .child(render_source_card(
+                        PackageSourceKind::PowerShellGallery,
+                        state.t("settings-src-desc-pwsh"),
+                    ))
+                    .child(render_source_card(
+                        PackageSourceKind::Bun,
+                        state.t("settings-src-desc-bun"),
+                    ))
+                    .child(render_source_card(
+                        PackageSourceKind::Pip,
+                        state.t("settings-src-desc-pip"),
+                    ))
+                    .child(render_source_card(
+                        PackageSourceKind::Vcpkg,
+                        state.t("settings-src-desc-vcpkg"),
+                    )),
                     ),
             )
             .child(pat_card),

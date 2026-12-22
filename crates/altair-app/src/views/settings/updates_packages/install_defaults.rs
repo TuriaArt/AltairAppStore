@@ -16,7 +16,19 @@ pub(super) fn render_install_defaults_section(
     let s = &state.settings;
     let usage_label = state.cache_usage_bytes.map(|b| {
         let mb = b as f64 / (1024.0 * 1024.0);
-        format!("{mb:.1} MB / {} MB used", s.cache_limit_mb)
+        state.tf(
+            "settings-cache-usage",
+            &[
+                (
+                    "used",
+                    altair_core::FluentValue::from(format!("{mb:.1}").as_str()),
+                ),
+                (
+                    "limit",
+                    altair_core::FluentValue::from(i64::from(s.cache_limit_mb)),
+                ),
+            ],
+        )
     });
 
     settings_section(
@@ -43,7 +55,7 @@ pub(super) fn render_install_defaults_section(
                                 &lbl,
                                 s.install_scope == sc,
                                 None,
-                                Some("Default --scope passed when installing new applications"),
+                                Some(&state.t("settings-scope-hint")),
                                 cx,
                                 move |_, cx| {
                                     let al = audit_lbl.clone();
@@ -79,7 +91,7 @@ pub(super) fn render_install_defaults_section(
                                 &lbl,
                                 s.target_arch == arch,
                                 None,
-                                Some("Preferred installer CPU architecture"),
+                                Some(&state.t("settings-arch-hint")),
                                 cx,
                                 move |_, cx| {
                                     let al = audit_lbl.clone();
@@ -98,7 +110,7 @@ pub(super) fn render_install_defaults_section(
                 "inst-portable",
                 &state.t("settings-prefer-scoop"),
                 s.prefer_portable_scoop,
-                Some("Favor zero-install portable builds whenever offered"),
+                Some(&state.t("settings-prefer-scoop-hint")),
                 cx,
                 {
                     let v = view.clone();
@@ -119,7 +131,7 @@ pub(super) fn render_install_defaults_section(
                 "inst-no-desktop",
                 &state.t("settings-no-desktop-lnk"),
                 s.no_desktop_shortcut,
-                Some("Automatically suppress newly created .lnk/.url icons added to User or Public Desktop"),
+                Some(&state.t("settings-no-desktop-lnk-hint")),
                 cx,
                 {
                     let v = view.clone();
@@ -140,7 +152,7 @@ pub(super) fn render_install_defaults_section(
                 "inst-no-startmenu",
                 &state.t("settings-no-startmenu-lnk"),
                 s.no_start_menu_shortcuts,
-                Some("Suppress newly created Start Menu program shortcuts added by installers"),
+                Some(&state.t("settings-no-startmenu-lnk-hint")),
                 cx,
                 {
                     let v = view.clone();
@@ -161,7 +173,7 @@ pub(super) fn render_install_defaults_section(
                 "inst-interactive",
                 &state.t("settings-interactive-installs"),
                 s.default_interactive_installs,
-                Some("Pass --interactive instead of --silent when installing apps (can be overridden per app)"),
+                Some(&state.t("settings-interactive-installs-hint")),
                 cx,
                 {
                     let v = view.clone();
@@ -182,7 +194,7 @@ pub(super) fn render_install_defaults_section(
                 "inst-skip-hash",
                 &state.t("settings-skip-hash"),
                 s.default_skip_hash_check,
-                Some("Not recommended — disables checksum failure blocks unless overridden per app"),
+                Some(&state.t("settings-skip-hash-hint")),
                 cx,
                 {
                     let v = view.clone();
@@ -203,7 +215,7 @@ pub(super) fn render_install_defaults_section(
                 "inst-clean",
                 &state.t("settings-clean-uninstall"),
                 s.clean_uninstall_scan,
-                Some("Scan AppData/ProgramData folders for leftovers after uninstalling an app"),
+                Some(&state.t("settings-clean-uninstall-hint")),
                 cx,
                 {
                     let v = view.clone();
@@ -230,10 +242,13 @@ pub(super) fn render_install_defaults_section(
                         let v = view.clone();
                         filter_chip_with_hint(
                             &format!("par-{n}"),
-                            &format!("{n} concurrent"),
+                            &state.tf(
+                                "settings-parallel-n",
+                                &[("n", altair_core::FluentValue::from(i64::from(n)))],
+                            ),
                             s.max_parallel_downloads == n,
                             None,
-                            Some("Maximum concurrent package manager operations"),
+                            Some(&state.t("settings-parallel-hint")),
                             cx,
                             move |_, cx| {
                                 v.update(cx, |app, cx| {
@@ -260,7 +275,7 @@ pub(super) fn render_install_defaults_section(
                             &format!("{mb} MB"),
                             s.cache_limit_mb == mb,
                             None,
-                            Some("Maximum local disk space used for cached icons and screenshots"),
+                            Some(&state.t("settings-cache-hint")),
                             cx,
                             move |_, cx| {
                                 v.update(cx, |app, cx| {
@@ -277,7 +292,7 @@ pub(super) fn render_install_defaults_section(
                             .small()
                             .icon(IconName::Trash)
                             .label(state.t("settings-btn-clear-cache"))
-                            .tooltip("Delete cached app icons, screenshots, and temp download files")
+                            .tooltip(state.t("settings-btn-clear-cache-hint"))
                             .on_click(move |_, window, cx| {
                                 v_clr.update(cx, |app, cx| app.clear_app_cache(window, cx));
                             })
@@ -294,7 +309,7 @@ pub(super) fn render_install_defaults_section(
                         Button::new("set-measure-cache")
                             .ghost()
                             .xsmall()
-                            .label("Measure usage")
+                            .label(state.t("settings-btn-measure-usage"))
                             .on_click(move |_, _, cx| {
                                 v_measure.update(cx, |app, cx| app.refresh_cache_usage(cx));
                             })

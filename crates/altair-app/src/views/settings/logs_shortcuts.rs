@@ -398,6 +398,7 @@ pub(super) fn render_shortcuts_tab(app_root: &AltairApp, view: Entity<AltairApp>
                     ShortcutAction::ToggleSidebar,
                     &s.shortcuts.toggle_sidebar,
                     state.capturing_shortcut,
+                    state,
                     view.clone(),
                     cx,
                 ))
@@ -406,6 +407,7 @@ pub(super) fn render_shortcuts_tab(app_root: &AltairApp, view: Entity<AltairApp>
                     ShortcutAction::Refresh,
                     &s.shortcuts.refresh,
                     state.capturing_shortcut,
+                    state,
                     view.clone(),
                     cx,
                 ))
@@ -414,6 +416,7 @@ pub(super) fn render_shortcuts_tab(app_root: &AltairApp, view: Entity<AltairApp>
                     ShortcutAction::CommandPalette,
                     &s.shortcuts.command_palette,
                     state.capturing_shortcut,
+                    state,
                     view.clone(),
                     cx,
                 ))
@@ -422,6 +425,7 @@ pub(super) fn render_shortcuts_tab(app_root: &AltairApp, view: Entity<AltairApp>
                     ShortcutAction::FocusSearch,
                     &s.shortcuts.focus_search,
                     state.capturing_shortcut,
+                    state,
                     view.clone(),
                     cx,
                 ))
