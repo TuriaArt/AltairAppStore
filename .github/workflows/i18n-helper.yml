@@ -1,0 +1,72 @@
+name: i18n CI Helper
+
+# Runs on pushes to the i18n working branch: auto-formats with cargo fmt
+# (committing the result back) and runs clippy/tests, surfacing the first
+# error lines as step annotations so failures are readable via the API.
+
+on:
+  push:
+    branches:
+      - "arena/2eb20d1b-altairappstore"
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  fmt-clippy-test:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Read pinned Rust toolchain from rust-toolchain.toml
+        id: toolchain
+        run: |
+          $channel = python -c "import tomllib; from pathlib import Path; p = Path('rust-toolchain.toml'); print(tomllib.loads(p.read_text(encoding='utf-8')).get('toolchain', {}).get('channel', '1.100.1') if p.exists() else '1.100.1')"
+          "channel=$channel" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.channel }}
+          components: rustfmt, clippy
+
+      - name: Cache Cargo registry & build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+
+      - name: cargo fmt (auto-commit if changes)
+        run: |
+          cargo fmt --all
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if (git diff --cached --quiet) {
+            Write-Host "Formatting already clean."
+          } else {
+            git commit -m "style: apply cargo fmt [skip ci]"
+            git push
+            Write-Host "Pushed formatting fixes."
+          }
+
+      - name: Run Clippy (annotate errors)
+        run: |
+          cargo clippy --workspace --all-targets --locked -- -D warnings 2>&1 | Tee-Object -FilePath clippy.log | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            Get-Content clippy.log | Select-String -Pattern '^(error|warning: unused)' | Select-Object -First 25 | ForEach-Object { Write-Output "::error::$($_.Line)" }
+            Get-Content clippy.log | Select-Object -Last 15 | ForEach-Object { Write-Output "::error::$($_.Line)" }
+            exit 1
+          }
+
+      - name: Run workspace tests (annotate errors)
+        run: |
+          cargo test --workspace --locked 2>&1 | Tee-Object -FilePath test.log | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            Get-Content test.log | Select-String -Pattern '(^error|FAILED|panicked at)' | Select-Object -First 25 | ForEach-Object { Write-Output "::error::$($_.Line)" }
+            exit 1
+          }

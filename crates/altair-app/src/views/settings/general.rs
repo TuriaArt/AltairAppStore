@@ -437,10 +437,7 @@ fn render_startup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &Ap
                                 v.update(cx, |app, cx| {
                                     app.state.settings.notification_duration_secs = secs;
                                     app.state.save_settings();
-                                    app.audit_setting_change(
-                                        "Toast Duration",
-                                        &format!("{secs}s"),
-                                    );
+                                    app.audit_setting_change("Toast Duration", &format!("{secs}s"));
                                     cx.notify();
                                 });
                             },
@@ -580,7 +577,8 @@ fn render_startup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &Ap
                                             .label(state.t("settings-test-notification"))
                                             .tooltip(state.t("settings-test-notification-hint"))
                                             .on_click({
-                                                let preview_msg = state.t("settings-preview-banner");
+                                                let preview_msg =
+                                                    state.t("settings-preview-banner");
                                                 move |_, _, cx| {
                                                     v_test.update(cx, |app, cx| {
                                                         app.set_status_banner(

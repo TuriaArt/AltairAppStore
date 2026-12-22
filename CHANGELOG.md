@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Russian localization & i18n coverage (`assets/locales/*/main.ftl`, `assets/catalog/*.toml`, `crates/altair-app/src/views/{discover,settings/appearance,settings/general}.rs`):**
+  - Added complete Russian (ru-RU) translations for all embedded locale keys plus catalog taxonomy (categories, Discover collections, starter packs), and extracted 60 previously hardcoded English UI strings from the Appearance and General settings tabs into Fluent keys mirrored across all 9 embedded locales.
+  - Added an `i18n CI Helper` workflow (auto `cargo fmt` + annotated clippy/test runs on the i18n branch) and switched `rust.yml` to the Windows runner used by the rest of the CI, since the workspace requires Windows system dependencies to build.
+
 ## [0.6.3] - 2026-12-20
 
 ### Added
