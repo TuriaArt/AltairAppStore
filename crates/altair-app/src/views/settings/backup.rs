@@ -39,14 +39,14 @@ fn render_app_settings_backup_section(
     let v_import = view.clone();
     let v_open = view;
     settings_section(
-        "App Settings Backup, Export & Import",
+        &state.t("settings-cfg-backup-section"),
         v_flex()
             .gap_3()
             .child(
                 div()
                     .text_xs()
                     .text_color(cx.theme().muted_foreground)
-                    .child("Back up, export, or restore your Altair configuration (`settings.toml`) — including theme, layout, update policy, Smart Guards, enabled providers, pinned/ignored apps, and shortcuts. Importing automatically saves a safety backup of your current settings first. GitHub tokens stored in Windows Credential Manager are never exported."),
+                    .child(state.t("settings-cfg-backup-desc")),
             )
             .child(
                 h_flex()
@@ -54,15 +54,18 @@ fn render_app_settings_backup_section(
                     .items_center()
                     .flex_wrap()
                     .child(badge_pill(
-                        &format!("Config: {cfg_path}"),
+                        &state.tf(
+                            "settings-cfg-badge",
+                            &[("path", altair_core::FluentValue::from(cfg_path.as_str()))],
+                        ),
                         cx.theme().muted_foreground,
                         cx.theme().secondary,
                     ))
                     .child(badge_pill(
-                        if state.paths.is_portable {
-                            "Portable Profile"
+                        &if state.paths.is_portable {
+                            state.t("settings-profile-portable")
                         } else {
-                            "Standard Profile"
+                            state.t("settings-profile-standard")
                         },
                         cx.theme().accent,
                         cx.theme().accent.opacity(0.14),
@@ -77,8 +80,8 @@ fn render_app_settings_backup_section(
                             .primary()
                             .small()
                             .icon(IconName::Archive)
-                            .label("Backup Settings Now")
-                            .tooltip("Save a timestamped altair-settings-*.toml snapshot in the backups folder")
+                            .label(state.t("settings-btn-backup-now"))
+                            .tooltip(state.t("settings-btn-backup-now-hint"))
                             .on_click(move |_, _, cx| {
                                 v_backup.update(cx, |app, cx| {
                                     app.backup_settings_now(cx);
@@ -90,8 +93,8 @@ fn render_app_settings_backup_section(
                             .outline()
                             .small()
                             .icon(IconName::Download)
-                            .label("Export Settings (.toml)...")
-                            .tooltip("Export your current Altair settings to a chosen .toml file")
+                            .label(state.t("settings-btn-export-settings"))
+                            .tooltip(state.t("settings-btn-export-settings-hint"))
                             .on_click(move |_, window, cx| {
                                 v_export.update(cx, |app, cx| {
                                     app.export_settings_file(window, cx);
@@ -103,8 +106,8 @@ fn render_app_settings_backup_section(
                             .outline()
                             .small()
                             .icon(IconName::Upload)
-                            .label("Import Settings (.toml)...")
-                            .tooltip("Load a saved .toml settings file (backs up current settings automatically first)")
+                            .label(state.t("settings-btn-import-settings"))
+                            .tooltip(state.t("settings-btn-import-settings-hint"))
                             .on_click(move |_, window, cx| {
                                 v_import.update(cx, |app, cx| {
                                     app.import_settings_file(window, cx);
@@ -116,8 +119,8 @@ fn render_app_settings_backup_section(
                             .outline()
                             .small()
                             .icon(IconName::FolderOpen)
-                            .label("Open Backups Folder")
-                            .tooltip("Open local backups folder containing package and settings snapshots")
+                            .label(state.t("settings-btn-open-backups"))
+                            .tooltip(state.t("settings-btn-open-backups-hint"))
                             .on_click(move |_, _, cx| {
                                 v_open.update(cx, |app, cx| {
                                     app.open_backup_directory(cx);
@@ -145,38 +148,42 @@ fn render_backup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App
         .as_deref()
         .map(|ts| {
             let short: String = ts.chars().take(19).collect();
-            format!("Last backup: {short}")
+            state.tf(
+                "settings-last-backup",
+                &[("time", altair_core::FluentValue::from(short.as_str()))],
+            )
         })
-        .unwrap_or_else(|| "No backup created yet".to_string());
+        .unwrap_or_else(|| state.t("settings-no-backup-yet"));
 
     let retention_note = if s.backup_append_timestamp && s.backup_retention_count > 0 {
-        format!(
-            "Retention policy: After a new timestamped backup commits safely, older matching files beyond Keep {} are pruned automatically.",
-            s.backup_retention_count
+        state.tf(
+            "settings-retention-policy",
+            &[(
+                "keep",
+                altair_core::FluentValue::from(i64::from(s.backup_retention_count)),
+            )],
         )
     } else if !s.backup_append_timestamp {
-        "Single-file mode: Without timestamps enabled, each run replaces the same backup filename in place."
-            .to_string()
+        state.t("settings-retention-single")
     } else {
-        "Unlimited retention: All timestamped backup files are kept without automatic pruning."
-            .to_string()
+        state.t("settings-retention-unlimited")
     };
 
     settings_section(
-        "Installed Packages Backup & Cloud Sync",
+        &state.t("settings-bkp-section"),
         v_flex()
             .gap_3()
             .child(
                 div()
                     .text_xs()
                     .text_color(cx.theme().muted_foreground)
-                    .child("Automatically back up your installed desktop apps and global dev tools locally (.toml and/or UniGetUI-compatible .ubundle) and optionally sync to a Secret GitHub Gist."),
+                    .child(state.t("settings-bkp-desc")),
             )
             .child(toggle_row(
                 "backup-enabled",
-                "Enable automatic scheduled backups",
+                &state.t("settings-backup-enabled"),
                 s.backup_enabled,
-                Some("Runs automatically after inventory scans and during background Task Scheduler checks when due"),
+                Some(&state.t("settings-backup-enabled-hint")),
                 cx,
                 {
                     let v = view.clone();
@@ -196,7 +203,7 @@ fn render_backup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App
                     }
                 },
             ))
-            .child(render_backup_selectors(s, view.clone(), cx))
+            .child(render_backup_selectors(app_root, view.clone(), cx))
             .child(
                 h_flex()
                     .gap_2()
@@ -221,9 +228,9 @@ fn render_backup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App
             )
             .child(toggle_row(
                 "backup-timestamp",
-                "Append timestamp to backup filenames",
+                &state.t("settings-backup-timestamp"),
                 s.backup_append_timestamp,
-                Some("Enabled by default: appends YYYY-MM-DD-HH-MM-SS so each backup keeps versioned history instead of overwriting one file"),
+                Some(&state.t("settings-backup-timestamp-hint")),
                 cx,
                 {
                     let v = view.clone();
@@ -238,9 +245,9 @@ fn render_backup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App
             ))
             .child(toggle_row(
                 "backup-prefs",
-                "Include pinned, ignored, skipped & per-app install preferences",
+                &state.t("settings-backup-prefs"),
                 s.backup_include_preferences,
-                Some("Embeds pinned_packages, ignored_packages, skipped_versions, custom_github_repos & package_options into [preferences] — uncheck if you only want installed package lists backed up"),
+                Some(&state.t("settings-backup-prefs-hint")),
                 cx,
                 {
                     let v = view.clone();
@@ -255,9 +262,9 @@ fn render_backup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App
             ))
             .child(toggle_row(
                 "backup-gist",
-                "Sync backup to a Secret GitHub Gist",
+                &state.t("settings-backup-gist"),
                 s.backup_gist_enabled,
-                Some("Automatically uploads/updates an unlisted Secret Gist after scheduled backups using the dedicated Backup Gist Token below (never uses your read-only API token)"),
+                Some(&state.t("settings-backup-gist-hint")),
                 cx,
                 {
                     let v = view.clone();
@@ -306,13 +313,13 @@ fn render_backup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App
                                                     .text_xs()
                                                     .font_semibold()
                                                     .text_color(cx.theme().foreground)
-                                                    .child("Dedicated Backup Gist Token (Least-Privilege `gist` Scope)"),
+                                                    .child(state.t("settings-gist-token-title")),
                                             )
                                             .child(badge_pill(
-                                                if gist_pat_configured {
-                                                    "Gist Token Saved"
+                                                &if gist_pat_configured {
+                                                    state.t("settings-gist-saved")
                                                 } else {
-                                                    "Gist Token Not Set"
+                                                    state.t("settings-gist-not-set")
                                                 },
                                                 if gist_pat_configured {
                                                     cx.theme().success
@@ -330,8 +337,8 @@ fn render_backup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App
                             .child(
                                 div()
                                     .text_xs()
-                                    .text_color(cx.theme().muted_foreground)
-                                    .child("Note: A GitHub Secret Gist is unlisted (hidden from search), NOT encrypted or access-controlled like a private vault — anyone with the URL can view it. This credential is stored separately from your read-only GitHub API quota token and only requires Gist write access."),
+                                        .text_color(cx.theme().muted_foreground)
+                                        .child(state.t("settings-gist-note")),
                             )
                             .child(
                                 h_flex()
@@ -349,8 +356,8 @@ fn render_backup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App
                                             .outline()
                                             .small()
                                             .icon(IconName::ExternalLink)
-                                            .label("Create Gist Token")
-                                            .tooltip("Open GitHub token creation page with `gist` scope pre-selected")
+                                            .label(state.t("settings-btn-create-gist-token"))
+                                            .tooltip(state.t("settings-btn-create-gist-token-hint"))
                                             .on_click(|_, _, cx| {
                                                 cx.open_url("https://github.com/settings/tokens/new?scopes=gist&description=Altair%20App%20Store%20Backup");
                                             }),
@@ -361,9 +368,9 @@ fn render_backup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App
                                             .small()
                                             .icon(IconName::ShieldCheck)
                                             .label(if gist_pat_configured {
-                                                "Update Token"
+                                                state.t("settings-btn-update-token")
                                             } else {
-                                                "Save Gist Token"
+                                                state.t("settings-btn-save-gist-token")
                                             })
                                             .on_click(move |_, window, cx| {
                                                 v_save_gist.update(cx, |app, cx| {
@@ -377,7 +384,7 @@ fn render_backup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App
                                                 .danger()
                                                 .small()
                                                 .icon(IconName::Trash)
-                                                .label("Remove")
+                                                .label(state.t("settings-btn-remove-token"))
                                                 .on_click(move |_, window, cx| {
                                                     v_clear_gist.update(cx, |app, cx| {
                                                         app.clear_backup_gist_pat(window, cx);
@@ -429,15 +436,21 @@ fn render_backup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App
                             .gap_1p5()
                             .flex_wrap()
                             .child(badge_pill(
-                                &format!("Local: {last_backup_lbl}"),
+                                &state.tf(
+                                    "settings-local-badge",
+                                    &[(
+                                        "label",
+                                        altair_core::FluentValue::from(last_backup_lbl.as_str()),
+                                    )],
+                                ),
                                 cx.theme().muted_foreground,
                                 cx.theme().secondary,
                             ))
                             .child(badge_pill(
                                 &if state.backup_gist_token_configured {
-                                    "Cloud Gist: Token Ready".to_string()
+                                    state.t("settings-gist-ready")
                                 } else {
-                                    "Cloud Gist: Local Only".to_string()
+                                    state.t("settings-gist-local-only")
                                 },
                                 if state.backup_gist_token_configured {
                                     cx.theme().success
@@ -453,7 +466,10 @@ fn render_backup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App
                             .when_some(s.backup_gist_id.as_deref(), |row, gid| {
                                 let gid_open = gid.to_string();
                                 row.child(badge_pill(
-                                    &format!("Gist: {gid}"),
+                                    &state.tf(
+                                        "settings-gist-badge",
+                                        &[("id", altair_core::FluentValue::from(gid))],
+                                    ),
                                     cx.theme().accent,
                                     cx.theme().accent.opacity(0.14),
                                 ))
@@ -462,8 +478,8 @@ fn render_backup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App
                                         .outline()
                                         .xsmall()
                                         .icon(IconName::ExternalLink)
-                                        .label("Open Gist")
-                                        .tooltip("Open your synced GitHub Gist in the browser")
+                                        .label(state.t("settings-btn-open-gist"))
+                                        .tooltip(state.t("settings-btn-open-gist-hint"))
                                         .on_click(move |_, _, cx| {
                                             cx.open_url(&format!("https://gist.github.com/{gid_open}"));
                                         }),
@@ -481,7 +497,7 @@ fn render_backup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App
                                     .icon(IconName::Download)
                                     .loading(state.backing_up_now)
                                     .disabled(state.backing_up_now)
-                                    .label("Backup Now")
+                                    .label(state.t("settings-btn-backup-run"))
                                     .on_click(move |_, _, cx| {
                                         v_b_now.update(cx, |app, cx| {
                                             app.run_backup_now(true, true, cx);
@@ -495,8 +511,8 @@ fn render_backup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App
                                     .icon(IconName::Github)
                                     .loading(state.uploading_backup_gist)
                                     .disabled(state.uploading_backup_gist || state.backing_up_now)
-                                    .label("Upload Secret Gist")
-                                    .tooltip("Upload or update your Secret GitHub Gist backup using the Dedicated Backup Gist Token above")
+                                    .label(state.t("settings-btn-upload-gist"))
+                                    .tooltip(state.t("settings-btn-upload-gist-hint"))
                                     .on_click(move |_, _, cx| {
                                         v_b_gist.update(cx, |app, cx| {
                                             app.upload_backup_to_secret_gist(true, cx);
@@ -509,8 +525,8 @@ fn render_backup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App
                                     .small()
                                     .icon(IconName::ExternalLink)
                                     .disabled(state.backing_up_now)
-                                    .label("Browser Gist")
-                                    .tooltip("Copy formatted backup snapshot to clipboard and open gist.github.com (no GitHub PAT required)")
+                                    .label(state.t("settings-btn-browser-gist"))
+                                    .tooltip(state.t("settings-btn-browser-gist-hint"))
                                     .on_click(move |_, _, cx| {
                                         v_b_browser.update(cx, |app, cx| {
                                             app.copy_and_open_backup_in_browser_gist(cx);
@@ -522,8 +538,8 @@ fn render_backup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App
                                     .outline()
                                     .small()
                                     .icon(IconName::FolderOpen)
-                                    .label("Open Folder")
-                                    .tooltip("Open local backups directory in File Explorer")
+                                    .label(state.t("settings-btn-open-folder"))
+                                    .tooltip(state.t("settings-btn-open-folder-hint"))
                                     .on_click(move |_, _, cx| {
                                         v_b_open.update(cx, |app, cx| {
                                             app.open_backup_directory(cx);
@@ -536,8 +552,8 @@ fn render_backup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App
                                     .small()
                                     .icon(IconName::ShieldCheck)
                                     .disabled(state.backing_up_now)
-                                    .label("Verify Backup")
-                                    .tooltip("Parse the newest local backup file and verify package & preference counts")
+                                    .label(state.t("settings-btn-verify"))
+                                    .tooltip(state.t("settings-btn-verify-hint"))
                                     .on_click(move |_, _, cx| {
                                         v_b_verify.update(cx, |app, cx| {
                                             app.verify_latest_local_backup(cx);
@@ -549,8 +565,8 @@ fn render_backup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App
                                     .outline()
                                     .small()
                                     .icon(IconName::FolderOpen)
-                                    .label("Restore Backup...")
-                                    .tooltip("Import an Altair .toml or UniGetUI .ubundle/.json backup")
+                                    .label(state.t("settings-btn-restore"))
+                                    .tooltip(state.t("settings-btn-restore-hint"))
                                     .on_click(move |_, window, cx| {
                                         v_b_restore.update(cx, |app, cx| {
                                             app.import_pack_file(false, window, cx);
@@ -566,10 +582,12 @@ fn render_backup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App
 
 #[inline(never)]
 fn render_backup_selectors(
-    s: &altair_core::AltairSettings,
+    app_root: &AltairApp,
     view: Entity<AltairApp>,
     cx: &App,
 ) -> AnyElement {
+    let state = &app_root.state;
+    let s = &state.settings;
     v_flex()
         .gap_3()
         .child(
@@ -577,7 +595,7 @@ fn render_backup_selectors(
                 .gap_2()
                 .items_center()
                 .flex_wrap()
-                .child(field_label("Schedule", cx))
+                .child(field_label(&state.t("settings-schedule-label"), cx))
                 .children(
                     [
                         BackupSchedule::OnStartup,
@@ -588,12 +606,18 @@ fn render_backup_selectors(
                     .into_iter()
                     .map(|sched| {
                         let v = view.clone();
+                        let sched_lbl = match sched {
+                            BackupSchedule::OnStartup => state.t("settings-sched-onstartup"),
+                            BackupSchedule::Daily => state.t("settings-sched-daily"),
+                            BackupSchedule::Every3Days => state.t("settings-sched-3days"),
+                            BackupSchedule::Weekly => state.t("settings-sched-weekly"),
+                        };
                         filter_chip_with_hint(
                             &format!("bkp-sched-{sched:?}"),
-                            sched.display_label(),
+                            &sched_lbl,
                             s.backup_schedule == sched,
                             None,
-                            Some("How often scheduled backups run"),
+                            Some(&state.t("settings-sched-hint")),
                             cx,
                             move |_, cx| {
                                 v.update(cx, |app, cx| {
@@ -615,7 +639,7 @@ fn render_backup_selectors(
                 .gap_2()
                 .items_center()
                 .flex_wrap()
-                .child(field_label("Format", cx))
+                .child(field_label(&state.t("settings-format-label"), cx))
                 .children(
                     [
                         BackupFormat::Toml,
@@ -625,12 +649,17 @@ fn render_backup_selectors(
                     .into_iter()
                     .map(|fmt| {
                         let v = view.clone();
+                        let fmt_lbl = match fmt {
+                            BackupFormat::Toml => state.t("settings-fmt-toml"),
+                            BackupFormat::Ubundle => state.t("settings-fmt-ubundle"),
+                            BackupFormat::Both => state.t("settings-fmt-both"),
+                        };
                         filter_chip_with_hint(
                             &format!("bkp-fmt-{fmt:?}"),
-                            fmt.display_label(),
+                            &fmt_lbl,
                             s.backup_format == fmt,
                             None,
-                            Some("Choose Altair native .toml bundle, UniGetUI .ubundle JSON, or both"),
+                            Some(&state.t("settings-fmt-hint")),
                             cx,
                             move |_, cx| {
                                 v.update(cx, |app, cx| {
@@ -649,30 +678,31 @@ fn render_backup_selectors(
                 .gap_2()
                 .items_center()
                 .flex_wrap()
-                .child(field_label("Keep Copies", cx))
+                .child(field_label(&state.t("settings-keep-label"), cx))
                 .children(
                     [
-                        (0u16, "Unlimited"),
-                        (5, "Keep 5"),
-                        (10, "Keep 10"),
-                        (20, "Keep 20"),
-                        (30, "Keep 30"),
+                        (0u16, state.t("settings-keep-unlimited")),
+                        (5, state.t("settings-keep-5")),
+                        (10, state.t("settings-keep-10")),
+                        (20, state.t("settings-keep-20")),
+                        (30, state.t("settings-keep-30")),
                     ]
                     .into_iter()
                     .map(|(keep, lbl)| {
                         let v = view.clone();
+                        let audit_lbl = lbl.clone();
                         filter_chip_with_hint(
                             &format!("bkp-ret-{keep}"),
-                            lbl,
+                            &lbl,
                             s.backup_retention_count == keep,
                             None,
-                            Some("When timestamped backups exceed this limit, oldest files are pruned after each new backup commits"),
+                            Some(&state.t("settings-keep-hint")),
                             cx,
                             move |_, cx| {
                                 v.update(cx, |app, cx| {
                                     app.state.settings.backup_retention_count = keep;
                                     app.state.save_settings();
-                                    app.audit_setting_change("Backup Retention", lbl);
+                                    app.audit_setting_change("Backup Retention", &audit_lbl);
                                     cx.notify();
                                 });
                             },
@@ -709,8 +739,14 @@ fn render_backup_paths_box(app_root: &AltairApp, view: Entity<AltairApp>, cx: &A
                 .child(
                     div()
                         .text_xs()
-                        .text_color(cx.theme().foreground)
-                        .child(format!("Backup folder: {backup_dir_str}")),
+                    .text_color(cx.theme().foreground)
+                    .child(state.tf(
+                        "settings-backup-folder",
+                        &[(
+                            "dir",
+                            altair_core::FluentValue::from(backup_dir_str.as_str()),
+                        )],
+                    )),
                 )
                 .child(
                     h_flex()
@@ -720,7 +756,7 @@ fn render_backup_paths_box(app_root: &AltairApp, view: Entity<AltairApp>, cx: &A
                                 .outline()
                                 .xsmall()
                                 .icon(IconName::FolderOpen)
-                                .label("Browse...")
+                                .label(state.t("settings-btn-browse"))
                                 .on_click(move |_, window, cx| {
                                     v_b_browse.update(cx, |app, cx| {
                                         app.browse_backup_directory(window, cx);
@@ -732,7 +768,7 @@ fn render_backup_paths_box(app_root: &AltairApp, view: Entity<AltairApp>, cx: &A
                                 Button::new("bkp-reset-dir")
                                     .outline()
                                     .xsmall()
-                                    .label("Reset Default")
+                                    .label(state.t("settings-btn-reset-default"))
                                     .on_click(move |_, _, cx| {
                                         v_b_reset.update(cx, |app, cx| {
                                             app.clear_backup_directory(cx);
@@ -744,10 +780,10 @@ fn render_backup_paths_box(app_root: &AltairApp, view: Entity<AltairApp>, cx: &A
                             Button::new("bkp-open-dir")
                                 .outline()
                                 .xsmall()
-                                .label("Open Folder")
-                                .on_click(move |_, _, cx| {
-                                    v_b_open.update(cx, |app, cx| {
-                                        app.open_backup_directory(cx);
+                                    .label(state.t("settings-btn-open-folder"))
+                                    .on_click(move |_, _, cx| {
+                                        v_b_open.update(cx, |app, cx| {
+                                            app.open_backup_directory(cx);
                                     });
                                 }),
                         ),
@@ -757,7 +793,7 @@ fn render_backup_paths_box(app_root: &AltairApp, view: Entity<AltairApp>, cx: &A
             h_flex()
                 .gap_2()
                 .items_center()
-                .child(field_label("File Prefix", cx))
+                .child(field_label(&state.t("settings-file-prefix-label"), cx))
                 .child(
                     div().flex_1().min_w(px(200.0)).child(
                         Input::new(&app_root.backup_prefix_input)
@@ -769,9 +805,9 @@ fn render_backup_paths_box(app_root: &AltairApp, view: Entity<AltairApp>, cx: &A
                     Button::new("bkp-save-prefix")
                         .outline()
                         .small()
-                        .label("Save Prefix")
-                        .on_click(move |_, _, cx| {
-                            v_b_prefix.update(cx, |app, cx| {
+                    .label(state.t("settings-btn-save-prefix"))
+                    .on_click(move |_, _, cx| {
+                        v_b_prefix.update(cx, |app, cx| {
                                 app.save_backup_filename_prefix(cx);
                             });
                         }),
