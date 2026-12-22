@@ -45,6 +45,11 @@ display_name = "浏览器与隐私"
 short_name = "浏览器"
 description = "注重隐私的网页浏览器与防追踪工具。"
 
+
+[categories.i18n.ru-RU]
+display_name = "Браузеры и приватность"
+short_name = "Браузеры"
+description = "Веб-браузеры с приоритетом приватности и средства защиты от отслеживания."
 [[categories]]
 slug = "developer"
 aliases = ["developer-terminal", "dev", "terminal"]
@@ -90,6 +95,11 @@ display_name = "开发与终端"
 short_name = "开发"
 description = "代码编辑器、终端、Git 客户端及开发者命令行工具。"
 
+
+[categories.i18n.ru-RU]
+display_name = "Разработка и терминал"
+short_name = "Разработка"
+description = "Редакторы кода, терминалы, Git-клиенты и утилиты командной строки для разработчиков."
 [[categories]]
 slug = "media"
 aliases = ["media-entertainment", "video", "audio"]
@@ -135,6 +145,11 @@ display_name = "媒体与娱乐"
 short_name = "媒体"
 description = "视频播放器、推流工具、音频编辑与格式转换器。"
 
+
+[categories.i18n.ru-RU]
+display_name = "Медиа и развлечения"
+short_name = "Медиа"
+description = "Видеоплееры, инструменты стриминга, аудиоредакторы и конвертеры."
 [[categories]]
 slug = "design"
 aliases = ["design-creativity", "creative"]
@@ -180,6 +195,11 @@ display_name = "设计与创意"
 short_name = "设计"
 description = "3D 建模、矢量绘图、图像编辑与数字绘画工具。"
 
+
+[categories.i18n.ru-RU]
+display_name = "Дизайн и творчество"
+short_name = "Дизайн"
+description = "3D-моделирование, векторная графика, редактирование изображений и цифровая живопись."
 [[categories]]
 slug = "productivity"
 aliases = ["productivity-notes", "notes"]
@@ -225,6 +245,11 @@ display_name = "效率与笔记"
 short_name = "效率"
 description = "笔记记录、知识库、办公套件与任务规划工具。"
 
+
+[categories.i18n.ru-RU]
+display_name = "Продуктивность и заметки"
+short_name = "Продуктивность"
+description = "Ведение заметок, базы знаний, офисные пакеты и планировщики задач."
 [[categories]]
 slug = "utilities"
 aliases = ["system", "system-utilities"]
@@ -270,6 +295,11 @@ display_name = "系统与实用工具"
 short_name = "工具"
 description = "文件搜索、压缩归档、快速启动器与桌面辅助工具。"
 
+
+[categories.i18n.ru-RU]
+display_name = "Система и утилиты"
+short_name = "Утилиты"
+description = "Поиск файлов, архиваторы, лаунчеры, буфер обмена и помощники рабочего стола."
 [[categories]]
 slug = "customization"
 aliases = ["customization-theming", "themes", "ui", "tweaks"]
@@ -315,6 +345,11 @@ display_name = "个性化与界面"
 short_name = "主题与界面"
 description = "任务栏美化、窗口平铺管理、壁纸与桌面外观定制。"
 
+
+[categories.i18n.ru-RU]
+display_name = "Персонализация и интерфейс"
+short_name = "Темы и интерфейс"
+description = "Настройка панели задач, менеджеры окон, обои и оформление оболочки."
 [[categories]]
 slug = "hardware"
 aliases = ["hardware-drivers", "drivers", "diagnostics"]
@@ -360,6 +395,11 @@ display_name = "硬件与诊断"
 short_name = "硬件"
 description = "硬件传感器、风扇调速、磁盘健康检测与基准测试。"
 
+
+[categories.i18n.ru-RU]
+display_name = "Оборудование и диагностика"
+short_name = "Оборудование"
+description = "Датчики, управление вентиляторами, состояние дисков SMART, бенчмарки и USB-инструменты."
 [[categories]]
 slug = "gaming"
 aliases = ["gaming-emulators", "games"]
@@ -405,6 +445,11 @@ display_name = "游戏与模拟器"
 short_name = "游戏"
 description = "游戏启动器、低延迟串流及开源模拟器。"
 
+
+[categories.i18n.ru-RU]
+display_name = "Игры и эмуляторы"
+short_name = "Игры"
+description = "Игровые лаунчеры, стриминг с низкой задержкой, оверлеи и эмуляторы."
 [[categories]]
 slug = "security"
 aliases = ["security-networking", "networking"]
@@ -450,6 +495,11 @@ display_name = "安全与网络"
 short_name = "安全"
 description = "密码管理器、磁盘加密、VPN、防火墙及抓包分析工具。"
 
+
+[categories.i18n.ru-RU]
+display_name = "Безопасность и сети"
+short_name = "Безопасность"
+description = "Менеджеры паролей, шифрование, VPN, файрволы и сетевые анализаторы."
 [[categories]]
 slug = "communication"
 aliases = ["chat", "messaging"]
@@ -495,6 +545,11 @@ display_name = "通讯与协作"
 short_name = "聊天"
 description = "加密即时通讯、邮件客户端、语音通话与团队协作。"
 
+
+[categories.i18n.ru-RU]
+display_name = "Связь и общение"
+short_name = "Чат"
+description = "Зашифрованные мессенджеры, почтовые клиенты, голосовой чат и командная работа."
 [[categories]]
 slug = "ai"
 aliases = ["ai-local-models", "llm"]
@@ -540,6 +595,11 @@ display_name = "AI 与本地模型"
 short_name = "AI"
 description = "本地大模型运行器、推理前端与离线 AI 助手。"
 
+
+[categories.i18n.ru-RU]
+display_name = "ИИ и локальные модели"
+short_name = "ИИ"
+description = "Локальные запускатели LLM, интерфейсы инференса и офлайн-ассистенты ИИ."
 [[categories]]
 slug = "cloud"
 aliases = ["file-transfer", "file-transfer-cloud"]
@@ -585,6 +645,11 @@ display_name = "文件传输与云存储"
 short_name = "传输"
 description = "局域网互传、P2P 同步、云盘挂载及 SFTP/FTP 客户端。"
 
+
+[categories.i18n.ru-RU]
+display_name = "Передача файлов и облако"
+short_name = "Передача"
+description = "Локальный обмен файлами (LAN), P2P-синхронизация, облачные клиенты и инструменты SFTP/FTP."
 [[categories]]
 slug = "education"
 aliases = ["education-science", "science", "study"]
@@ -630,6 +695,11 @@ display_name = "教育与科学"
 short_name = "教育"
 description = "记忆卡片、科学绘图、文献阅读与学习研究工具。"
 
+
+[categories.i18n.ru-RU]
+display_name = "Образование и наука"
+short_name = "Образование"
+description = "Карточки для запоминания, научная графика, справочные читалки и учебные инструменты."
 [[categories]]
 slug = "finance"
 aliases = ["finance-crypto", "budgeting", "money", "crypto"]
@@ -675,6 +745,11 @@ display_name = "财务与记账"
 short_name = "财务"
 description = "个人记账、本地预算管理与资产追踪工具。"
 
+
+[categories.i18n.ru-RU]
+display_name = "Финансы и бюджет"
+short_name = "Финансы"
+description = "Личная бухгалтерия, локальное бюджетирование и отслеживание портфеля."
 [[categories]]
 slug = "foss-gems"
 aliases = ["open-source-gems", "foss"]
@@ -719,3 +794,9 @@ description = "Aplicativos open source independentes em destaque para Windows."
 display_name = "开源精品"
 short_name = "开源精品"
 description = "社区维护的优秀独立开源 Windows 应用。"
+
+
+[categories.i18n.ru-RU]
+display_name = "Жемчужины открытого ПО"
+short_name = "Жемчужины FOSS"
+description = "Выдающиеся независимые и поддерживаемые сообществом открытые приложения для Windows."
