@@ -1387,7 +1387,7 @@ fn render_queue_task_card(
                                                     &[(
                                                         "source",
                                                         altair_core::FluentValue::from(
-                                                            alt_src.as_str(),
+                                                            alt_src.to_string(),
                                                         ),
                                                     )],
                                                 ))
@@ -1396,7 +1396,7 @@ fn render_queue_task_card(
                                                     &[(
                                                         "source",
                                                         altair_core::FluentValue::from(
-                                                            alt_src.as_str(),
+                                                            alt_src.to_string(),
                                                         ),
                                                     )],
                                                 ))
