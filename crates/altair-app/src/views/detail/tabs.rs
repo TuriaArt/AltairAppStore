@@ -727,9 +727,7 @@ pub(super) fn render_detail_tab_body(
                                                         "det-reg-hint",
                                                         &[(
                                                             "hint",
-                                                            altair_core::FluentValue::from(
-                                                                hint.as_str(),
-                                                            ),
+                                                            altair_core::FluentValue::from(hint),
                                                         )],
                                                     )),
                                                     )
@@ -742,9 +740,7 @@ pub(super) fn render_detail_tab_body(
                                                             "det-track-hint",
                                                             &[(
                                                                 "hint",
-                                                                altair_core::FluentValue::from(
-                                                                    hint_use.as_str(),
-                                                                ),
+                                                                altair_core::FluentValue::from(hint_use),
                                                             )],
                                                         ))
                                                             .on_click(move |_, window, cx| {
@@ -908,7 +904,7 @@ pub(super) fn render_detail_tab_body(
 
 fn source_row(
     app: &CatalogApp,
-    state: &altair_core::i18n::I18n,
+    state: &crate::state::AltairState,
     kind: PackageSourceKind,
     id: Option<&str>,
     installed_entries: &[&InstalledApp],

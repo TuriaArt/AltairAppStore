@@ -462,11 +462,11 @@ pub fn render_app_detail(
                                                 },
                                             )
                                             .child(badge_pill(
-                                                if needs_adm {
+                                                &(if needs_adm {
                                                     state.t("detail-admin-uac")
                                                 } else {
                                                     state.t("detail-no-admin")
-                                                },
+                                                }),
                                                 if needs_adm {
                                                     cx.theme().warning
                                                 } else {

@@ -151,7 +151,7 @@ pub(super) fn render_detail_options_panel(
                                     &[
                                         (
                                             "id",
-                                            altair_core::FluentValue::from(pid.as_str()),
+                                            altair_core::FluentValue::from(pid),
                                         ),
                                         (
                                             "source",
@@ -201,7 +201,7 @@ pub(super) fn render_detail_options_panel(
                                         "det-saved-toast",
                                         &[(
                                             "id",
-                                            altair_core::FluentValue::from(pid.as_str()),
+                                            altair_core::FluentValue::from(pid),
                                         )],
                                     );
                                     Button::new("det-opts-save")
