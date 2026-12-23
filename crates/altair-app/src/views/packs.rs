@@ -60,7 +60,7 @@ pub fn render_packs(app: &AltairApp, view: Entity<AltairApp>, cx: &App) -> impl 
                                 } else {
                                     "Create Custom Pack"
                                 })
-                                .tooltip("Build and save your own curated .toml app stack")
+                                .tooltip(state.t("pack-builder-hint"))
                                 .on_click(move |_, window, cx| {
                                     v_new.update(cx, |this, cx| {
                                         if this.state.pack_builder_open {
@@ -76,8 +76,8 @@ pub fn render_packs(app: &AltairApp, view: Entity<AltairApp>, cx: &App) -> impl 
                             Button::new("bundle-import-install")
                                 .outline()
                                 .icon(IconName::Download)
-                                .label("Import & Install All")
-                                .tooltip("Choose an Altair .toml, UniGetUI .ubundle, or WinGet .json bundle and install missing apps")
+                                .label(state.t("pack-import-all"))
+                                .tooltip(state.t("pack-import-all-hint"))
                                 .on_click(move |_, window, cx| {
                                     v_import_install.update(cx, |this, cx| {
                                         this.import_pack_file(true, window, cx)
@@ -88,8 +88,8 @@ pub fn render_packs(app: &AltairApp, view: Entity<AltairApp>, cx: &App) -> impl 
                             Button::new("bundle-import")
                                 .outline()
                                 .icon(IconName::Upload)
-                                .label("Import Pack (.toml / .ubundle)")
-                                .tooltip("Preview & save a local .toml, UniGetUI .ubundle, or WinGet .json bundle into Custom Packs")
+                                .label(state.t("pack-import"))
+                                .tooltip(state.t("pack-import-hint"))
                                 .on_click(move |_, window, cx| {
                                     v_import.update(cx, |this, cx| {
                                         this.import_pack_file(false, window, cx)
@@ -100,8 +100,8 @@ pub fn render_packs(app: &AltairApp, view: Entity<AltairApp>, cx: &App) -> impl 
                             Button::new("bundle-export")
                                 .ghost()
                                 .icon(IconName::FolderOpen)
-                                .label("Export My PC")
-                                .tooltip("Snapshot your installed PC apps into a portable .toml file")
+                                .label(state.t("pack-export-pc"))
+                                .tooltip(state.t("pack-export-pc-hint"))
                                 .on_click(move |_, window, cx| {
                                     v_export.update(cx, |this, cx| {
                                         this.export_pc_bundle(false, window, cx)
@@ -129,7 +129,7 @@ pub fn render_packs(app: &AltairApp, view: Entity<AltairApp>, cx: &App) -> impl 
                                 .text_xs()
                                 .font_semibold()
                                 .text_color(cx.theme().muted_foreground)
-                                .child("Gist / URL Restore"),
+                                .child(state.t("pack-gist-restore")),
                         )
                         .child(div().flex_1().min_w(px(240.0)).child(Input::new(&app.gist_url_input).cleanable(true)))
                         .child(
@@ -137,8 +137,8 @@ pub fn render_packs(app: &AltairApp, view: Entity<AltairApp>, cx: &App) -> impl 
                                 .outline()
                                 .small()
                                 .loading(state.gist_loading)
-                                .label("Load Gist")
-                                .tooltip("Fetch and preview a pack from GitHub Gist or raw URL")
+                                .label(state.t("pack-load-gist"))
+                                .tooltip(state.t("pack-load-gist-hint"))
                                 .on_click(move |_, window, cx| {
                                     v_gist.update(cx, |this, cx| {
                                         this.import_gist_bundle(false, window, cx)
@@ -151,8 +151,8 @@ pub fn render_packs(app: &AltairApp, view: Entity<AltairApp>, cx: &App) -> impl 
                                 .small()
                                 .loading(state.gist_loading)
                                 .icon(IconName::Download)
-                                .label("Restore & Install All")
-                                .tooltip("Download Gist bundle and install all missing apps")
+                                .label(state.t("pack-restore-all"))
+                                .tooltip(state.t("pack-restore-all-hint"))
                                 .on_click(move |_, window, cx| {
                                     v_gist_install.update(cx, |this, cx| {
                                         this.import_gist_bundle(true, window, cx)
@@ -187,7 +187,7 @@ pub fn render_packs(app: &AltairApp, view: Entity<AltairApp>, cx: &App) -> impl 
                             .text_sm()
                             .font_semibold()
                             .text_color(cx.theme().foreground)
-                            .child("Built-in Curated Starter Packs"),
+                            .child(state.t("pack-starter-title")),
                     )
                     .child(div().grid().grid_cols(2).gap_4().children(
                         state.starter_packs.iter().map(|pack| {
@@ -302,7 +302,7 @@ pub fn render_packs(app: &AltairApp, view: Entity<AltairApp>, cx: &App) -> impl 
                                             )))
                                             .primary()
                                             .icon(IconName::Download)
-                                            .label("Install Missing Apps")
+                                            .label(state.t("pack-install-missing"))
                                             .on_click(move |_, window, cx| {
                                                 let list = slugs.clone();
                                                 v_install.update(cx, |this, cx| {
@@ -373,15 +373,47 @@ fn render_imported_preview(
                                         .text_base()
                                         .font_bold()
                                         .text_color(cx.theme().foreground)
-                                        .child(format!(
-                                            "Imported Pack: {} ({total_entries} packages{}, {} missing)",
-                                            imported.meta.name,
-                                            if imported.dev_tools.is_empty() {
-                                                String::new()
-                                            } else {
-                                                format!(", incl. {} dev tool(s)", imported.dev_tools.len())
-                                            },
-                                            missing_count
+                                        .child(state.tf(
+                                            "pack-imported",
+                                            &[
+                                                (
+                                                    "name",
+                                                    altair_core::FluentValue::from(
+                                                        imported.meta.name.clone(),
+                                                    ),
+                                                ),
+                                                (
+                                                    "total",
+                                                    altair_core::FluentValue::from(
+                                                        total_entries as i64,
+                                                    ),
+                                                ),
+                                                (
+                                                    "incl",
+                                                    altair_core::FluentValue::from(
+                                                        if imported.dev_tools.is_empty() {
+                                                            String::new()
+                                                        } else {
+                                                            state.tf(
+                                                                "pack-incl-devtools",
+                                                                &[(
+                                                                    "count",
+                                                                    altair_core::FluentValue::from(
+                                                                        imported.dev_tools.len()
+                                                                            as i64,
+                                                                    ),
+                                                                )],
+                                                            )
+                                                        },
+                                                    ),
+                                                ),
+                                                (
+                                                    "missing",
+                                                    altair_core::FluentValue::from(
+                                                        missing_count as i64,
+                                                    ),
+                                                ),
+                                            ],
                                         )),
                                 )
                                 .when_some(imported.meta.description.as_ref(), |this, desc| {
@@ -402,7 +434,15 @@ fn render_imported_preview(
                                         .primary()
                                         .small()
                                         .icon(IconName::Download)
-                                        .label(format!("Install All Missing ({missing_count})"))
+                                        .label(state.tf(
+                                            "pack-install-missing-all",
+                                            &[(
+                                                "count",
+                                                altair_core::FluentValue::from(
+                                                    missing_count as i64,
+                                                ),
+                                            )],
+                                        ))
                                         .on_click(move |_, window, cx| {
                                             let b = bundle_missing.clone();
                                             v_miss.update(cx, |this, cx| {
@@ -414,7 +454,7 @@ fn render_imported_preview(
                                     Button::new("imp-install-all")
                                         .outline()
                                         .small()
-                                        .label("Reinstall All")
+                                        .label(state.t("pack-reinstall-all"))
                                         .on_click(move |_, window, cx| {
                                             let b = bundle_all.clone();
                                             v_all.update(cx, |this, cx| {
@@ -426,7 +466,7 @@ fn render_imported_preview(
                                     Button::new("imp-download")
                                         .ghost()
                                         .small()
-                                        .label("Save Copy (.toml)")
+                                        .label(state.t("pack-save-copy"))
                                         .on_click(move |_, window, cx| {
                                             let b = bundle_save.clone();
                                             v_dl.update(cx, |this, cx| {
@@ -438,7 +478,7 @@ fn render_imported_preview(
                                     Button::new("imp-dismiss")
                                         .outline()
                                         .small()
-                                        .label("Dismiss")
+                                        .label(state.t("pack-dismiss"))
                                         .on_click(move |_, _, cx| {
                                             v_close.update(cx, |this, cx| {
                                                 this.state.imported_pack_preview = None;
@@ -540,7 +580,15 @@ fn render_pack_builder(app: &AltairApp, view: Entity<AltairApp>, cx: &App) -> An
                                 }),
                         )
                         .child(badge_pill(
-                            &format!("{} app(s) selected", state.pack_draft_apps.len()),
+                            &state.tf(
+                                "pack-selected",
+                                &[(
+                                    "count",
+                                    altair_core::FluentValue::from(
+                                        state.pack_draft_apps.len() as i64,
+                                    ),
+                                )],
+                            ),
                             cx.theme().accent,
                             cx.theme().accent.opacity(0.16),
                         )),
@@ -561,7 +609,7 @@ fn render_pack_builder(app: &AltairApp, view: Entity<AltairApp>, cx: &App) -> An
                                 div()
                                     .text_xs()
                                     .text_color(cx.theme().muted_foreground)
-                                    .child("Apps in this pack (click to remove):"),
+                                    .child(state.t("pack-apps-remove-hint")),
                             )
                             .child(h_flex().gap_1p5().flex_wrap().children(
                                 state.pack_draft_apps.iter().map(|entry| {
@@ -601,7 +649,13 @@ fn render_pack_builder(app: &AltairApp, view: Entity<AltairApp>, cx: &App) -> An
                                 Button::new("draft-add-raw-id")
                                     .outline()
                                     .small()
-                                    .label(format!("Add WinGet ID '{id_to_add}'"))
+                                    .label(state.tf(
+                                    "pack-add-id",
+                                    &[(
+                                        "id",
+                                        altair_core::FluentValue::from(id_to_add.as_str()),
+                                    )],
+                                ))
                                     .on_click(move |_, _, cx| {
                                         let id = id_to_add.clone();
                                         v_add_raw.update(cx, |this, cx| {
@@ -702,9 +756,22 @@ fn render_pack_builder(app: &AltairApp, view: Entity<AltairApp>, cx: &App) -> An
                                         div()
                                             .text_xs()
                                             .text_color(cx.theme().muted_foreground)
-                                            .child(format!(
-                                                "Showing {} of {total_candidates} matching apps",
-                                                total_candidates.min(pick_limit)
+                                            .child(state.tf(
+                                                "pack-showing",
+                                                &[
+                                                    (
+                                                        "shown",
+                                                        altair_core::FluentValue::from(
+                                                            total_candidates.min(pick_limit) as i64,
+                                                        ),
+                                                    ),
+                                                    (
+                                                        "total",
+                                                        altair_core::FluentValue::from(
+                                                            total_candidates as i64,
+                                                        ),
+                                                    ),
+                                                ],
                                             )),
                                     )
                                     .child(
@@ -712,9 +779,17 @@ fn render_pack_builder(app: &AltairApp, view: Entity<AltairApp>, cx: &App) -> An
                                             .outline()
                                             .xsmall()
                                             .label(if show_all_picks {
-                                                "Show Top 24".to_string()
+                                                state.t("pack-show-top24")
                                             } else {
-                                                format!("Show All ({total_candidates})")
+                                                state.tf(
+                                                    "pack-show-all",
+                                                    &[(
+                                                        "count",
+                                                        altair_core::FluentValue::from(
+                                                            total_candidates as i64,
+                                                        ),
+                                                    )],
+                                                )
                                             })
                                             .on_click(move |_, _, cx| {
                                                 v_more_picks.update(cx, |this, cx| {
@@ -735,7 +810,7 @@ fn render_pack_builder(app: &AltairApp, view: Entity<AltairApp>, cx: &App) -> An
                         .child(
                             Button::new("draft-cancel")
                                 .outline()
-                                .label("Cancel")
+                                .label(state.t("pack-cancel"))
                                 .on_click(move |_, _, cx| {
                                     v_cancel.update(cx, |this, cx| {
                                         this.state.pack_builder_open = false;
@@ -746,7 +821,7 @@ fn render_pack_builder(app: &AltairApp, view: Entity<AltairApp>, cx: &App) -> An
                         .child(
                             Button::new("draft-save")
                                 .outline()
-                                .label("Save Pack")
+                                .label(state.t("pack-save"))
                                 .on_click(move |_, window, cx| {
                                     v_save.update(cx, |this, cx| {
                                         let _ = this.save_pack_draft(window, cx);
@@ -757,7 +832,7 @@ fn render_pack_builder(app: &AltairApp, view: Entity<AltairApp>, cx: &App) -> An
                             Button::new("draft-save-download")
                                 .outline()
                                 .icon(IconName::FolderOpen)
-                                .label("Save & Download (.toml)")
+                                .label(state.t("pack-save-download"))
                                 .on_click(move |_, window, cx| {
                                     v_save_dl.update(cx, |this, cx| {
                                         if let Some(pack) = this.save_pack_draft(window, cx) {
@@ -770,7 +845,7 @@ fn render_pack_builder(app: &AltairApp, view: Entity<AltairApp>, cx: &App) -> An
                             Button::new("draft-save-install")
                                 .primary()
                                 .icon(IconName::Download)
-                                .label("Save & Install All")
+                                .label(state.t("pack-save-install"))
                                 .on_click(move |_, window, cx| {
                                     v_save_inst.update(cx, |this, cx| {
                                         if let Some(pack) = this.save_pack_draft(window, cx) {
@@ -800,7 +875,13 @@ fn render_custom_packs_section(
                 .text_sm()
                 .font_semibold()
                 .text_color(cx.theme().foreground)
-                .child(format!("My Custom Packs ({})", state.custom_packs.len())),
+                .child(state.tf(
+                "pack-my-custom",
+                &[(
+                    "count",
+                    altair_core::FluentValue::from(state.custom_packs.len() as i64),
+                )],
+            )),
         )
         .child(
             div()
@@ -899,7 +980,7 @@ fn render_custom_packs_section(
                                                     .outline()
                                                     .xsmall()
                                                     .icon(IconName::FolderOpen)
-                                                    .label("Save File (.toml)")
+                                                    .label(state.t("pack-save-file"))
                                                     .on_click(move |_, window, cx| {
                                                         let b = p_dl.clone();
                                                         v_dl.update(cx, |this, cx| {
@@ -913,7 +994,7 @@ fn render_custom_packs_section(
                                                     )))
                                                     .outline()
                                                     .xsmall()
-                                                    .label("Edit")
+                                                    .label(state.t("pack-edit"))
                                                     .on_click(move |_, window, cx| {
                                                         let id = s_edit.clone();
                                                         v_edit.update(cx, |this, cx| {
@@ -946,7 +1027,7 @@ fn render_custom_packs_section(
                                             .primary()
                                             .small()
                                             .icon(IconName::Download)
-                                            .label("Install All")
+                                            .label(state.t("pack-install-all"))
                                             .on_click(move |_, window, cx| {
                                                 let b = p_install.clone();
                                                 v_install.update(cx, |this, cx| {
