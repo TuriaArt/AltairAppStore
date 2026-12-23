@@ -740,7 +740,7 @@ pub(super) fn render_detail_tab_body(
                                                             "det-track-hint",
                                                             &[(
                                                                 "hint",
-                                                                altair_core::FluentValue::from(hint_use),
+                                                                altair_core::FluentValue::from(hint_use.as_str()),
                                                             )],
                                                         ))
                                                             .on_click(move |_, window, cx| {

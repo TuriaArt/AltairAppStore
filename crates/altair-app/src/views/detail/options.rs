@@ -239,7 +239,7 @@ pub(super) fn render_detail_options_panel(
                             )
                             .child(filter_chip(
                                 "det-src-auto",
-                                state.t("det-src-auto"),
+                                &state.t("det-src-auto"),
                                 cur_opts.preferred_source.is_none(),
                                 None,
                                 cx,
@@ -311,7 +311,7 @@ pub(super) fn render_detail_options_panel(
                                 )
                                 .child(filter_chip(
                                     "det-gh-auto",
-                                    state.t("det-asset-auto"),
+                                    &state.t("det-asset-auto"),
                                     !cur_opts.prefer_portable,
                                     None,
                                     cx,
@@ -329,7 +329,7 @@ pub(super) fn render_detail_options_panel(
                                 ))
                                 .child(filter_chip(
                                     "det-gh-portable",
-                                    state.t("det-asset-portable"),
+                                    &state.t("det-asset-portable"),
                                     cur_opts.prefer_portable,
                                     None,
                                     cx,
