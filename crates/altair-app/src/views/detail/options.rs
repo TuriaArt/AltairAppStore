@@ -149,10 +149,7 @@ pub(super) fn render_detail_options_panel(
                                 .child(state.tf(
                                     "det-panel-title",
                                     &[
-                                        (
-                                            "id",
-                                            altair_core::FluentValue::from(pid),
-                                        ),
+                                        ("id", altair_core::FluentValue::from(pid)),
                                         (
                                             "source",
                                             altair_core::FluentValue::from(
@@ -199,10 +196,7 @@ pub(super) fn render_detail_options_panel(
                                 .child({
                                     let saved_msg = state.tf(
                                         "det-saved-toast",
-                                        &[(
-                                            "id",
-                                            altair_core::FluentValue::from(pid),
-                                        )],
+                                        &[("id", altair_core::FluentValue::from(pid))],
                                     );
                                     Button::new("det-opts-save")
                                         .primary()
@@ -297,201 +291,222 @@ pub(super) fn render_detail_options_panel(
                             })),
                     )
                 })
-                .when(effective_source == PackageSourceKind::GitHub && !is_installed, |b| {
-                    let v_auto_mode = view.clone();
-                    let v_port_mode = view.clone();
-                    let pid_auto = pid.to_string();
-                    let pid_port = pid.to_string();
-                    b.child(
-                        h_flex()
-                            .gap_2()
-                            .items_center()
-                            .flex_wrap()
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(cx.theme().muted_foreground)
-                                    .child(state.t("det-asset-mode-label")),
-                            )
-                            .child(filter_chip(
-                                "det-gh-auto",
-                                state.t("det-asset-auto"),
-                                !cur_opts.prefer_portable,
-                                None,
-                                cx,
-                                move |_, cx| {
-                                    let p = pid_auto.clone();
-                                    v_auto_mode.update(cx, |this, cx| {
-                                        this.save_detail_package_options(
-                                            &p,
-                                            |o| o.prefer_portable = false,
-                                            None,
-                                            cx,
-                                        );
-                                    });
-                                },
-                            ))
-                            .child(filter_chip(
-                                "det-gh-portable",
-                                state.t("det-asset-portable"),
-                                cur_opts.prefer_portable,
-                                None,
-                                cx,
-                                move |_, cx| {
-                                    let p = pid_port.clone();
-                                    v_port_mode.update(cx, |this, cx| {
-                                        this.save_detail_package_options(
-                                            &p,
-                                            |o| o.prefer_portable = true,
-                                            None,
-                                            cx,
-                                        );
-                                    });
-                                },
-                            ))
-                            .when_some(resolved_github_asset.clone(), |row, (tag, name, kind)| {
-                                row.child(badge_pill(
-                                    &format!("{tag}: {name} [{}]", kind.display_label()),
-                                    cx.theme().accent,
-                                    cx.theme().accent.opacity(0.14),
+                .when(
+                    effective_source == PackageSourceKind::GitHub && !is_installed,
+                    |b| {
+                        let v_auto_mode = view.clone();
+                        let v_port_mode = view.clone();
+                        let pid_auto = pid.to_string();
+                        let pid_port = pid.to_string();
+                        b.child(
+                            h_flex()
+                                .gap_2()
+                                .items_center()
+                                .flex_wrap()
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(cx.theme().muted_foreground)
+                                        .child(state.t("det-asset-mode-label")),
+                                )
+                                .child(filter_chip(
+                                    "det-gh-auto",
+                                    state.t("det-asset-auto"),
+                                    !cur_opts.prefer_portable,
+                                    None,
+                                    cx,
+                                    move |_, cx| {
+                                        let p = pid_auto.clone();
+                                        v_auto_mode.update(cx, |this, cx| {
+                                            this.save_detail_package_options(
+                                                &p,
+                                                |o| o.prefer_portable = false,
+                                                None,
+                                                cx,
+                                            );
+                                        });
+                                    },
                                 ))
-                            })
-                            .when(resolved_github_asset.is_none(), |row| {
-                                let has_alt = app
-                                    .sources
-                                    .all_entries()
-                                    .into_iter()
-                                    .any(|(s, _)| s != PackageSourceKind::GitHub);
-                                row.child(badge_pill(
-                                    &(if state.release_notes.contains_key(&app.slug) {
-                                        if has_alt {
-                                            state.t("det-no-direct-asset")
+                                .child(filter_chip(
+                                    "det-gh-portable",
+                                    state.t("det-asset-portable"),
+                                    cur_opts.prefer_portable,
+                                    None,
+                                    cx,
+                                    move |_, cx| {
+                                        let p = pid_port.clone();
+                                        v_port_mode.update(cx, |this, cx| {
+                                            this.save_detail_package_options(
+                                                &p,
+                                                |o| o.prefer_portable = true,
+                                                None,
+                                                cx,
+                                            );
+                                        });
+                                    },
+                                ))
+                                .when_some(
+                                    resolved_github_asset.clone(),
+                                    |row, (tag, name, kind)| {
+                                        row.child(badge_pill(
+                                            &format!("{tag}: {name} [{}]", kind.display_label()),
+                                            cx.theme().accent,
+                                            cx.theme().accent.opacity(0.14),
+                                        ))
+                                    },
+                                )
+                                .when(resolved_github_asset.is_none(), |row| {
+                                    let has_alt = app
+                                        .sources
+                                        .all_entries()
+                                        .into_iter()
+                                        .any(|(s, _)| s != PackageSourceKind::GitHub);
+                                    row.child(badge_pill(
+                                        &(if state.release_notes.contains_key(&app.slug) {
+                                            if has_alt {
+                                                state.t("det-no-direct-asset")
+                                            } else {
+                                                state.t("det-no-compat-asset")
+                                            }
                                         } else {
-                                            state.t("det-no-compat-asset")
-                                        }
-                                    } else {
-                                        state.t("det-asset-on-install")
-                                    }),
-                                    cx.theme().muted_foreground,
-                                    cx.theme().background,
-                                ))
-                            }),
-                    )
-                })
-                .when(supports_scope || supports_arch || is_dev_tool || effective_source == PackageSourceKind::Scoop || is_github_portable, |b| {
-                    b.child(
-                        h_flex()
-                            .gap_2()
-                            .items_center()
-                            .flex_wrap()
-                            .when(supports_scope, |row| {
-                                row.child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(cx.theme().muted_foreground)
-                                        .child(state.t("det-scope-label")),
-                                )
-                                .children(
-                                    [
-                                        ("Global Default", "det-scope-global", None),
-                                        ("User", "det-scope-user", Some(InstallScope::User)),
-                                        ("Machine", "det-scope-machine", Some(InstallScope::Machine)),
-                                    ]
-                                    .into_iter()
-                                    .map(|(lbl, key, sc)| {
-                                        let v = view.clone();
-                                        let pid_sc = pid.to_string();
-                                        filter_chip(
-                                            &format!("det-scope-{lbl}"),
-                                            &state.t(key),
-                                            cur_opts.scope == sc,
-                                            None,
-                                            cx,
-                                            move |_, cx| {
-                                                let p = pid_sc.clone();
-                                                v.update(cx, |this, cx| {
-                                                    this.save_detail_package_options(
-                                                        &p,
-                                                        |o| o.scope = sc,
-                                                        None,
-                                                        cx,
-                                                    );
-                                                });
-                                            },
-                                        )
-                                    }),
-                                )
-                            })
-                            .when(effective_source == PackageSourceKind::Scoop, |row| {
-                                row.child(badge_pill(
-                                    &state.t("det-user-scope"),
-                                    cx.theme().muted_foreground,
-                                    cx.theme().background,
-                                ))
-                            })
-                            .when(is_dev_tool, |row| {
-                                row.child(badge_pill(
-                                    &state.tf(
-                                        "det-devtool-tool",
-                                        &[(
-                                            "name",
-                                            altair_core::FluentValue::from(
-                                                effective_source.display_name(),
+                                            state.t("det-asset-on-install")
+                                        }),
+                                        cx.theme().muted_foreground,
+                                        cx.theme().background,
+                                    ))
+                                }),
+                        )
+                    },
+                )
+                .when(
+                    supports_scope
+                        || supports_arch
+                        || is_dev_tool
+                        || effective_source == PackageSourceKind::Scoop
+                        || is_github_portable,
+                    |b| {
+                        b.child(
+                            h_flex()
+                                .gap_2()
+                                .items_center()
+                                .flex_wrap()
+                                .when(supports_scope, |row| {
+                                    row.child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(cx.theme().muted_foreground)
+                                            .child(state.t("det-scope-label")),
+                                    )
+                                    .children(
+                                        [
+                                            ("Global Default", "det-scope-global", None),
+                                            ("User", "det-scope-user", Some(InstallScope::User)),
+                                            (
+                                                "Machine",
+                                                "det-scope-machine",
+                                                Some(InstallScope::Machine),
                                             ),
-                                        )],
-                                    ),
-                                    cx.theme().muted_foreground,
-                                    cx.theme().background,
-                                ))
-                            })
-                            .when(is_github_portable, |row| {
-                                row.child(badge_pill(
-                                    &state.t("det-peruser-portable"),
-                                    cx.theme().muted_foreground,
-                                    cx.theme().background,
-                                ))
-                            })
-                            .when(supports_arch, |row| {
-                                row.child(
-                                    div()
-                                        .ml_2()
-                                        .text_xs()
-                                        .text_color(cx.theme().muted_foreground)
-                                        .child(state.t("det-arch-label")),
-                                )
-                                .children(
-                                    [
-                                        ("Global Default", "det-arch-global", None),
-                                        ("x64", "det-arch-x64", Some(TargetArch::X64)),
-                                        ("arm64", "det-arch-arm64", Some(TargetArch::Arm64)),
-                                    ]
-                                    .into_iter()
-                                    .map(|(lbl, key, ar)| {
-                                        let v = view.clone();
-                                        let pid_ar = pid.to_string();
-                                        filter_chip(
-                                            &format!("det-arch-{lbl}"),
-                                            &state.t(key),
-                                            cur_opts.arch == ar,
-                                            None,
-                                            cx,
-                                            move |_, cx| {
-                                                let p = pid_ar.clone();
-                                                v.update(cx, |this, cx| {
-                                                    this.save_detail_package_options(
-                                                        &p,
-                                                        |o| o.arch = ar,
-                                                        None,
-                                                        cx,
-                                                    );
-                                                });
+                                        ]
+                                        .into_iter()
+                                        .map(
+                                            |(lbl, key, sc)| {
+                                                let v = view.clone();
+                                                let pid_sc = pid.to_string();
+                                                filter_chip(
+                                                    &format!("det-scope-{lbl}"),
+                                                    &state.t(key),
+                                                    cur_opts.scope == sc,
+                                                    None,
+                                                    cx,
+                                                    move |_, cx| {
+                                                        let p = pid_sc.clone();
+                                                        v.update(cx, |this, cx| {
+                                                            this.save_detail_package_options(
+                                                                &p,
+                                                                |o| o.scope = sc,
+                                                                None,
+                                                                cx,
+                                                            );
+                                                        });
+                                                    },
+                                                )
                                             },
-                                        )
-                                    }),
-                                )
-                            }),
-                    )
-                })
+                                        ),
+                                    )
+                                })
+                                .when(effective_source == PackageSourceKind::Scoop, |row| {
+                                    row.child(badge_pill(
+                                        &state.t("det-user-scope"),
+                                        cx.theme().muted_foreground,
+                                        cx.theme().background,
+                                    ))
+                                })
+                                .when(is_dev_tool, |row| {
+                                    row.child(badge_pill(
+                                        &state.tf(
+                                            "det-devtool-tool",
+                                            &[(
+                                                "name",
+                                                altair_core::FluentValue::from(
+                                                    effective_source.display_name(),
+                                                ),
+                                            )],
+                                        ),
+                                        cx.theme().muted_foreground,
+                                        cx.theme().background,
+                                    ))
+                                })
+                                .when(is_github_portable, |row| {
+                                    row.child(badge_pill(
+                                        &state.t("det-peruser-portable"),
+                                        cx.theme().muted_foreground,
+                                        cx.theme().background,
+                                    ))
+                                })
+                                .when(supports_arch, |row| {
+                                    row.child(
+                                        div()
+                                            .ml_2()
+                                            .text_xs()
+                                            .text_color(cx.theme().muted_foreground)
+                                            .child(state.t("det-arch-label")),
+                                    )
+                                    .children(
+                                        [
+                                            ("Global Default", "det-arch-global", None),
+                                            ("x64", "det-arch-x64", Some(TargetArch::X64)),
+                                            ("arm64", "det-arch-arm64", Some(TargetArch::Arm64)),
+                                        ]
+                                        .into_iter()
+                                        .map(
+                                            |(lbl, key, ar)| {
+                                                let v = view.clone();
+                                                let pid_ar = pid.to_string();
+                                                filter_chip(
+                                                    &format!("det-arch-{lbl}"),
+                                                    &state.t(key),
+                                                    cur_opts.arch == ar,
+                                                    None,
+                                                    cx,
+                                                    move |_, cx| {
+                                                        let p = pid_ar.clone();
+                                                        v.update(cx, |this, cx| {
+                                                            this.save_detail_package_options(
+                                                                &p,
+                                                                |o| o.arch = ar,
+                                                                None,
+                                                                cx,
+                                                            );
+                                                        });
+                                                    },
+                                                )
+                                            },
+                                        ),
+                                    )
+                                }),
+                        )
+                    },
+                )
                 .when(supports_shortcuts_or_hash, |b| {
                     b.child(
                         h_flex()
@@ -683,7 +698,11 @@ pub(super) fn render_detail_options_panel(
                     b.child(
                         div()
                             .grid()
-                            .grid_cols(if supports_location && supports_flags { 2 } else { 1 })
+                            .grid_cols(if supports_location && supports_flags {
+                                2
+                            } else {
+                                1
+                            })
                             .gap_3()
                             .when(supports_location, |g| {
                                 g.child(Input::new(&app_root.detail_location_input).cleanable(true))

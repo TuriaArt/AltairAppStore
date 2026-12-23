@@ -960,10 +960,7 @@ fn source_row(
                             } else {
                                 state.tf(
                                     "detail-installed-v",
-                                    &[(
-                                        "version",
-                                        altair_core::FluentValue::from(clean.as_str()),
-                                    )],
+                                    &[("version", altair_core::FluentValue::from(clean.as_str()))],
                                 )
                             };
                             this.child(badge_pill(
@@ -977,7 +974,10 @@ fn source_row(
                     div()
                         .text_xs()
                         .text_color(cx.theme().muted_foreground)
-                        .child(id.map(str::to_string).unwrap_or_else(|| state.t("det-not-configured"))),
+                        .child(
+                            id.map(str::to_string)
+                                .unwrap_or_else(|| state.t("det-not-configured")),
+                        ),
                 ),
         )
         .when(can_install, |this| {
@@ -1038,10 +1038,7 @@ fn source_row(
                 state.tf(
                     "det-install-tip",
                     &[
-                        (
-                            "name",
-                            altair_core::FluentValue::from(app.name.as_str()),
-                        ),
+                        ("name", altair_core::FluentValue::from(app.name.as_str())),
                         (
                             "source",
                             altair_core::FluentValue::from(kind.display_name()),

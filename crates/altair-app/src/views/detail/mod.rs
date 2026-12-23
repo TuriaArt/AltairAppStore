@@ -114,10 +114,7 @@ pub fn render_app_detail(
                     let v_copy = view.clone();
                     let copied_msg = state.tf(
                         "detail-copied-wg",
-                        &[(
-                            "id",
-                            altair_core::FluentValue::from(wg.as_str()),
-                        )],
+                        &[("id", altair_core::FluentValue::from(wg.as_str()))],
                     );
                     this.child(
                         Button::new("detail-copy-wg")
@@ -126,10 +123,7 @@ pub fn render_app_detail(
                             .icon(IconName::Copy)
                             .label(state.tf(
                                 "detail-copy-wg",
-                                &[(
-                                    "id",
-                                    altair_core::FluentValue::from(wg.as_str()),
-                                )],
+                                &[("id", altair_core::FluentValue::from(wg.as_str()))],
                             ))
                             .tooltip(state.t("detail-copy-wg-hint"))
                             .on_click(move |_, _, cx| {
