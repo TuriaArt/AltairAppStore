@@ -27,6 +27,7 @@ pub(super) struct LibraryRowProps<'a> {
     pub linked_github_repo: Option<&'a str>,
     pub density: CardDensity,
     pub view: Entity<AltairApp>,
+    pub state: &'a AltairState,
 }
 
 #[allow(clippy::too_many_arguments)]
