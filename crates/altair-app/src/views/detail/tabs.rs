@@ -56,7 +56,7 @@ pub(super) fn render_detail_tab_body(
                     state.loading_descriptions.contains(&app.slug)
                         && readme_desc.is_none()
                         && (is_sparse_builtin || fetched_desc.is_none()),
-                    |this| this.child(loading_banner("Fetching app description & README...", cx)),
+                    |this| this.child(loading_banner(&state.t("det-fetch-desc"), cx)),
                 )
                 .when_some(
                     readme_desc.or_else(|| {
@@ -81,11 +81,11 @@ pub(super) fn render_detail_tab_body(
                                                 .items_center()
                                                 .gap_2()
                                                 .child(badge_pill(
-                                                    if from_readme {
-                                                        "From GitHub README"
+                                                    &(if from_readme {
+                                                        state.t("det-from-readme")
                                                     } else {
-                                                        "Package Description"
-                                                    },
+                                                        state.t("det-pkg-desc")
+                                                    }),
                                                     cx.theme().accent,
                                                     cx.theme().accent.opacity(0.14),
                                                 ))
@@ -154,8 +154,12 @@ pub(super) fn render_detail_tab_body(
                                 }
                                 PackageSourceKind::Scoop => format!("scoop update {id}"),
                                 PackageSourceKind::Chocolatey => format!("choco upgrade {id} -y"),
-                                PackageSourceKind::GitHub => format!(
-                                    "Download & install update from github.com/{id}/releases"
+                                PackageSourceKind::GitHub => state.tf(
+                                    "det-dl-update",
+                                    &[(
+                                        "id",
+                                        altair_core::FluentValue::from(id.as_str()),
+                                    )],
                                 ),
                                 PackageSourceKind::Cargo => format!("cargo install {id} --locked"),
                                 PackageSourceKind::PowerShellGallery => {
@@ -179,8 +183,12 @@ pub(super) fn render_detail_tab_body(
                                 ),
                                 PackageSourceKind::Scoop => format!("scoop install {id}"),
                                 PackageSourceKind::Chocolatey => format!("choco install {id} -y"),
-                                PackageSourceKind::GitHub => format!(
-                                    "Download & install release asset from github.com/{id}/releases"
+                                PackageSourceKind::GitHub => state.tf(
+                                    "det-dl-asset",
+                                    &[(
+                                        "id",
+                                        altair_core::FluentValue::from(id.as_str()),
+                                    )],
                                 ),
                                 PackageSourceKind::Npm => format!("npm install -g {id}"),
                                 PackageSourceKind::Pipx => format!("pipx install {id}"),
@@ -199,6 +207,7 @@ pub(super) fn render_detail_tab_body(
                             }
                         };
                         let cmd_copy = action.clone();
+                        let cli_copied = state.t("det-cli-copied");
                         let v_cli = view.clone();
                         this.child(
                             div()
@@ -220,7 +229,7 @@ pub(super) fn render_detail_tab_body(
                                                         .text_xs()
                                                         .font_semibold()
                                                         .text_color(cx.theme().muted_foreground)
-                                                        .child("CLI Command Preview"),
+                                                        .child(state.t("det-cli-preview")),
                                                 )
                                                 .child(
                                                     div()
@@ -236,8 +245,8 @@ pub(super) fn render_detail_tab_body(
                                                 .outline()
                                                 .xsmall()
                                                 .icon(IconName::Copy)
-                                                .label("Copy CLI")
-                                                .tooltip("Copy exact package manager CLI command to clipboard")
+                                                .label(state.t("det-copy-cli"))
+                                                .tooltip(state.t("det-copy-cli-hint"))
                                                 .on_click(move |_, _, cx| {
                                                     cx.write_to_clipboard(ClipboardItem::new_string(
                                                         cmd_copy.clone(),
@@ -245,7 +254,7 @@ pub(super) fn render_detail_tab_body(
                                                     v_cli.update(cx, |app, cx| {
                                                         app.push_toast(
                                                             None,
-                                                            "Copied CLI command to clipboard",
+                                                            cli_copied.clone(),
                                                             Some(ToastLevel::Success),
                                                             cx,
                                                         );
@@ -258,7 +267,7 @@ pub(super) fn render_detail_tab_body(
                 )
                 .when(
                     state.loading_screenshots.as_deref() == Some(&app.slug),
-                    |this| this.child(loading_banner("Fetching app screenshots...", cx)),
+                    |this| this.child(loading_banner(&state.t("det-fetch-shots"), cx)),
                 )
                 .when(
                     state.settings.auto_fetch_screenshots
@@ -301,14 +310,14 @@ pub(super) fn render_detail_tab_body(
                                                     .text_xs()
                                                     .font_semibold()
                                                     .text_color(cx.theme().muted_foreground)
-                                                    .child("Screenshots (click to open lightbox preview)"),
+                                                    .child(state.t("det-screenshots-hint")),
                                             )
                                             .child(
                                                 Button::new("detail-refresh-shots")
                                                     .outline()
                                                     .xsmall()
                                                     .icon(IconName::RefreshCw)
-                                                    .label("Refresh")
+                                                    .label(state.t("det-refresh"))
                                                     .on_click(move |_, _, cx| {
                                                         let a = app_for_refresh.clone();
                                                         v_ref_shots.update(cx, |this, cx| {
@@ -379,7 +388,7 @@ pub(super) fn render_detail_tab_body(
                                         .outline()
                                         .small()
                                         .icon(IconName::ExternalLink)
-                                        .label("View on GitHub")
+                                        .label(state.t("det-view-gh"))
                                         .on_click({
                                             let url = rel.html_url.clone();
                                             move |_, _, cx| cx.open_url(&url)
@@ -393,13 +402,13 @@ pub(super) fn render_detail_tab_body(
                                 .child(
                                     rel.body
                                         .clone()
-                                        .unwrap_or_else(|| "No release notes provided.".into()),
+                                        .unwrap_or_else(|| state.t("det-no-relnotes")),
                                 ),
                         ),
                 )
             } else if state.loading_release.as_deref() == Some(&app.slug) {
                 card.child(loading_banner(
-                    "Fetching latest release notes from GitHub Releases...",
+                    &state.t("det-fetching-notes"),
                     cx,
                 ))
             } else if let Some(repo) = &app.sources.github_repo {
@@ -408,12 +417,12 @@ pub(super) fn render_detail_tab_body(
                 card.child(
                     h_flex()
                         .justify_between()
-                        .child("Release notes available from GitHub Releases.")
+                        .child(state.t("det-notes-available"))
                         .child(
                             Button::new("fetch-rel")
                                 .primary()
                                 .small()
-                                .label("Load Release Notes")
+                                .label(state.t("det-load-notes"))
                                 .on_click(move |_, _, cx| {
                                     let s = slug.clone();
                                     let repo = r.clone();
@@ -424,7 +433,7 @@ pub(super) fn render_detail_tab_body(
                         ),
                 )
             } else {
-                card.child("No GitHub Releases repository linked for this package.")
+                card.child(state.t("det-no-gh-repo"))
             }
         }
         AppDetailTab::Sources => {
@@ -477,6 +486,7 @@ pub(super) fn render_detail_tab_body(
                     .when_some(dev_tool_entry, |this, (dev_src, dev_id)| {
                         this.child(source_row(
                             app,
+                            state,
                             dev_src,
                             Some(dev_id),
                             &installed_entries,
@@ -487,6 +497,7 @@ pub(super) fn render_detail_tab_body(
                     })
                     .child(source_row(
                         app,
+                        state,
                         PackageSourceKind::Winget,
                         app.sources.winget.as_deref(),
                         &installed_entries,
@@ -496,6 +507,7 @@ pub(super) fn render_detail_tab_body(
                     ))
                     .child(source_row(
                         app,
+                        state,
                         PackageSourceKind::Scoop,
                         app.sources.scoop.as_deref(),
                         &installed_entries,
@@ -505,6 +517,7 @@ pub(super) fn render_detail_tab_body(
                     ))
                     .child(source_row(
                         app,
+                        state,
                         PackageSourceKind::Chocolatey,
                         app.sources.choco.as_deref(),
                         &installed_entries,
@@ -514,6 +527,7 @@ pub(super) fn render_detail_tab_body(
                     ))
                     .child(source_row(
                         app,
+                        state,
                         PackageSourceKind::GitHub,
                         current_linked_repo.as_deref(),
                         &installed_entries,
@@ -549,10 +563,10 @@ pub(super) fn render_detail_tab_body(
                                                                     .text_xs()
                                                                     .font_semibold()
                                                                     .text_color(cx.theme().foreground)
-                                                                    .child("Track Updates via GitHub Releases"),
+                                                                    .child(state.t("det-track-gh-releases")),
                                                             )
                                                             .child(badge_pill(
-                                                                "HTTPS API • No git.exe needed",
+                                                                &state.t("det-https-badge"),
                                                                 cx.theme().accent,
                                                                 cx.theme().accent.opacity(0.14),
                                                             )),
@@ -561,7 +575,7 @@ pub(super) fn render_detail_tab_body(
                                                         div()
                                                             .text_xs()
                                                             .text_color(cx.theme().muted_foreground)
-                                                            .child("Link any GitHub repository (owner/repo or URL) to track & install releases for unmanaged or GitHub-hosted apps."),
+                                                            .child(state.t("det-link-gh-hint")),
                                                     ),
                                             ),
                                     )
@@ -580,13 +594,13 @@ pub(super) fn render_detail_tab_body(
                                                     div()
                                                         .text_xs()
                                                         .text_color(cx.theme().foreground)
-                                                        .child("GitHub Releases source is currently disabled in Settings."),
+                                                        .child(state.t("det-gh-disabled")),
                                                 )
                                                 .child(
                                                     Button::new("det-gh-enable")
                                                         .primary()
                                                         .xsmall()
-                                                        .label("Enable GitHub Releases")
+                                                        .label(state.t("det-enable-gh"))
                                                         .on_click(move |_, _, cx| {
                                                             v_enable_gh.update(cx, |app, cx| {
                                                                 app.set_package_source_enabled(
@@ -615,7 +629,7 @@ pub(super) fn render_detail_tab_body(
                                                     .primary()
                                                     .xsmall()
                                                     .icon(IconName::Check)
-                                                    .label("Save Repo")
+                                                    .label(state.t("det-save-repo"))
                                                     .on_click(move |_, window, cx| {
                                                         let k = key_save.clone();
                                                         let s = slug_for_save.clone();
@@ -639,7 +653,7 @@ pub(super) fn render_detail_tab_body(
                                                         .xsmall()
                                                         .icon(IconName::RefreshCw)
                                                         .loading(is_checking_gh)
-                                                        .label("Check Releases")
+                                                        .label(state.t("det-check-releases"))
                                                         .on_click(move |_, _, cx| {
                                                             let k = key_chk.clone();
                                                             let s = slug_for_chk.clone();
@@ -658,7 +672,7 @@ pub(super) fn render_detail_tab_body(
                                                     .outline()
                                                     .xsmall()
                                                     .icon(IconName::Search)
-                                                    .label("Find on GitHub")
+                                                    .label(state.t("det-find-gh"))
                                                     .on_click(move |_, window, cx| {
                                                         let q = app_name_search.clone();
                                                         v_find.update(cx, |app, cx| {
@@ -678,7 +692,7 @@ pub(super) fn render_detail_tab_body(
                                                             .outline()
                                                             .xsmall()
                                                             .icon(IconName::Trash)
-                                                            .label("Unlink")
+                                                            .label(state.t("det-unlink"))
                                                             .on_click(move |_, window, cx| {
                                                                 let k = key_unlink.clone();
                                                                 let s = slug_for_unlink.clone();
@@ -709,14 +723,26 @@ pub(super) fn render_detail_tab_body(
                                                         div()
                                                             .text_xs()
                                                             .text_color(cx.theme().muted_foreground)
-                                                            .child(format!("Detected in Windows Registry metadata: {hint}")),
+                                                            .child(state.tf(
+                                                        "det-reg-hint",
+                                                        &[(
+                                                            "hint",
+                                                            altair_core::FluentValue::from(hint),
+                                                        )],
+                                                    )),
                                                     )
                                                     .child(
                                                         Button::new("det-gh-use-hint")
                                                             .outline()
                                                             .xsmall()
                                                             .icon(IconName::Link2)
-                                                            .label(format!("Track {hint_use}"))
+                                                            .label(state.tf(
+                                                            "det-track-hint",
+                                                            &[(
+                                                                "hint",
+                                                                altair_core::FluentValue::from(hint_use.as_str()),
+                                                            )],
+                                                        ))
                                                             .on_click(move |_, window, cx| {
                                                                 let k = key_hint.clone();
                                                                 let s = slug_for_hint.clone();
@@ -744,7 +770,13 @@ pub(super) fn render_detail_tab_body(
                                             div()
                                                 .text_xs()
                                                 .text_color(cx.theme().primary)
-                                                .child(format!("Status: {note}")),
+                                                .child(state.tf(
+                                                "det-status-note",
+                                                &[(
+                                                    "note",
+                                                    altair_core::FluentValue::from(note.as_str()),
+                                                )],
+                                            )),
                                         )
                                     }),
                             ),
@@ -757,22 +789,22 @@ pub(super) fn render_detail_tab_body(
                 .map(|i| {
                     let clean = altair_core::normalize_display_version(&i.installed_version);
                     if clean.is_empty() {
-                        "Installed (version unknown)".to_string()
+                        state.t("det-installed-unknown")
                     } else {
                         format!("v{clean}")
                     }
                 })
-                .unwrap_or_else(|| "Not installed".to_string());
+                .unwrap_or_else(|| state.t("det-not-installed"));
             let pending_ver = inst_match
                 .and_then(|i| i.available_version.as_deref())
                 .map(altair_core::normalize_display_version)
                 .filter(|v| !v.is_empty())
                 .map(|v| format!("v{v}"))
-                .unwrap_or_else(|| "Up to date / None detected".to_string());
+                .unwrap_or_else(|| state.t("det-no-pending"));
             let catalog_ver = {
                 let clean = altair_core::normalize_display_version(&app.version);
                 if clean.is_empty() {
-                    "Live upstream".to_string()
+                    state.t("det-live-upstream")
                 } else {
                     format!("v{clean}")
                 }
@@ -780,31 +812,31 @@ pub(super) fn render_detail_tab_body(
             card.child(
                 v_flex()
                     .gap_2()
-                    .child(spec_line("Canonical Slug", &app.slug, cx))
-                    .child(spec_line("Installed Version", &installed_ver, cx))
-                    .child(spec_line("Pending Update", &pending_ver, cx))
-                    .child(spec_line("Catalog Version", &catalog_ver, cx))
-                    .child(spec_line("Installer Type", &app.installer_type, cx))
+                    .child(spec_line(&state.t("det-spec-slug"), &app.slug, cx))
+                    .child(spec_line(&state.t("det-spec-installed"), &installed_ver, cx))
+                    .child(spec_line(&state.t("det-spec-pending"), &pending_ver, cx))
+                    .child(spec_line(&state.t("det-spec-catalog"), &catalog_ver, cx))
+                    .child(spec_line(&state.t("det-spec-insttype"), &app.installer_type, cx))
                 .child(spec_line(
-                    "Self-Updating",
-                    if app.self_updating {
-                        "Yes (auto-ignore updates recommended)"
+                    &state.t("det-spec-selfupd"),
+                    &(if app.self_updating {
+                        state.t("det-selfupd-yes")
                     } else {
-                        "No"
-                    },
+                        state.t("det-no")
+                    }),
                     cx,
                 ))
                 .child(spec_line(
-                    "Requires Admin",
-                    if app.no_admin_required {
-                        "No (User Scope)"
+                    &state.t("det-spec-requires-admin"),
+                    &(if app.no_admin_required {
+                        state.t("det-admin-no-user")
                     } else {
-                        "May prompt UAC"
-                    },
+                        state.t("det-admin-may-uac")
+                    }),
                     cx,
                 ))
                 .child(spec_line(
-                    "Install Mechanism",
+                    &state.t("det-spec-mechanism"),
                     &match crate::state::dev_tool_source_and_id(app)
                         .map(|(src, id)| (src, id.to_string()))
                         .or_else(|| state.resolve_install_source_for_app(app, false))
@@ -822,7 +854,13 @@ pub(super) fn render_detail_tab_body(
                             format!("choco install {id} -y")
                         }
                         Some((PackageSourceKind::GitHub, repo)) => {
-                            format!("GitHub Release ({repo}) -> Auto MSI / EXE / Portable ZIP")
+                            state.tf(
+                                "det-gh-release-mech",
+                                &[(
+                                    "repo",
+                                    altair_core::FluentValue::from(repo.as_str()),
+                                )],
+                            )
                         }
                         Some((PackageSourceKind::Npm, id)) => {
                             format!("npm install -g {id}")
@@ -864,8 +902,10 @@ pub(super) fn render_detail_tab_body(
     tab_body.into_any_element()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn source_row(
     app: &CatalogApp,
+    state: &crate::state::AltairState,
     kind: PackageSourceKind,
     id: Option<&str>,
     installed_entries: &[&InstalledApp],
@@ -917,9 +957,12 @@ fn source_row(
                             let clean =
                                 altair_core::normalize_display_version(&inst.installed_version);
                             let ver_lbl = if clean.is_empty() {
-                                "Installed".to_string()
+                                state.t("detail-installed")
                             } else {
-                                format!("Installed v{clean}")
+                                state.tf(
+                                    "detail-installed-v",
+                                    &[("version", altair_core::FluentValue::from(clean.as_str()))],
+                                )
                             };
                             this.child(badge_pill(
                                 &ver_lbl,
@@ -932,33 +975,77 @@ fn source_row(
                     div()
                         .text_xs()
                         .text_color(cx.theme().muted_foreground)
-                        .child(id.unwrap_or("Not configured").to_string()),
+                        .child(
+                            id.map(str::to_string)
+                                .unwrap_or_else(|| state.t("det-not-configured")),
+                        ),
                 ),
         )
         .when(can_install, |this| {
             let pid = pkg_id.unwrap_or_default();
             let a = app_clone.clone();
             let btn_label = if app_busy {
-                "In Queue".to_string()
+                state.t("det-in-queue")
             } else if installed_here.is_some() {
-                format!("Reinstall via {}", kind.display_name())
+                state.tf(
+                    "det-reinstall-via",
+                    &[(
+                        "source",
+                        altair_core::FluentValue::from(kind.display_name()),
+                    )],
+                )
             } else if !other_installed.is_empty() {
-                format!("Install Side-by-Side ({})", kind.display_name())
-            } else {
-                format!("Install via {}", kind.display_name())
-            };
-            let tip = if app_busy {
-                "An operation is already queued or running for this app".to_string()
-            } else if installed_here.is_some() {
-                format!("Reinstall {} from this active source", kind.display_name())
-            } else if !other_installed.is_empty() {
-                format!(
-                    "Currently installed via {}; clicking installs an additional copy via {}",
-                    other_installed.join(", "),
-                    kind.display_name()
+                state.tf(
+                    "det-install-sbs",
+                    &[(
+                        "source",
+                        altair_core::FluentValue::from(kind.display_name()),
+                    )],
                 )
             } else {
-                format!("Install {} using {}", app.name, kind.display_name())
+                state.tf(
+                    "det-install-via",
+                    &[(
+                        "source",
+                        altair_core::FluentValue::from(kind.display_name()),
+                    )],
+                )
+            };
+            let tip = if app_busy {
+                state.t("det-busy-tip")
+            } else if installed_here.is_some() {
+                state.tf(
+                    "det-reinstall-tip",
+                    &[(
+                        "source",
+                        altair_core::FluentValue::from(kind.display_name()),
+                    )],
+                )
+            } else if !other_installed.is_empty() {
+                state.tf(
+                    "det-sbs-tip",
+                    &[
+                        (
+                            "installed",
+                            altair_core::FluentValue::from(other_installed.join(", ")),
+                        ),
+                        (
+                            "source",
+                            altair_core::FluentValue::from(kind.display_name()),
+                        ),
+                    ],
+                )
+            } else {
+                state.tf(
+                    "det-install-tip",
+                    &[
+                        ("name", altair_core::FluentValue::from(app.name.as_str())),
+                        (
+                            "source",
+                            altair_core::FluentValue::from(kind.display_name()),
+                        ),
+                    ],
+                )
             };
             this.child(
                 Button::new(SharedString::from(format!("src-inst-{kind:?}")))
