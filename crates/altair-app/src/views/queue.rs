@@ -94,8 +94,14 @@ pub fn render_queue(
                                     .outline()
                                     .small()
                                     .icon(IconName::RotateCcw)
-                                    .label(format!("Retry Failed ({failed_count})"))
-                                    .tooltip("Re-queue all failed operations normally")
+                                    .label(state.tf(
+                                        "queue-retry-failed",
+                                        &[(
+                                            "count",
+                                            altair_core::FluentValue::from(failed_count as i64),
+                                        )],
+                                    ))
+                                    .tooltip(state.t("queue-retry-failed-hint"))
                                     .on_click(move |_, window, cx| {
                                         v_retry_all.update(cx, |app, cx| {
                                             app.retry_all_failed(window, cx);
@@ -109,8 +115,14 @@ pub fn render_queue(
                                     .primary()
                                     .small()
                                     .icon(IconName::ShieldCheck)
-                                    .label(format!("Retry Failed as Admin ({failed_count})"))
-                                    .tooltip("Execute all failed operations sequentially under one UAC prompt")
+                                    .label(state.tf(
+                                        "queue-retry-admin",
+                                        &[(
+                                            "count",
+                                            altair_core::FluentValue::from(failed_count as i64),
+                                        )],
+                                    ))
+                                    .tooltip(state.t("queue-retry-admin-hint"))
                                     .on_click(move |_, window, cx| {
                                         v_admin_all.update(cx, |app, cx| {
                                             app.retry_all_failed_as_admin(window, cx);
@@ -124,11 +136,11 @@ pub fn render_queue(
                                 .outline()
                                 .small()
                                 .label(if is_paused {
-                                    "Resume Queue"
+                                    state.t("queue-resume")
                                 } else {
-                                    "Pause Queue"
+                                    state.t("queue-pause")
                                 })
-                                .tooltip("Pause or resume dispatching newly queued package tasks")
+                                .tooltip(state.t("queue-pause-hint"))
                                 .on_click(move |_, _, cx| {
                                     v_pause.update(cx, |app, cx| {
                                         app.set_queue_paused(!is_paused, cx);
@@ -141,14 +153,15 @@ pub fn render_queue(
                                 .small()
                                 .icon(IconName::Terminal)
                                 .label(if state.terminal_drawer_open {
-                                    "Hide Terminal Drawer"
+                                    state.t("queue-hide-terminal")
                                 } else {
-                                    "Show Terminal Drawer"
+                                    state.t("queue-show-terminal")
                                 })
-                                .tooltip("Toggle sticky bottom WinGet / Scoop / Chocolatey output stream")
+                                .tooltip(state.t("queue-terminal-hint"))
                                 .on_click(move |_, _, cx| {
                                     v_drawer.update(cx, |app, cx| {
-                                        app.state.terminal_drawer_open = !app.state.terminal_drawer_open;
+                                        app.state.terminal_drawer_open =
+                                            !app.state.terminal_drawer_open;
                                         cx.notify();
                                     });
                                 }),
@@ -161,8 +174,14 @@ pub fn render_queue(
                                     .outline()
                                     .small()
                                     .icon(IconName::X)
-                                    .label(format!("Cancel All ({active_count})"))
-                                    .tooltip("Cancel all queued tasks and stop running operations")
+                                    .label(state.tf(
+                                        "queue-cancel-all",
+                                        &[(
+                                            "count",
+                                            altair_core::FluentValue::from(active_count as i64),
+                                        )],
+                                    ))
+                                    .tooltip(state.t("queue-cancel-all-hint"))
                                     .on_click(move |_, _, cx| {
                                         v_cancel_all.update(cx, |app, cx| {
                                             app.cancel_all_active_tasks(cx);
@@ -170,32 +189,33 @@ pub fn render_queue(
                                     }),
                             )
                         })
-                        .child(
+                        .child({
+                            let toast_diag = state.t("queue-toast-diag");
                             Button::new("queue-copy-diag")
                                 .outline()
                                 .small()
                                 .icon(IconName::Copy)
                                 .label(state.t("queue-copy-diag"))
-                                .tooltip("Copy Altair version, PM status, and recent queue errors for GitHub issues")
+                                .tooltip(state.t("queue-copy-diag-hint"))
                                 .on_click(move |_, _, cx| {
                                     v_diag.update(cx, |app, cx| {
                                         let diag = app.state.build_diagnostic_summary();
                                         cx.write_to_clipboard(ClipboardItem::new_string(diag));
                                         app.push_toast(
                                             None,
-                                            "Copied diagnostic summary to clipboard",
+                                            toast_diag.clone(),
                                             Some(ToastLevel::Success),
                                             cx,
                                         );
                                     });
-                                }),
-                        )
+                                })
+                        })
                         .child(
                             Button::new("queue-clear-done")
                                 .outline()
                                 .small()
                                 .label(state.t("queue-clear-completed"))
-                                .tooltip("Remove all finished/failed/cancelled cards from the Activity Queue")
+                                .tooltip(state.t("queue-clear-completed-hint"))
                                 .on_click(move |_, _, cx| {
                                     v_clear.update(cx, |app, cx| {
                                         app.state.queue.retain(|t| t.status.is_active());
@@ -220,7 +240,13 @@ pub fn render_queue(
                     .items_center()
                     .child(filter_chip_with_hint(
                         "qf-all",
-                        &format!("All ({})", state.queue.len()),
+                        &state.tf(
+                            "queue-filter-all",
+                            &[(
+                                "count",
+                                altair_core::FluentValue::from(state.queue.len() as i64),
+                            )],
+                        ),
                         state.queue_filter == QueueFilter::All,
                         None,
                         None,
@@ -234,7 +260,10 @@ pub fn render_queue(
                     ))
                     .child(filter_chip_with_hint(
                         "qf-active",
-                        &format!("Active ({active_count})"),
+                        &state.tf(
+                            "queue-filter-active",
+                            &[("count", altair_core::FluentValue::from(active_count as i64))],
+                        ),
                         state.queue_filter == QueueFilter::Active,
                         None,
                         None,
@@ -248,7 +277,10 @@ pub fn render_queue(
                     ))
                     .child(filter_chip_with_hint(
                         "qf-failed",
-                        &format!("Failed ({failed_count})"),
+                        &state.tf(
+                            "queue-filter-failed",
+                            &[("count", altair_core::FluentValue::from(failed_count as i64))],
+                        ),
                         state.queue_filter == QueueFilter::Failed,
                         None,
                         None,
@@ -345,7 +377,7 @@ pub fn render_queue(
                 .gap_4()
                 .when(!active_tasks.is_empty(), |this| {
                     this.child(render_queue_group(
-                        "Active & Queued",
+                        &state.t("queue-group-active"),
                         cx.theme().primary,
                         &active_tasks,
                         state,
@@ -356,7 +388,7 @@ pub fn render_queue(
                 })
                 .when(!attention_tasks.is_empty(), |this| {
                     this.child(render_queue_group(
-                        "Needs Attention",
+                        &state.t("queue-group-attention"),
                         cx.theme().danger,
                         &attention_tasks,
                         state,
@@ -525,13 +557,43 @@ pub fn render_queue(
                                         )
                                         .child(badge_pill(
                                             &if auto_scroll_on {
-                                                format!("Following • {terminal_total_lines} lines")
+                                                state.tf(
+                                                    "queue-following",
+                                                    &[(
+                                                        "lines",
+                                                        altair_core::FluentValue::from(
+                                                            terminal_total_lines as i64,
+                                                        ),
+                                                    )],
+                                                )
                                             } else if unseen_new_lines > 0 {
-                                                format!(
-                                                    "Paused • {terminal_total_lines} lines (+{unseen_new_lines} new)"
+                                                state.tf(
+                                                    "queue-paused-new",
+                                                    &[
+                                                        (
+                                                            "lines",
+                                                            altair_core::FluentValue::from(
+                                                                terminal_total_lines as i64,
+                                                            ),
+                                                        ),
+                                                        (
+                                                            "new",
+                                                            altair_core::FluentValue::from(
+                                                                unseen_new_lines as i64,
+                                                            ),
+                                                        ),
+                                                    ],
                                                 )
                                             } else {
-                                                format!("Paused • {terminal_total_lines} lines")
+                                                state.tf(
+                                                    "queue-paused",
+                                                    &[(
+                                                        "lines",
+                                                        altair_core::FluentValue::from(
+                                                            terminal_total_lines as i64,
+                                                        ),
+                                                    )],
+                                                )
                                             },
                                             if auto_scroll_on {
                                                 cx.theme().success
@@ -547,8 +609,8 @@ pub fn render_queue(
                                         .when(active_count > 0 || active_only_on, |this| {
                                             let btn = Button::new("drawer-active-only")
                                                 .xsmall()
-                                                .label("Active Only")
-                                                .tooltip("Show logs only for currently active queue tasks")
+                                                .label(state.t("queue-active-only"))
+                                                .tooltip(state.t("queue-active-only-hint"))
                                                 .on_click(move |_, _, cx| {
                                                     v_act.update(cx, |app, cx| {
                                                         app.state.terminal_active_only =
@@ -570,15 +632,25 @@ pub fn render_queue(
                                                 .queue
                                                 .iter()
                                                 .find(|t| t.id == tid)
-                                                .map(|t| format!("Filtered: {}", t.app_name))
-                                                .unwrap_or_else(|| "Filtered Task".to_string());
+                                                .map(|t| {
+                                                    state.tf(
+                                                        "queue-filtered",
+                                                        &[(
+                                                            "name",
+                                                            altair_core::FluentValue::from(
+                                                                t.app_name.clone(),
+                                                            ),
+                                                        )],
+                                                    )
+                                                })
+                                                .unwrap_or_else(|| state.t("queue-filtered-task"));
                                             this.child(
                                                 Button::new("drawer-clear-task-filter")
                                                     .outline()
                                                     .xsmall()
                                                     .icon(IconName::X)
                                                     .label(label)
-                                                    .tooltip("Show logs across all queue tasks")
+                                                    .tooltip(state.t("queue-all-tasks-hint"))
                                                     .on_click(move |_, _, cx| {
                                                         v_unfilt.update(cx, |app, cx| {
                                                             app.state.terminal_task_filter = None;
@@ -599,8 +671,8 @@ pub fn render_queue(
                                                 .outline()
                                                 .xsmall()
                                                 .icon(IconName::ArrowUp)
-                                                .label("Top")
-                                                .tooltip("Jump to top of log stream (pauses auto-scroll)")
+                                                .label(state.t("queue-top"))
+                                                .tooltip(state.t("queue-top-hint"))
                                                 .on_click(move |_, window, cx| {
                                                     let h = term_handle_top.clone();
                                                     v_top.update(cx, |app, cx| {
@@ -617,20 +689,28 @@ pub fn render_queue(
                                         )
                                         .child({
                                             let follow_label = if auto_scroll_on {
-                                                "Auto-Scroll".to_string()
+                                                state.t("queue-autoscroll")
                                             } else if unseen_new_lines > 0 {
-                                                format!("Resume (+{unseen_new_lines} new)")
+                                                state.tf(
+                                                    "queue-resume-new",
+                                                    &[(
+                                                        "new",
+                                                        altair_core::FluentValue::from(
+                                                            unseen_new_lines as i64,
+                                                        ),
+                                                    )],
+                                                )
                                             } else {
-                                                "Jump to Bottom".to_string()
+                                                state.t("queue-jump-bottom")
                                             };
                                             let btn = Button::new("toggle-terminal-auto-scroll")
                                                 .xsmall()
                                                 .icon(IconName::ArrowDown)
                                                 .label(follow_label)
                                                 .tooltip(if auto_scroll_on {
-                                                    "Following live logs at bottom — scroll up or click to pause"
+                                                    state.t("queue-following-hint")
                                                 } else {
-                                                    "Auto-scroll paused while reading — click to jump to bottom and resume"
+                                                    state.t("queue-paused-hint")
                                                 })
                                                 .on_click(move |_, window, cx| {
                                                     let h = term_handle_btn.clone();
@@ -685,7 +765,7 @@ pub fn render_queue(
                                                 .outline()
                                                 .xsmall()
                                                 .icon(IconName::Trash)
-                                                .label("Clear Logs")
+                                                .label(state.t("queue-clear-logs"))
                                                 .on_click(move |_, _, cx| {
                                                     v_clr.update(cx, |app, cx| {
                                                         app.clear_all_queue_logs(cx);
@@ -695,12 +775,13 @@ pub fn render_queue(
                                                     });
                                                 }),
                                         )
-                                        .child(
+                                        .child({
+                                            let toast_logs = state.t("queue-toast-logs");
                                             Button::new("copy-logs")
                                                 .outline()
                                                 .xsmall()
                                                 .icon(IconName::Copy)
-                                                .label("Copy Log")
+                                                .label(state.t("queue-copy-log"))
                                                 .on_click(move |_, _, cx| {
                                                     v_copy.update(cx, |app, cx| {
                                                         let full = build_queue_terminal_full_logs(
@@ -713,19 +794,19 @@ pub fn render_queue(
                                                         );
                                                         app.push_toast(
                                                             None,
-                                                            "Copied logs to clipboard",
+                                                            toast_logs.clone(),
                                                             Some(ToastLevel::Success),
                                                             cx,
                                                         );
                                                     });
-                                                }),
-                                        )
+                                                })
+                                        })
                                         .child(
                                             Button::new("close-drawer")
                                                 .ghost()
                                                 .xsmall()
                                                 .icon(IconName::X)
-                                                .tooltip("Hide Terminal Drawer")
+                                                .tooltip(state.t("queue-hide-terminal"))
                                                 .on_click(move |_, _, cx| {
                                                     v_close.update(cx, |app, cx| {
                                                         app.state.terminal_drawer_open = false;
@@ -806,7 +887,7 @@ pub fn render_queue(
                                                     this.child(
                                                         div()
                                                             .text_color(rgba(0xCBD5_E1FF))
-                                                            .child("No command output recorded yet."),
+                                                            .child(state.t("queue-no-output")),
                                                     )
                                                 })
                                                 .when(!terminal_lines.is_empty(), |this| {
@@ -1112,7 +1193,9 @@ fn render_queue_task_card(
                                 .child(badge_pill(
                                     &match task.speed_mbps {
                                         Some(spd) if task.status.is_active() => {
-                                            format!("{status_text} • {spd:.1} MB/s • {elapsed_text}")
+                                            format!(
+                                                "{status_text} • {spd:.1} MB/s • {elapsed_text}"
+                                            )
                                         }
                                         _ => format!("{status_text} • {elapsed_text}"),
                                     },
@@ -1128,15 +1211,13 @@ fn render_queue_task_card(
                                             .primary()
                                             .xsmall()
                                             .icon(IconName::ExternalLink)
-                                            .label("Launch")
-                                            .tooltip("Launch installed app")
+                                            .label(state.t("queue-launch"))
+                                            .tooltip(state.t("queue-launch-hint"))
                                             .on_click(move |_, window, cx| {
                                                 let nm = app_nm.clone();
                                                 let l = loc.clone();
                                                 v_launch.update(cx, |app, cx| {
-                                                    app.launch_app_from_library(
-                                                        l, nm, window, cx,
-                                                    );
+                                                    app.launch_app_from_library(l, nm, window, cx);
                                                 });
                                             }),
                                     )
@@ -1153,7 +1234,13 @@ fn render_queue_task_card(
                                             Button::new(SharedString::from(format!("q-rb-{tid}")))
                                                 .outline()
                                                 .xsmall()
-                                                .label(format!("Rollback v{prev_v}"))
+                                                .label(state.tf(
+                                                    "queue-rollback",
+                                                    &[(
+                                                        "version",
+                                                        altair_core::FluentValue::from(prev_v),
+                                                    )],
+                                                ))
                                                 .on_click(move |_, window, cx| {
                                                     v_rb.update(cx, |app, cx| {
                                                         app.rollback_task(tid, window, cx);
@@ -1172,11 +1259,11 @@ fn render_queue_task_card(
                                             .icon(IconName::X)
                                             .disabled(task.cancelling)
                                             .label(if task.cancelling {
-                                                "Cancelling..."
+                                                state.t("queue-cancelling")
                                             } else {
-                                                "Cancel"
+                                                state.t("queue-cancel")
                                             })
-                                            .tooltip("Cancel this queued or running task")
+                                            .tooltip(state.t("queue-cancel-hint"))
                                             .on_click(move |_, _, cx| {
                                                 v_cancel.update(cx, |app, cx| {
                                                     app.cancel_task(tid, cx);
@@ -1207,8 +1294,8 @@ fn render_queue_task_card(
                                                     .primary()
                                                     .xsmall()
                                                     .icon(IconName::Terminal)
-                                                    .label("Upgrade via Choco")
-                                                    .tooltip("Upgrade Chocolatey natively via `choco upgrade chocolatey` instead of WinGet")
+                                                    .label(state.t("queue-upgrade-choco"))
+                                                    .tooltip(state.t("queue-upgrade-choco-hint"))
                                                     .on_click(move |_, window, cx| {
                                                         v_choco.update(cx, |app, cx| {
                                                             app.upgrade_chocolatey_via_choco(
@@ -1224,8 +1311,8 @@ fn render_queue_task_card(
                                                     .outline()
                                                     .xsmall()
                                                     .icon(IconName::EyeOff)
-                                                    .label("Ignore in WinGet")
-                                                    .tooltip("Hide future Chocolatey.Chocolatey WinGet update prompts")
+                                                    .label(state.t("queue-ignore-winget"))
+                                                    .tooltip(state.t("queue-ignore-winget-hint"))
                                                     .on_click(move |_, _, cx| {
                                                         let pid = pkg_for_ign.clone();
                                                         v_ign.update(cx, |app, cx| {
@@ -1277,9 +1364,9 @@ fn render_queue_task_card(
                                             .outline()
                                             .xsmall()
                                             .label(if is_tech_mismatch {
-                                                "Clean Upgrade (Preserves Settings)"
+                                                state.t("queue-clean-upgrade")
                                             } else {
-                                                "Retry"
+                                                state.t("queue-retry")
                                             })
                                             .on_click(move |_, window, cx| {
                                                 v_retry.update(cx, |app, cx| {
@@ -1295,9 +1382,23 @@ fn render_queue_task_card(
                                                 .outline()
                                                 .xsmall()
                                                 .icon(IconName::RefreshCw)
-                                                .label(format!("Try {alt_src}"))
-                                                .tooltip(format!(
-                                                    "Retry this package using alternate source {alt_src}"
+                                                .label(state.tf(
+                                                    "queue-try-source",
+                                                    &[(
+                                                        "source",
+                                                        altair_core::FluentValue::from(
+                                                            alt_src.to_string(),
+                                                        ),
+                                                    )],
+                                                ))
+                                                .tooltip(state.tf(
+                                                    "queue-try-source-hint",
+                                                    &[(
+                                                        "source",
+                                                        altair_core::FluentValue::from(
+                                                            alt_src.to_string(),
+                                                        ),
+                                                    )],
                                                 ))
                                                 .on_click(move |_, window, cx| {
                                                     v_alt.update(cx, |app, cx| {
@@ -1308,27 +1409,32 @@ fn render_queue_task_card(
                                                 }),
                                             )
                                         })
-                                        .when(show_admin, |b| {
-                                            b.child(
-                                                Button::new(SharedString::from(format!(
-                                                    "q-admin-{tid}"
-                                                )))
-                                                .primary()
-                                                .xsmall()
-                                                .icon(IconName::ShieldCheck)
-                                                .label(if is_tech_mismatch {
-                                                    "Clean Upgrade (Admin)"
-                                                } else {
-                                                    "Retry as Admin"
-                                                })
-                                                .tooltip("Retry operation with one-shot UAC elevation")
-                                                .on_click(move |_, window, cx| {
-                                                    v_admin.update(cx, |app, cx| {
-                                                        app.retry_task_as_admin(tid, window, cx);
-                                                    });
-                                                }),
-                                            )
-                                        })
+                                        .when(
+                                            show_admin,
+                                            |b| {
+                                                b.child(
+                                                    Button::new(SharedString::from(format!(
+                                                        "q-admin-{tid}"
+                                                    )))
+                                                    .primary()
+                                                    .xsmall()
+                                                    .icon(IconName::ShieldCheck)
+                                                    .label(if is_tech_mismatch {
+                                                        state.t("queue-clean-upgrade-admin")
+                                                    } else {
+                                                        state.t("queue-retry-as-admin")
+                                                    })
+                                                    .tooltip(state.t("queue-retry-uac-hint"))
+                                                    .on_click(move |_, window, cx| {
+                                                        v_admin.update(cx, |app, cx| {
+                                                            app.retry_task_as_admin(
+                                                                tid, window, cx,
+                                                            );
+                                                        });
+                                                    }),
+                                                )
+                                            },
+                                        )
                                     },
                                 )
                                 .when(can_open_detail, |this| {
@@ -1340,7 +1446,7 @@ fn render_queue_task_card(
                                             .ghost()
                                             .xsmall()
                                             .icon(IconName::Info)
-                                            .tooltip("Open App Detail page")
+                                            .tooltip(state.t("ign-details-hint"))
                                             .on_click(move |_, _, cx| {
                                                 let s = slug.clone();
                                                 let p = pkg.clone();
@@ -1365,22 +1471,21 @@ fn render_queue_task_card(
                                         .when(!focused, |b| b.ghost())
                                         .xsmall()
                                         .icon(IconName::Terminal)
-                                        .tooltip("Show only this task's output in the sticky terminal drawer")
-                                        .on_click(move |_, _, cx| {
-                                            v_log_focus.update(cx, |app, cx| {
-                                                app.state.terminal_drawer_open = true;
-                                                app.state.terminal_task_filter = if focused {
-                                                    None
-                                                } else {
-                                                    Some(tid)
-                                                };
-                                                app.state.terminal_active_only = false;
-                                                app.state.terminal_auto_scroll = true;
-                                                app.terminal_paused_base_lines.set(None);
-                                                app.terminal_last_set_y.set(None);
-                                                cx.notify();
-                                            });
-                                        }),
+                                        .tooltip(state.t("queue-focus-hint"))
+                                        .on_click(
+                                            move |_, _, cx| {
+                                                v_log_focus.update(cx, |app, cx| {
+                                                    app.state.terminal_drawer_open = true;
+                                                    app.state.terminal_task_filter =
+                                                        if focused { None } else { Some(tid) };
+                                                    app.state.terminal_active_only = false;
+                                                    app.state.terminal_auto_scroll = true;
+                                                    app.terminal_paused_base_lines.set(None);
+                                                    app.terminal_last_set_y.set(None);
+                                                    cx.notify();
+                                                });
+                                            },
+                                        ),
                                     )
                                 })
                                 .when(!task.status.is_active() && has_logs, |this| {
@@ -1389,8 +1494,8 @@ fn render_queue_task_card(
                                         Button::new(SharedString::from(format!("q-clrlog-{tid}")))
                                             .outline()
                                             .xsmall()
-                                            .label("Clear Log")
-                                            .tooltip("Clear captured terminal lines for this queue item")
+                                            .label(state.t("queue-clear-log"))
+                                            .tooltip(state.t("queue-clear-log-hint"))
                                             .on_click(move |_, _, cx| {
                                                 v_clr.update(cx, |app, cx| {
                                                     app.clear_task_logs(tid, cx);
@@ -1405,7 +1510,7 @@ fn render_queue_task_card(
                                             .ghost()
                                             .xsmall()
                                             .icon(IconName::X)
-                                            .tooltip("Remove this entry from Activity Queue")
+                                            .tooltip(state.t("queue-remove-hint"))
                                             .on_click(move |_, _, cx| {
                                                 v_rm.update(cx, |app, cx| {
                                                     app.remove_queue_task(tid, cx);
@@ -1427,10 +1532,8 @@ fn render_queue_task_card(
                         Some(err.as_str()),
                         &task.package_id,
                     );
-                    let is_tech_mismatch = altair_pm::is_clean_upgrade_error(
-                        Some(err.as_str()),
-                        &task.package_id,
-                    );
+                    let is_tech_mismatch =
+                        altair_pm::is_clean_upgrade_error(Some(err.as_str()), &task.package_id);
                     let (summary, has_more) = summarize_queue_error(err);
                     let expanded = state.expanded_queue_errors.contains(&tid);
                     let v_err_toggle = view.clone();
@@ -1454,11 +1557,7 @@ fn render_queue_task_card(
                                             .min_w_0()
                                             .text_xs()
                                             .text_color(cx.theme().danger)
-                                            .child(if expanded {
-                                                err.clone()
-                                            } else {
-                                                summary
-                                            }),
+                                            .child(if expanded { err.clone() } else { summary }),
                                     )
                                     .when(has_more, |row| {
                                         row.child(
@@ -1468,20 +1567,15 @@ fn render_queue_task_card(
                                             .outline()
                                             .xsmall()
                                             .label(if expanded {
-                                                "Hide Details"
+                                                state.t("queue-hide-details")
                                             } else {
-                                                "Full Error"
+                                                state.t("queue-full-error")
                                             })
                                             .on_click(move |_, _, cx| {
                                                 v_err_toggle.update(cx, |app, cx| {
-                                                    if !app
-                                                        .state
-                                                        .expanded_queue_errors
-                                                        .remove(&tid)
+                                                    if !app.state.expanded_queue_errors.remove(&tid)
                                                     {
-                                                        app.state
-                                                            .expanded_queue_errors
-                                                            .insert(tid);
+                                                        app.state.expanded_queue_errors.insert(tid);
                                                     }
                                                     cx.notify();
                                                 });
@@ -1494,7 +1588,7 @@ fn render_queue_task_card(
                                     div()
                                         .text_xs()
                                         .text_color(cx.theme().muted_foreground)
-                                        .child("Chocolatey.Chocolatey disables WinGet in-place upgrades (0x8A150114). Click 'Upgrade via Choco' to update safely using Chocolatey itself, or 'Ignore in WinGet' to mute this WinGet prompt."),
+                                        .child(state.t("queue-choco-conflict-note")),
                                 )
                             })
                             .when(is_tech_mismatch, |b| {
@@ -1502,7 +1596,7 @@ fn render_queue_task_card(
                                     div()
                                         .text_xs()
                                         .text_color(cx.theme().muted_foreground)
-                                        .child("Clean Upgrade removes the previous installer first and installs the new release cleanly. Your app settings & %AppData% files are preserved (leftover cleanup is skipped)."),
+                                        .child(state.t("queue-clean-upgrade-note")),
                                 )
                             }),
                     )
