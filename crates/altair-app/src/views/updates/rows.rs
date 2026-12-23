@@ -18,10 +18,7 @@ fn build_update_row_menu(
     app: &InstalledApp,
     pkg_id: &str,
     avail: &str,
-    avail_disp: &str,
     eff_src: PackageSourceKind,
-    is_self_altair: bool,
-    expanded_notes: bool,
     view: &Entity<AltairApp>,
     lbl_update: String,
     lbl_notes: String,
@@ -171,13 +168,11 @@ pub(super) fn render_update_rows(
             let app_menu_overflow = app.clone();
             let pkg_menu_overflow = pkg_id.clone();
             let avail_menu_overflow = avail.clone();
-            let avail_disp_overflow = avail_v.clone();
             let view_menu_overflow = view.clone();
 
             let app_menu_ctx = app.clone();
             let pkg_menu_ctx = pkg_id.clone();
             let avail_menu_ctx = avail.clone();
-            let avail_disp_ctx = avail_v.clone();
             let view_menu_ctx = view.clone();
 
             let lbl_upd_menu = if is_self_altair {
@@ -462,16 +457,13 @@ pub(super) fn render_update_rows(
                                                     &app_menu_overflow,
                                                     &pkg_menu_overflow,
                                                     &avail_menu_overflow,
-                                                    &avail_disp_overflow,
                                                     eff_src,
-                                                    is_self_altair,
-                                                    expanded_notes,
                                                     &view_menu_overflow,
-                                                    menu_lbls_overflow.0,
-                                                    menu_lbls_overflow.1,
-                                                    menu_lbls_overflow.2,
-                                                    menu_lbls_overflow.3,
-                                                    menu_lbls_overflow.4,
+                                                    menu_lbls_overflow.0.clone(),
+                                                    menu_lbls_overflow.1.clone(),
+                                                    menu_lbls_overflow.2.clone(),
+                                                    menu_lbls_overflow.3.clone(),
+                                                    menu_lbls_overflow.4.clone(),
                                                 )
                                             },
                                         )),
@@ -501,16 +493,13 @@ pub(super) fn render_update_rows(
                         &app_menu_ctx,
                         &pkg_menu_ctx,
                         &avail_menu_ctx,
-                        &avail_disp_ctx,
                         eff_src,
-                        is_self_altair,
-                        expanded_notes,
                         &view_menu_ctx,
-                        menu_lbls_ctx.0,
-                        menu_lbls_ctx.1,
-                        menu_lbls_ctx.2,
-                        menu_lbls_ctx.3,
-                        menu_lbls_ctx.4,
+                        menu_lbls_ctx.0.clone(),
+                        menu_lbls_ctx.1.clone(),
+                        menu_lbls_ctx.2.clone(),
+                        menu_lbls_ctx.3.clone(),
+                        menu_lbls_ctx.4.clone(),
                     )
                 })
         }))
