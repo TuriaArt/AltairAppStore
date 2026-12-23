@@ -110,6 +110,7 @@ pub fn render_about(state: &AltairState, view: Entity<AltairApp>, cx: &App) -> A
                                 ),
                         )
                         .child(render_self_update_actions(
+                            state,
                             &state.self_update,
                             channel,
                             state.pending_self_update_after_queue,
