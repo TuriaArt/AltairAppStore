@@ -1,9 +1,9 @@
 use crate::app::AltairApp;
-use crate::state::AltairState;
 use crate::components::{
     active_task_pill, badge_pill, installed_app_icon_with_cache, overflow_menu_button,
     selectable_hover_row,
 };
+use crate::state::AltairState;
 use altair_core::{CardDensity, InstallScope, InstalledApp, PackageSourceKind, QueueTask};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -91,7 +91,10 @@ fn build_library_row_menu(
         let lbl = if avail_v.is_empty() {
             state.t("lib-menu-update-app")
         } else {
-            state.tf("upd-menu-update-to", &[("version", avail_v.as_str().into())])
+            state.tf(
+                "upd-menu-update-to",
+                &[("version", avail_v.as_str().into())],
+            )
         };
         menu = menu.item(PopupMenuItem::new(lbl).icon(IconName::ArrowUp).on_click(
             move |_, window, cx| {
