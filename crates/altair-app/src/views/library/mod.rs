@@ -40,7 +40,7 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
         .w_full()
         .when(state.scanning_inventory, |this| {
             this.child(loading_banner(
-                "Scanning WinGet, Scoop, Chocolatey, enabled dev tools, and Windows Registry...",
+                &state.t("lib-scan-banner"),
                 cx,
             ))
         })
@@ -109,7 +109,7 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                 .small()
                                 .icon(IconName::Download)
                                 .label(state.t("library-export-bundle"))
-                                .tooltip("Save your installed apps as a shareable .toml snapshot")
+                                .tooltip(state.t("lib-snap-hint"))
                                 .on_click(move |_, window, cx| {
                                     v_export.update(cx, |app, cx| {
                                         app.export_pc_bundle(false, window, cx)
@@ -121,8 +121,8 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                 .outline()
                                 .small()
                                 .icon(IconName::FileCode)
-                                .label("WinGet JSON")
-                                .tooltip("Export detected WinGet apps as a native winget import JSON file")
+                                .label(state.t("lib-wgjson"))
+                                .tooltip(state.t("lib-wgjson-hint"))
                                 .on_click(move |_, window, cx| {
                                     v_export_wg.update(cx, |app, cx| {
                                         app.export_winget_json(false, window, cx)
@@ -134,8 +134,8 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                 .outline()
                                 .small()
                                 .icon(IconName::Terminal)
-                                .label(".ps1 Script")
-                                .tooltip("Export a standalone PowerShell bootstrap install script")
+                                .label(state.t("lib-ps1"))
+                                .tooltip(state.t("lib-psscript-hint"))
                                 .on_click(move |_, window, cx| {
                                     v_export_ps1.update(cx, |app, cx| {
                                         app.export_powershell_script(false, window, cx)
@@ -149,9 +149,7 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                 .icon(IconName::RefreshCw)
                                 .disabled(state.scanning_inventory)
                                 .label(state.t("library-rescan"))
-                                .tooltip(
-                                    "Rescan Windows Registry, WinGet, Scoop, Chocolatey, and enabled dev tools (F5)",
-                                )
+                                .tooltip(state.t("lib-rescan-hint"))
                                 .on_click(move |_, _, cx| {
                                     v_rescan.update(cx, |app, cx| {
                                         app.refresh_installed_inventory(true, cx)
@@ -172,40 +170,46 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                         .gap_2()
                         .flex_wrap()
                         .child(lib_filter_chip(
-                            "All",
-                            "Show all detected installed Windows apps",
+                            &state.t("lib-chip-all"),
+                            &state.t("lib-chip-all-hint"),
                             LibraryFilter::All,
                             state,
                             view.clone(),
                             cx,
                         ))
                         .child(lib_filter_chip(
-                            &format!("★ Favorites ({})", state.favorite_count()),
-                            "Show your starred favorite apps",
+                            &state.tf(
+                                "lib-chip-fav",
+                                &[(
+                                    "count",
+                                    altair_core::FluentValue::from(state.favorite_count() as i64),
+                                )],
+                            ),
+                            &state.t("lib-chip-fav-hint"),
                             LibraryFilter::Favorites,
                             state,
                             view.clone(),
                             cx,
                         ))
                         .child(lib_filter_chip(
-                            "Managed",
-                            "Apps managed by WinGet, Scoop, Chocolatey, GitHub, or enabled global dev tools",
+                            &state.t("lib-chip-managed"),
+                            &state.t("lib-chip-managed-hint"),
                             LibraryFilter::Managed,
                             state,
                             view.clone(),
                             cx,
                         ))
                         .child(lib_filter_chip(
-                            "Unmanaged / Adoptable",
-                            "Apps found in Windows Registry without package-manager tracking",
+                            &state.t("lib-chip-unmanaged"),
+                            &state.t("lib-chip-unmanaged-hint"),
                             LibraryFilter::Unmanaged,
                             state,
                             view.clone(),
                             cx,
                         ))
                         .child(lib_filter_chip(
-                            "Pinned",
-                            "Apps pinned so automatic updates are skipped",
+                            &state.t("lib-chip-pinned"),
+                            &state.t("lib-chip-pinned-hint"),
                             LibraryFilter::Pinned,
                             state,
                             view.clone(),
@@ -213,27 +217,39 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                         ))
                         .child(lib_filter_chip(
                             &if exclusion_count > 0 {
-                                format!("Ignore List ({exclusion_count})")
+                                state.tf(
+                                    "lib-chip-ignored-count",
+                                    &[(
+                                        "count",
+                                        altair_core::FluentValue::from(exclusion_count as i64),
+                                    )],
+                                )
                             } else {
-                                "Ignore List".to_string()
+                                state.t("lib-chip-ignored")
                             },
-                            "Manage ignored applications and skipped update versions",
+                            &state.t("lib-chip-ignored-hint"),
                             LibraryFilter::Ignored,
                             state,
                             view.clone(),
                             cx,
                         ))
                         .child(lib_filter_chip(
-                            "Self-Updating",
-                            "Apps that update themselves (e.g., Discord, VS Code)",
+                            &state.t("lib-chip-selfupd"),
+                            &state.t("lib-chip-selfupd-hint"),
                             LibraryFilter::SelfUpdating,
                             state,
                             view.clone(),
                             cx,
                         ))
                         .child(lib_filter_chip(
-                            &format!("Duplicates ({dup_group_count})"),
-                            "Inspect duplicate installs (Setup vs Portable, different versions, folders, or scopes) and safely remove unwanted copies",
+                            &state.tf(
+                                "lib-chip-dupes",
+                                &[(
+                                    "count",
+                                    altair_core::FluentValue::from(dup_group_count as i64),
+                                )],
+                            ),
+                            &state.t("lib-chip-dupes-hint"),
                             LibraryFilter::Duplicates,
                             state,
                             view.clone(),
@@ -245,18 +261,18 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                     [
                                         (
                                             SourceScopeFilter::All,
-                                            "All Ecosystems",
-                                            "Include both Desktop/Store apps and Global Dev Tools",
+                                            state.t("lib-scope-all"),
+                                            state.t("lib-scope-all-hint"),
                                         ),
                                         (
                                             SourceScopeFilter::Desktop,
-                                            "Desktop & Store",
-                                            "Show WinGet, Microsoft Store, Scoop, Chocolatey, GitHub, and Registry apps",
+                                            state.t("lib-scope-desktop"),
+                                            state.t("lib-scope-desktop-hint"),
                                         ),
                                         (
                                             SourceScopeFilter::DevTools,
-                                            "Dev Tools",
-                                            "Show global npm, pipx, uv, .NET, Cargo, PSGallery, Bun, pip, and vcpkg tools",
+                                            state.t("lib-scope-devtools"),
+                                            state.t("lib-scope-devtools-hint"),
                                         ),
                                     ]
                                     .into_iter()
@@ -264,10 +280,10 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                         let v_sc = view.clone();
                                         filter_chip_with_hint(
                                             &format!("lib-scope-{scope_f:?}"),
-                                            lbl,
+                                            &lbl,
                                             state.library_scope_filter == scope_f,
                                             None,
-                                            Some(hint),
+                                            Some(&hint),
                                             cx,
                                             move |_, cx| {
                                                 v_sc.update(cx, |app, cx| {
@@ -297,7 +313,10 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                             .flex_wrap()
                             .items_center()
                             .child(badge_pill(
-                                &format!("{count} selected"),
+                                &state.tf(
+                                    "lib-count-selected",
+                                    &[("count", altair_core::FluentValue::from(count as i64))],
+                                ),
                                 cx.theme().primary,
                                 cx.theme().primary.opacity(0.16),
                             ))
@@ -305,8 +324,8 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                 Button::new("lib-sel-upd")
                                     .primary()
                                     .xsmall()
-                                    .label("Update Selected")
-                                    .tooltip("Queue updates for all selected apps")
+                                    .label(state.t("lib-update-sel"))
+                                    .tooltip(state.t("lib-update-sel-hint"))
                                     .on_click(move |_, window, cx| {
                                         v_bupd.update(cx, |app, cx| {
                                             app.enqueue_selected_updates(window, cx)
@@ -317,8 +336,8 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                 Button::new("lib-sel-export")
                                     .outline()
                                     .xsmall()
-                                    .label("Export Selected")
-                                    .tooltip("Export only checked apps into a custom .toml bundle")
+                                    .label(state.t("lib-export-sel"))
+                                    .tooltip(state.t("lib-export-sel-hint"))
                                     .on_click(move |_, window, cx| {
                                         v_bexp.update(cx, |app, cx| {
                                             app.export_pc_bundle(true, window, cx)
@@ -329,8 +348,8 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                 Button::new("lib-sel-wg")
                                     .outline()
                                     .small()
-                                    .label("WinGet JSON")
-                                    .tooltip("Export selected WinGet apps as a native winget import JSON")
+                                    .label(state.t("lib-wgjson"))
+                                    .tooltip(state.t("lib-export-wgjson-hint"))
                                     .on_click(move |_, window, cx| {
                                         v_bexp_wg.update(cx, |app, cx| {
                                             app.export_winget_json(true, window, cx)
@@ -341,8 +360,8 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                 Button::new("lib-sel-ps1")
                                     .outline()
                                     .small()
-                                    .label(".ps1 Script")
-                                    .tooltip("Export selected apps as a PowerShell bootstrap script")
+                                    .label(state.t("lib-ps1"))
+                                    .tooltip(state.t("lib-export-ps-hint"))
                                     .on_click(move |_, window, cx| {
                                         v_bexp_ps1.update(cx, |app, cx| {
                                             app.export_powershell_script(true, window, cx)
@@ -353,8 +372,8 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                 Button::new("lib-sel-ign")
                                     .outline()
                                     .small()
-                                    .label("Ignore Selected")
-                                    .tooltip("Add selected apps to the Updates ignore list")
+                                    .label(state.t("lib-ignore-sel"))
+                                    .tooltip(state.t("lib-ignore-sel-hint"))
                                     .on_click(move |_, _window, cx| {
                                         v_bign.update(cx, |app, cx| {
                                             app.ignore_selected_library(cx)
@@ -366,8 +385,8 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                     .danger()
                                     .outline()
                                     .small()
-                                    .label("Uninstall Selected")
-                                    .tooltip("Queue uninstalls for all selected apps")
+                                    .label(state.t("lib-uninstall-sel"))
+                                    .tooltip(state.t("lib-uninstall-sel-hint"))
                                     .on_click(move |_, window, cx| {
                                         v_buninst.update(cx, |app, cx| {
                                             app.enqueue_selected_uninstalls(window, cx)
@@ -378,8 +397,8 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                 Button::new("lib-sel-clear")
                                     .outline()
                                     .small()
-                                    .label("Clear")
-                                    .tooltip("Clear current selection")
+                                    .label(state.t("settings-btn-clear-path"))
+                                    .tooltip(state.t("lib-clear-sel-hint"))
                                     .on_click(move |_, _, cx| {
                                         v_clr.update(cx, |app, cx| {
                                             app.state.selected_library_ids.clear();
@@ -472,8 +491,8 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                                 Button::new("clean-safe-only")
                                                     .outline()
                                                     .small()
-                                                    .label("Safe Only")
-                                                    .tooltip("Select only folders classified Safe to Remove")
+                                                    .label(state.t("lib-safe-only"))
+                                                    .tooltip(state.t("lib-safe-only-hint"))
                                                     .on_click(move |_, _, cx| {
                                                         v_safe.update(cx, |app, cx| {
                                                             app.select_safe_leftovers_only(cx)
@@ -484,7 +503,7 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                                 Button::new("clean-sel-all")
                                                     .outline()
                                                     .small()
-                                                    .label("Select Removable")
+                                                    .label(state.t("lib-select-removable"))
                                                     .on_click(move |_, _, cx| {
                                                         v_all.update(cx, |app, cx| {
                                                             app.select_all_leftovers(true, cx)
@@ -495,7 +514,7 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                                 Button::new("clean-sel-none")
                                                     .outline()
                                                     .small()
-                                                    .label("Uncheck All")
+                                                    .label(state.t("lib-uncheck-all"))
                                                     .on_click(move |_, _, cx| {
                                                         v_none.update(cx, |app, cx| {
                                                             app.select_all_leftovers(false, cx)
@@ -506,7 +525,7 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                                 Button::new("clean-dismiss")
                                                     .outline()
                                                     .small()
-                                                    .label("Dismiss")
+                                                    .label(state.t("lib-dismiss"))
                                                     .on_click(move |_, _, cx| {
                                                         v_close.update(cx, |app, cx| {
                                                             app.state.cleanup_preview = None;
@@ -520,8 +539,22 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                                         .danger()
                                                         .small()
                                                         .icon(IconName::Trash)
-                                                        .label(format!(
-                                                            "Delete Selected ({selected_count} • {selected_mb:.2} MB)"
+                                                        .label(state.tf(
+                                                            "lib-delete-sel",
+                                                            &[
+                                                                (
+                                                                    "count",
+                                                                    altair_core::FluentValue::from(
+                                                                        selected_count as i64,
+                                                                    ),
+                                                                ),
+                                                                (
+                                                                    "size",
+                                                                    altair_core::FluentValue::from(
+                                                                        format!("{selected_mb:.2}"),
+                                                                    ),
+                                                                ),
+                                                            ],
                                                         ))
                                                         .on_click(move |_, window, cx| {
                                                             v_clean.update(cx, |app, cx| {
@@ -653,8 +686,8 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                             .ghost()
                                             .xsmall()
                                             .icon(IconName::FolderOpen)
-                                            .label("Open")
-                                            .tooltip("Inspect this folder in File Explorer")
+                                            .label(state.t("lib-open"))
+                                            .tooltip(state.t("lib-open-hint"))
                                             .on_click(move |_, _, cx| {
                                                 cx.open_with_system(&open_path);
                                             }),
@@ -875,55 +908,65 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                 ));
                             } else if row_has_footer && row_idx == row_visible {
                                 let v_show_more = view_ent.clone();
-                                let footer_el = div()
-                                    .id("lib-vrow-footer")
-                                    .w_full()
-                                    .pt_1()
-                                    .child(
-                                        h_flex()
-                                            .justify_between()
-                                            .items_center()
-                                            .px_4()
-                                            .py_2p5()
-                                            .rounded(px(10.0))
-                                            .bg(cx.theme().popover)
-                                            .border_1()
-                                            .border_color(cx.theme().border)
-                                            .child(
-                                                div()
-                                                    .text_xs()
-                                                    .text_color(cx.theme().muted_foreground)
-                                                    .child(format!(
-                                                        "Showing {row_visible} of {row_total} matching installed apps"
-                                                    )),
-                                            )
-                                            .child(
-                                                Button::new("lib-toggle-show-all")
-                                                    .outline()
-                                                    .xsmall()
-                                                    .label(if row_show_all {
-                                                        state.t("library-collapse")
-                                                    } else {
-                                                        state.tf(
-                                                            "library-show-all",
-                                                            &[(
-                                                                "count",
-                                                                altair_core::FluentValue::from(
-                                                                    row_total as i64,
-                                                                ),
-                                                            )],
-                                                        )
-                                                    })
-                                                    .tooltip("Toggle showing all installed applications beyond the initial 150 rows")
-                                                    .on_click(move |_, _, cx| {
-                                                        v_show_more.update(cx, |app, cx| {
-                                                            app.state.library_show_all =
-                                                                !app.state.library_show_all;
-                                                            cx.notify();
-                                                        });
-                                                    }),
-                                            ),
-                                    );
+                                let footer_el = div().id("lib-vrow-footer").w_full().pt_1().child(
+                                    h_flex()
+                                        .justify_between()
+                                        .items_center()
+                                        .px_4()
+                                        .py_2p5()
+                                        .rounded(px(10.0))
+                                        .bg(cx.theme().popover)
+                                        .border_1()
+                                        .border_color(cx.theme().border)
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .text_color(cx.theme().muted_foreground)
+                                                .child(state.tf(
+                                                    "lib-showing",
+                                                    &[
+                                                        (
+                                                            "visible",
+                                                            altair_core::FluentValue::from(
+                                                                row_visible as i64,
+                                                            ),
+                                                        ),
+                                                        (
+                                                            "total",
+                                                            altair_core::FluentValue::from(
+                                                                row_total as i64,
+                                                            ),
+                                                        ),
+                                                    ],
+                                                )),
+                                        )
+                                        .child(
+                                            Button::new("lib-toggle-show-all")
+                                                .outline()
+                                                .xsmall()
+                                                .label(if row_show_all {
+                                                    state.t("library-collapse")
+                                                } else {
+                                                    state.tf(
+                                                        "library-show-all",
+                                                        &[(
+                                                            "count",
+                                                            altair_core::FluentValue::from(
+                                                                row_total as i64,
+                                                            ),
+                                                        )],
+                                                    )
+                                                })
+                                                .tooltip(state.t("lib-showall-hint"))
+                                                .on_click(move |_, _, cx| {
+                                                    v_show_more.update(cx, |app, cx| {
+                                                        app.state.library_show_all =
+                                                            !app.state.library_show_all;
+                                                        cx.notify();
+                                                    });
+                                                }),
+                                        ),
+                                );
                                 rows.push(attach_smooth_scroll(
                                     footer_el,
                                     "lib-smooth-scroll",
@@ -1006,7 +1049,15 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                             .primary()
                                             .xsmall()
                                             .icon(IconName::Download)
-                                            .label(format!("Install Missing ({missing_n})"))
+                                            .label(state.tf(
+                                                "lib-install-missing",
+                                                &[(
+                                                    "count",
+                                                    altair_core::FluentValue::from(
+                                                        missing_n as i64,
+                                                    ),
+                                                )],
+                                            ))
                                             .on_click(move |_, window, cx| {
                                                 v_inst_all.update(cx, |app, cx| {
                                                     app.install_missing_favorites(window, cx);
@@ -1064,7 +1115,7 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                             )))
                                             .outline()
                                             .xsmall()
-                                            .label("Install")
+                                            .label(state.t("lib-install"))
                                             .on_click(move |_, window, cx| {
                                                 if let (Some(s), Some(p)) = (src, pkg.clone()) {
                                                     let sl = slug.clone();
@@ -1094,52 +1145,52 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
     } else if state.library_filter == LibraryFilter::All && dup_group_count > 0 {
         let v_go_dups = view.clone();
         Some(
-                div()
-                    .px_4()
-                    .py_2p5()
-                    .rounded(px(10.0))
-                    .bg(cx.theme().warning.opacity(0.10))
-                    .border_1()
-                    .border_color(cx.theme().warning.opacity(0.45))
-                    .child(
-                        h_flex()
-                            .justify_between()
-                            .items_center()
-                            .flex_wrap()
-                            .gap_2()
-                            .child(
-                                h_flex()
-                                    .gap_2()
-                                    .items_center()
-                                    .child(badge_pill(
-                                        &format!("{dup_group_count} Duplicate(s)"),
-                                        cx.theme().warning,
-                                        cx.theme().warning.opacity(0.18),
-                                    ))
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .text_color(cx.theme().foreground)
-                                            .child("Duplicate app copies detected (different versions, Setup vs Portable, or User vs All-Users scopes). Review before cleaning up."),
-                                    ),
-                            )
-                            .child(
-                                Button::new("lib-open-dups")
-                                    .outline()
-                                    .small()
-                                    .icon(IconName::Layers)
-                                    .label("Review Duplicates")
-                                    .tooltip("Inspect duplicate installations and keep only the copy you want")
-                                    .on_click(move |_, _, cx| {
-                                        v_go_dups.update(cx, |app, cx| {
-                                            app.state.library_filter = LibraryFilter::Duplicates;
-                                            cx.notify();
-                                        });
-                                    }),
-                            ),
-                    )
-                    .into_any_element(),
-            )
+            div()
+                .px_4()
+                .py_2p5()
+                .rounded(px(10.0))
+                .bg(cx.theme().warning.opacity(0.10))
+                .border_1()
+                .border_color(cx.theme().warning.opacity(0.45))
+                .child(
+                    h_flex()
+                        .justify_between()
+                        .items_center()
+                        .flex_wrap()
+                        .gap_2()
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .items_center()
+                                .child(badge_pill(
+                                    &format!("{dup_group_count} Duplicate(s)"),
+                                    cx.theme().warning,
+                                    cx.theme().warning.opacity(0.18),
+                                ))
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(cx.theme().foreground)
+                                        .child(state.t("lib-dup-banner")),
+                                ),
+                        )
+                        .child(
+                            Button::new("lib-open-dups")
+                                .outline()
+                                .small()
+                                .icon(IconName::Layers)
+                                .label(state.t("lib-review-dupes"))
+                                .tooltip(state.t("lib-review-dupes-hint"))
+                                .on_click(move |_, _, cx| {
+                                    v_go_dups.update(cx, |app, cx| {
+                                        app.state.library_filter = LibraryFilter::Duplicates;
+                                        cx.notify();
+                                    });
+                                }),
+                        ),
+                )
+                .into_any_element(),
+        )
     } else {
         None
     };
@@ -1212,13 +1263,13 @@ fn render_duplicates_body(
                                                 .text_sm()
                                                 .font_semibold()
                                                 .text_color(cx.theme().foreground)
-                                                .child("Duplicate Installations Advisor & AppData Safety"),
+                                                .child(state.t("lib-dup-advisor")),
                                         )
                                         .child(
                                             div()
                                                 .text_xs()
                                                 .text_color(cx.theme().muted_foreground)
-                                                .child("Choose which copy of each app to keep and whether shared %APPDATA% / user settings stay untouched when removing unwanted copies."),
+                                                .child(state.t("lib-dup-advisor-desc")),
                                         ),
                                 )
                                 .child(
@@ -1228,10 +1279,10 @@ fn render_duplicates_body(
                                         .items_center()
                                         .child(filter_chip_with_hint(
                                             "dup-mode-preserve",
-                                            "Keep AppData & Settings Intact (Recommended)",
+                                            &state.t("lib-dup-preserve"),
                                             preserve,
                                             None,
-                                            Some("Recommended: uninstalls the unwanted program binary only and skips deleting %APPDATA% / %LOCALAPPDATA% user settings needed by your kept copy"),
+                                            Some(&state.t("lib-dup-preserve-hint")),
                                             cx,
                                             move |_, cx| {
                                                 v_keep_data.update(cx, |app, cx| {
@@ -1242,10 +1293,10 @@ fn render_duplicates_body(
                                         ))
                                         .child(filter_chip_with_hint(
                                             "dup-mode-clean",
-                                            "Scan & Review Leftovers After Uninstall",
+                                            &state.t("lib-dup-scan"),
                                             !preserve,
                                             None,
-                                            Some("Runs Clean Uninstall leftover scan after non-admin removals, cross-checking the surviving kept copy so shared folders are marked SharedCaution"),
+                                            Some(&state.t("lib-dup-scan-hint")),
                                             cx,
                                             move |_, cx| {
                                                 v_scan_leftovers.update(cx, |app, cx| {
@@ -1341,8 +1392,8 @@ fn render_duplicates_body(
                                     Button::new(SharedString::from(format!("dup-dismiss-{g_idx}")))
                                         .outline()
                                         .small()
-                                        .label("Not Duplicates")
-                                        .tooltip("Dismiss this group for the current session if these are separate apps")
+                                        .label(state.t("lib-not-dupes"))
+                                        .tooltip(state.t("lib-not-dupes-hint"))
                                         .on_click(move |_, _, cx| {
                                             v_dismiss.update(cx, |app, cx| {
                                                 app.dismiss_duplicate_group(&gk_dismiss, cx);
@@ -1453,8 +1504,8 @@ fn render_duplicates_body(
                                                     )))
                                                     .outline()
                                                     .small()
-                                                    .label("Details")
-                                                    .tooltip("Inspect this copy's package info, source, and options")
+                                                    .label(state.t("discover-details"))
+                                                    .tooltip(state.t("lib-dup-details-hint"))
                                                     .on_click(move |_, _, cx| {
                                                         let inst = app_for_det.clone();
                                                         v_det.update(cx, |this, cx| {
