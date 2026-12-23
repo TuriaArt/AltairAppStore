@@ -1033,8 +1033,7 @@ pub fn render_updates(
                                         .label(state.t("upd-policy-settings"))
                                         .on_click(move |_, _, cx| {
                                             v_open_set.update(cx, |app, cx| {
-                                                app.state.settings_tab =
-                                                    SettingsTab::UpdatesGuards;
+                                                app.state.settings_tab = SettingsTab::UpdatesGuards;
                                                 app.navigate(Screen::Settings, cx);
                                             });
                                         }),
@@ -1133,168 +1132,173 @@ pub fn render_updates(
         let v_health_settings = view.clone();
 
         Some(
-                div()
-                    .px_4()
-                    .py_2p5()
-                    .rounded(px(12.0))
-                    .bg(cx.theme().popover)
-                    .border_1()
-                    .border_color(border_color)
-                    .child(
-                        v_flex()
-                            .gap_2p5()
-                            .child(
-                                h_flex()
-                                    .justify_between()
-                                    .items_center()
-                                    .flex_wrap()
-                                    .gap_2()
-                                    .child(
-                                        h_flex()
-                                            .gap_2()
-                                            .items_center()
-                                            .flex_wrap()
-                                            .child(
-                                                div()
-                                                    .w(px(8.0))
-                                                    .h(px(8.0))
-                                                    .rounded_full()
-                                                    .bg(status_color),
-                                            )
-                                            .child(
-                                                div()
-                                                    .text_xs()
-                                                    .font_semibold()
-                                                    .text_color(cx.theme().foreground)
-                                                    .child(format!(
-                                                        "Package source health · {} providers checked",
-                                                        checked_entries.len()
-                                                    )),
-                                            )
-                                            .child(badge_pill(
-                                                &status_text,
-                                                status_color,
-                                                status_color.opacity(0.14),
-                                            ))
-                                            .when(disabled_entries_count > 0, |this| {
-                                                this.child(badge_pill(
-                                                    &format!("{disabled_entries_count} disabled"),
-                                                    cx.theme().muted_foreground,
-                                                    cx.theme().secondary,
-                                                ))
-                                            })
-                                            .when(failed_entries_count > 0, |this| {
-                                                this.child(
-                                                    div()
-                                                        .text_xs()
-                                                        .text_color(cx.theme().muted_foreground)
-                                                        .child(state.t("upd-health-preserved")),
-                                                )
-                                            }),
-                                    )
-                                    .child(
-                                        h_flex()
-                                            .gap_1p5()
-                                            .items_center()
-                                            .when(failed_entries_count > 0, |this| {
-                                                this.child(
-                                                    Button::new("upd-health-rescan")
-                                                        .outline()
-                                                        .xsmall()
-                                                        .icon(IconName::RefreshCw)
-                                                        .disabled(state.scanning_inventory)
-                                                        .label(state.t("upd-health-rescan"))
-                                                        .on_click(move |_, _, cx| {
-                                                            v_rescan_health.update(cx, |app, cx| {
-                                                                app.refresh_installed_inventory(
-                                                                    true, cx,
-                                                                );
-                                                            });
-                                                        }),
-                                                )
-                                            })
-                                            .child(
-                                                Button::new("upd-health-toggle")
-                                                    .outline()
-                                                    .xsmall()
-                                                    .icon(if expanded {
-                                                        IconName::ChevronDown
-                                                    } else {
-                                                        IconName::ChevronRight
-                                                    })
-                                                    .label(if expanded {
-                                                        "Hide details"
-                                                    } else {
-                                                        "View details"
-                                                    })
-                                                    .on_click(move |_, _, cx| {
-                                                        v_toggle_health.update(cx, |app, cx| {
-                                                            app.state.updates_health_expanded =
-                                                                !app.state.updates_health_expanded;
-                                                            cx.notify();
-                                                        });
-                                                    }),
-                                            ),
-                                    ),
-                            )
-                            .when(expanded, |this| {
-                                this.child(
-                                    v_flex()
+            div()
+                .px_4()
+                .py_2p5()
+                .rounded(px(12.0))
+                .bg(cx.theme().popover)
+                .border_1()
+                .border_color(border_color)
+                .child(
+                    v_flex()
+                        .gap_2p5()
+                        .child(
+                            h_flex()
+                                .justify_between()
+                                .items_center()
+                                .flex_wrap()
+                                .gap_2()
+                                .child(
+                                    h_flex()
                                         .gap_2()
-                                        .pt_1p5()
-                                        .border_t_1()
-                                        .border_color(cx.theme().border.opacity(0.6))
+                                        .items_center()
+                                        .flex_wrap()
                                         .child(
                                             div()
-                                                .grid()
-                                                .grid_cols(grid_cols)
-                                                .gap_2()
-                                                .w_full()
-                                                .children(state.scan_report.providers.iter().map(|entry| {
-                                            let prov_src = entry.source;
-                                            let worst_state = if entry.update_state
-                                                == ProviderHealthState::ScanFailed
-                                                || entry.inventory_state
-                                                    == ProviderHealthState::ScanFailed
-                                            {
-                                                ProviderHealthState::ScanFailed
-                                            } else if entry.update_state
-                                                == ProviderHealthState::OfflineSkipped
-                                                || entry.inventory_state
-                                                    == ProviderHealthState::OfflineSkipped
-                                            {
-                                                ProviderHealthState::OfflineSkipped
-                                            } else if entry.update_state
-                                                == ProviderHealthState::Unavailable
-                                                || entry.inventory_state
-                                                    == ProviderHealthState::Unavailable
-                                            {
-                                                ProviderHealthState::Unavailable
-                                            } else if entry.inventory_state
-                                                == ProviderHealthState::Disabled
-                                            {
-                                                ProviderHealthState::Disabled
-                                            } else {
-                                                entry.update_state
-                                            };
-                                            let badge_color = match worst_state {
-                                                ProviderHealthState::Ready => cx.theme().success,
-                                                ProviderHealthState::ScanFailed => cx.theme().danger,
-                                                ProviderHealthState::Unavailable
-                                                | ProviderHealthState::OfflineSkipped => {
-                                                    cx.theme().warning
-                                                }
-                                                ProviderHealthState::Disabled
-                                                | ProviderHealthState::NotScanned => {
-                                                    cx.theme().muted_foreground
-                                                }
-                                            };
-                                            let time_part = entry
-                                                .last_checked_hms
-                                                .as_deref()
-                                                .map(|t| format!(" • Checked {t}"))
-                                                .unwrap_or_default();
-                                            let detail_line = entry
+                                                .w(px(8.0))
+                                                .h(px(8.0))
+                                                .rounded_full()
+                                                .bg(status_color),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .font_semibold()
+                                                .text_color(cx.theme().foreground)
+                                                .child(format!(
+                                                    "Package source health · {} providers checked",
+                                                    checked_entries.len()
+                                                )),
+                                        )
+                                        .child(badge_pill(
+                                            &status_text,
+                                            status_color,
+                                            status_color.opacity(0.14),
+                                        ))
+                                        .when(disabled_entries_count > 0, |this| {
+                                            this.child(badge_pill(
+                                                &format!("{disabled_entries_count} disabled"),
+                                                cx.theme().muted_foreground,
+                                                cx.theme().secondary,
+                                            ))
+                                        })
+                                        .when(failed_entries_count > 0, |this| {
+                                            this.child(
+                                                div()
+                                                    .text_xs()
+                                                    .text_color(cx.theme().muted_foreground)
+                                                    .child(state.t("upd-health-preserved")),
+                                            )
+                                        }),
+                                )
+                                .child(
+                                    h_flex()
+                                        .gap_1p5()
+                                        .items_center()
+                                        .when(failed_entries_count > 0, |this| {
+                                            this.child(
+                                                Button::new("upd-health-rescan")
+                                                    .outline()
+                                                    .xsmall()
+                                                    .icon(IconName::RefreshCw)
+                                                    .disabled(state.scanning_inventory)
+                                                    .label(state.t("upd-health-rescan"))
+                                                    .on_click(move |_, _, cx| {
+                                                        v_rescan_health.update(cx, |app, cx| {
+                                                            app.refresh_installed_inventory(
+                                                                true, cx,
+                                                            );
+                                                        });
+                                                    }),
+                                            )
+                                        })
+                                        .child(
+                                            Button::new("upd-health-toggle")
+                                                .outline()
+                                                .xsmall()
+                                                .icon(if expanded {
+                                                    IconName::ChevronDown
+                                                } else {
+                                                    IconName::ChevronRight
+                                                })
+                                                .label(if expanded {
+                                                    "Hide details"
+                                                } else {
+                                                    "View details"
+                                                })
+                                                .on_click(move |_, _, cx| {
+                                                    v_toggle_health.update(cx, |app, cx| {
+                                                        app.state.updates_health_expanded =
+                                                            !app.state.updates_health_expanded;
+                                                        cx.notify();
+                                                    });
+                                                }),
+                                        ),
+                                ),
+                        )
+                        .when(expanded, |this| {
+                            this.child(
+                                v_flex()
+                                    .gap_2()
+                                    .pt_1p5()
+                                    .border_t_1()
+                                    .border_color(cx.theme().border.opacity(0.6))
+                                    .child(
+                                        div()
+                                            .grid()
+                                            .grid_cols(grid_cols)
+                                            .gap_2()
+                                            .w_full()
+                                            .children(state.scan_report.providers.iter().map(
+                                                |entry| {
+                                                    let prov_src = entry.source;
+                                                    let worst_state = if entry.update_state
+                                                        == ProviderHealthState::ScanFailed
+                                                        || entry.inventory_state
+                                                            == ProviderHealthState::ScanFailed
+                                                    {
+                                                        ProviderHealthState::ScanFailed
+                                                    } else if entry.update_state
+                                                        == ProviderHealthState::OfflineSkipped
+                                                        || entry.inventory_state
+                                                            == ProviderHealthState::OfflineSkipped
+                                                    {
+                                                        ProviderHealthState::OfflineSkipped
+                                                    } else if entry.update_state
+                                                        == ProviderHealthState::Unavailable
+                                                        || entry.inventory_state
+                                                            == ProviderHealthState::Unavailable
+                                                    {
+                                                        ProviderHealthState::Unavailable
+                                                    } else if entry.inventory_state
+                                                        == ProviderHealthState::Disabled
+                                                    {
+                                                        ProviderHealthState::Disabled
+                                                    } else {
+                                                        entry.update_state
+                                                    };
+                                                    let badge_color = match worst_state {
+                                                        ProviderHealthState::Ready => {
+                                                            cx.theme().success
+                                                        }
+                                                        ProviderHealthState::ScanFailed => {
+                                                            cx.theme().danger
+                                                        }
+                                                        ProviderHealthState::Unavailable
+                                                        | ProviderHealthState::OfflineSkipped => {
+                                                            cx.theme().warning
+                                                        }
+                                                        ProviderHealthState::Disabled
+                                                        | ProviderHealthState::NotScanned => {
+                                                            cx.theme().muted_foreground
+                                                        }
+                                                    };
+                                                    let time_part = entry
+                                                        .last_checked_hms
+                                                        .as_deref()
+                                                        .map(|t| format!(" • Checked {t}"))
+                                                        .unwrap_or_default();
+                                                    let detail_line = entry
                                                 .error_summary
                                                 .clone()
                                                 .unwrap_or_else(|| {
@@ -1303,60 +1307,74 @@ pub fn render_updates(
                                                         entry.inventory_count, entry.update_count
                                                     )
                                                 });
-                                            let retrying = state.retrying_provider == Some(prov_src);
-                                            let can_retry = worst_state
-                                                == ProviderHealthState::ScanFailed
-                                                && prov_src != PackageSourceKind::GitHub;
-                                            let v_retry = view.clone();
+                                                    let retrying =
+                                                        state.retrying_provider == Some(prov_src);
+                                                    let can_retry = worst_state
+                                                        == ProviderHealthState::ScanFailed
+                                                        && prov_src != PackageSourceKind::GitHub;
+                                                    let v_retry = view.clone();
 
-                                            h_flex()
-                                                .w_full()
-                                                .h_full()
-                                                .min_w_0()
-                                                .justify_between()
-                                                .items_center()
-                                                .gap_2()
-                                                .px_3()
-                                                .py_2()
-                                                .rounded(px(8.0))
-                                                .bg(cx.theme().secondary.opacity(0.65))
-                                                .border_1()
-                                                .border_color(cx.theme().border.opacity(0.4))
-                                                .child(
-                                                    v_flex()
-                                                        .flex_1()
+                                                    h_flex()
+                                                        .w_full()
+                                                        .h_full()
                                                         .min_w_0()
-                                                        .gap_0p5()
+                                                        .justify_between()
+                                                        .items_center()
+                                                        .gap_2()
+                                                        .px_3()
+                                                        .py_2()
+                                                        .rounded(px(8.0))
+                                                        .bg(cx.theme().secondary.opacity(0.65))
+                                                        .border_1()
+                                                        .border_color(
+                                                            cx.theme().border.opacity(0.4),
+                                                        )
                                                         .child(
-                                                            h_flex()
-                                                                .gap_1p5()
-                                                                .items_center()
-                                                                .justify_between()
+                                                            v_flex()
+                                                                .flex_1()
                                                                 .min_w_0()
+                                                                .gap_0p5()
+                                                                .child(
+                                                                    h_flex()
+                                                                        .gap_1p5()
+                                                                        .items_center()
+                                                                        .justify_between()
+                                                                        .min_w_0()
+                                                                        .child(
+                                                                            div()
+                                                                                .text_xs()
+                                                                                .font_semibold()
+                                                                                .text_color(
+                                                                                    cx.theme()
+                                                                                        .foreground,
+                                                                                )
+                                                                                .truncate()
+                                                                                .child(
+                                                                                    entry
+                                                                                        .label
+                                                                                        .clone(),
+                                                                                ),
+                                                                        )
+                                                                        .child(badge_pill(
+                                                                            worst_state.label(),
+                                                                            badge_color,
+                                                                            badge_color
+                                                                                .opacity(0.16),
+                                                                        )),
+                                                                )
                                                                 .child(
                                                                     div()
                                                                         .text_xs()
-                                                                        .font_semibold()
-                                                                        .text_color(cx.theme().foreground)
+                                                                        .text_color(
+                                                                            cx.theme()
+                                                                                .muted_foreground,
+                                                                        )
                                                                         .truncate()
-                                                                        .child(entry.label.clone()),
-                                                                )
-                                                                .child(badge_pill(
-                                                                    worst_state.label(),
-                                                                    badge_color,
-                                                                    badge_color.opacity(0.16),
-                                                                )),
+                                                                        .child(detail_line),
+                                                                ),
                                                         )
-                                                        .child(
-                                                            div()
-                                                                .text_xs()
-                                                                .text_color(cx.theme().muted_foreground)
-                                                                .truncate()
-                                                                .child(detail_line),
-                                                        ),
-                                                )
-                                                .when(can_retry, |row| {
-                                                    row.child(
+                                                        .when(can_retry, |row| {
+                                                            row.child(
                                                         Button::new(SharedString::from(format!(
                                                             "upd-health-retry-{prov_src:?}"
                                                         )))
@@ -1374,33 +1392,31 @@ pub fn render_updates(
                                                             });
                                                         }),
                                                     )
-                                                })
-                                        })),
-                                        )
-                                        .child(
-                                            h_flex()
-                                                .justify_end()
-                                                .pt_0p5()
-                                                .child(
-                                                    Button::new("upd-health-open-pkgs")
-                                                        .outline()
-                                                        .xsmall()
-                                                        .icon(IconName::Settings)
-                                                        .label(state.t("upd-configure-sources"))
-                                                        .on_click(move |_, _, cx| {
-                                                            v_health_settings.update(cx, |app, cx| {
-                                                                app.state.settings_tab =
-                                                                    SettingsTab::PackagesHooks;
-                                                                app.navigate(Screen::Settings, cx);
-                                                            });
-                                                        }),
-                                                ),
+                                                        })
+                                                },
+                                            )),
+                                    )
+                                    .child(
+                                        h_flex().justify_end().pt_0p5().child(
+                                            Button::new("upd-health-open-pkgs")
+                                                .outline()
+                                                .xsmall()
+                                                .icon(IconName::Settings)
+                                                .label(state.t("upd-configure-sources"))
+                                                .on_click(move |_, _, cx| {
+                                                    v_health_settings.update(cx, |app, cx| {
+                                                        app.state.settings_tab =
+                                                            SettingsTab::PackagesHooks;
+                                                        app.navigate(Screen::Settings, cx);
+                                                    });
+                                                }),
                                         ),
-                                )
-                            }),
-                    )
-                    .into_any_element(),
-            )
+                                    ),
+                            )
+                        }),
+                )
+                .into_any_element(),
+        )
     } else {
         None
     };

@@ -36,15 +36,17 @@ fn build_update_row_menu(
         let p = pkg_id.to_string();
         let n = app.name.clone();
         let v = view.clone();
-        menu = menu.item(PopupMenuItem::new(lbl_update).icon(IconName::ArrowUp).on_click(
-            move |_, window, cx| {
-                let p = p.clone();
-                let n = n.clone();
-                v.update(cx, |this, cx| {
-                    this.enqueue_upgrade_raw(&n, &p, eff_src, window, cx);
-                });
-            },
-        ));
+        menu = menu.item(
+            PopupMenuItem::new(lbl_update)
+                .icon(IconName::ArrowUp)
+                .on_click(move |_, window, cx| {
+                    let p = p.clone();
+                    let n = n.clone();
+                    v.update(cx, |this, cx| {
+                        this.enqueue_upgrade_raw(&n, &p, eff_src, window, cx);
+                    });
+                }),
+        );
     }
 
     // Release Notes
@@ -53,13 +55,13 @@ fn build_update_row_menu(
         let v = view.clone();
         menu = menu.item(
             PopupMenuItem::new(lbl_notes)
-            .icon(IconName::FileText)
-            .on_click(move |_, _, cx| {
-                let p = p.clone();
-                v.update(cx, |this, cx| {
-                    this.toggle_update_notes(&p, cx);
-                });
-            }),
+                .icon(IconName::FileText)
+                .on_click(move |_, _, cx| {
+                    let p = p.clone();
+                    v.update(cx, |this, cx| {
+                        this.toggle_update_notes(&p, cx);
+                    });
+                }),
         );
     }
 
@@ -86,17 +88,15 @@ fn build_update_row_menu(
         let p = pkg_id.to_string();
         let av = avail.to_string();
         let v = view.clone();
-        menu = menu.item(
-            PopupMenuItem::new(lbl_skip)
-                .icon(IconName::Ban)
-                .on_click(move |_, _, cx| {
-                    let p = p.clone();
-                    let av = av.clone();
-                    v.update(cx, |this, cx| {
-                        this.skip_version(&p, &av, cx);
-                    });
-                }),
-        );
+        menu = menu.item(PopupMenuItem::new(lbl_skip).icon(IconName::Ban).on_click(
+            move |_, _, cx| {
+                let p = p.clone();
+                let av = av.clone();
+                v.update(cx, |this, cx| {
+                    this.skip_version(&p, &av, cx);
+                });
+            },
+        ));
     }
 
     // Ignore application
