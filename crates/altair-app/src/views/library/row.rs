@@ -30,6 +30,24 @@ pub(super) struct LibraryRowProps<'a> {
     pub state: &'a AltairState,
 }
 
+#[derive(Clone)]
+struct RowMenuLabels {
+    app_details: String,
+    launch_app: String,
+    update_app: String,
+    update_to: String,
+    remove_fav: String,
+    add_fav: String,
+    unpin: String,
+    pin: String,
+    restore: String,
+    ignore: String,
+    open_folder: String,
+    manage_gh: String,
+    track_gh: String,
+    uninstall: String,
+}
+
 #[allow(clippy::too_many_arguments)]
 fn build_library_row_menu(
     menu: PopupMenu,
@@ -40,7 +58,7 @@ fn build_library_row_menu(
     primary_is_launch: bool,
     linked_github_repo: Option<&str>,
     view: &Entity<AltairApp>,
-    state: &AltairState,
+    labels: &RowMenuLabels,
 ) -> PopupMenu {
     let key = app.effective_package_id().to_string();
     let src = app.source;
@@ -55,7 +73,7 @@ fn build_library_row_menu(
         let inst = app.clone();
         let v = view.clone();
         menu = menu.item(
-            PopupMenuItem::new(state.t("upd-menu-details"))
+            PopupMenuItem::new(labels.app_details.clone())
                 .icon(IconName::Info)
                 .on_click(move |_, _, cx| {
                     let inst = inst.clone();
@@ -72,7 +90,7 @@ fn build_library_row_menu(
         let nm = app.name.clone();
         let v = view.clone();
         menu = menu.item(
-            PopupMenuItem::new(state.t("lib-menu-launch-app"))
+            PopupMenuItem::new(labels.launch_app.clone())
                 .icon(IconName::ExternalLink)
                 .on_click(move |_, window, cx| {
                     let loc = loc.clone();
@@ -90,12 +108,9 @@ fn build_library_row_menu(
         let nm = app.name.clone();
         let v = view.clone();
         let lbl = if avail_v.is_empty() {
-            state.t("lib-menu-update-app")
+            labels.update_app.clone()
         } else {
-            state.tf(
-                "upd-menu-update-to",
-                &[("version", avail_v.as_str().into())],
-            )
+            labels.update_to.clone()
         };
         menu = menu.item(PopupMenuItem::new(lbl).icon(IconName::ArrowUp).on_click(
             move |_, window, cx| {
@@ -114,9 +129,9 @@ fn build_library_row_menu(
         let v = view.clone();
         menu = menu.item(
             PopupMenuItem::new(if favorited {
-                state.t("detail-fav-on-hint")
+                labels.remove_fav.clone()
             } else {
-                state.t("lib-menu-add-fav")
+                labels.add_fav.clone()
             })
             .icon(IconName::Star)
             .on_click(move |_, _, cx| {
@@ -132,9 +147,9 @@ fn build_library_row_menu(
         let v = view.clone();
         menu = menu.item(
             PopupMenuItem::new(if app.is_pinned {
-                state.t("lib-menu-unpin-version")
+                labels.unpin.clone()
             } else {
-                state.t("detail-pin-version")
+                labels.pin.clone()
             })
             .icon(IconName::Bookmark)
             .on_click(move |_, _, cx| {
@@ -150,9 +165,9 @@ fn build_library_row_menu(
         let v = view.clone();
         menu = menu.item(
             PopupMenuItem::new(if app.is_ignored {
-                state.t("lib-menu-restore-updates")
+                labels.restore.clone()
             } else {
-                state.t("detail-ignore")
+                labels.ignore.clone()
             })
             .icon(if app.is_ignored {
                 IconName::Eye
@@ -169,7 +184,7 @@ fn build_library_row_menu(
     // Open Installation Folder
     if let Some(loc) = app.install_location.clone() {
         menu = menu.item(
-            PopupMenuItem::new(state.t("lib-menu-open-folder"))
+            PopupMenuItem::new(labels.open_folder.clone())
                 .icon(IconName::FolderOpen)
                 .on_click(move |_, _, cx| {
                     cx.open_with_system(Path::new(&loc));
@@ -182,9 +197,9 @@ fn build_library_row_menu(
         let inst = app.clone();
         let v = view.clone();
         let label = if linked_github_repo.is_some() {
-            state.t("lib-menu-manage-gh")
+            labels.manage_gh.clone()
         } else {
-            state.t("lib-menu-track-gh")
+            labels.track_gh.clone()
         };
         menu = menu.item(PopupMenuItem::new(label).icon(IconName::Github).on_click(
             move |_, window, cx| {
@@ -210,7 +225,7 @@ fn build_library_row_menu(
         let nm = app.name.clone();
         let v = view.clone();
         menu = menu.separator().item(
-            PopupMenuItem::new(state.t("lib-menu-uninstall"))
+            PopupMenuItem::new(labels.uninstall.clone())
                 .icon(IconName::Trash)
                 .danger()
                 .on_click(move |_, window, cx| {
@@ -272,6 +287,30 @@ pub(super) fn render_library_row(props: LibraryRowProps<'_>, cx: &App) -> impl I
     let menu_app_ctx = app.clone();
     let menu_linked_ctx = linked_github_repo.map(str::to_string);
     let menu_view_ctx = view.clone();
+
+    let menu_labels = RowMenuLabels {
+        app_details: state.t("upd-menu-details"),
+        launch_app: state.t("lib-menu-launch-app"),
+        update_app: state.t("lib-menu-update-app"),
+        update_to: {
+            let av = altair_core::normalize_display_version(
+                app.available_version.as_deref().unwrap_or(""),
+            );
+            state.tf("upd-menu-update-to", &[("version", av.as_str().into())])
+        },
+        remove_fav: state.t("detail-fav-on-hint"),
+        add_fav: state.t("lib-menu-add-fav"),
+        unpin: state.t("lib-menu-unpin-version"),
+        pin: state.t("detail-pin-version"),
+        restore: state.t("lib-menu-restore-updates"),
+        ignore: state.t("detail-ignore"),
+        open_folder: state.t("lib-menu-open-folder"),
+        manage_gh: state.t("lib-menu-manage-gh"),
+        track_gh: state.t("lib-menu-track-gh"),
+        uninstall: state.t("lib-menu-uninstall"),
+    };
+    let menu_labels_ov = menu_labels.clone();
+    let menu_labels_ctx = menu_labels;
 
     selectable_hover_row(row_id, selected, cx)
         .px_4()
@@ -577,7 +616,7 @@ pub(super) fn render_library_row(props: LibraryRowProps<'_>, cx: &App) -> impl I
                                     primary_is_launch,
                                     menu_linked_overflow.as_deref(),
                                     &menu_view_overflow,
-                                    state,
+                                    &menu_labels_ov,
                                 )
                             },
                         )),
@@ -602,7 +641,7 @@ pub(super) fn render_library_row(props: LibraryRowProps<'_>, cx: &App) -> impl I
                 primary_is_launch,
                 menu_linked_ctx.as_deref(),
                 &menu_view_ctx,
-                state,
+                &menu_labels_ctx,
             )
         })
 }
