@@ -902,6 +902,7 @@ pub(super) fn render_detail_tab_body(
     tab_body.into_any_element()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn source_row(
     app: &CatalogApp,
     state: &crate::state::AltairState,
