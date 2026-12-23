@@ -66,7 +66,7 @@ pub fn render_logs(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -> i
                                         .xsmall()
                                         .icon(IconName::ArrowLeft)
                                         .label(state.t("nav-support"))
-                                        .tooltip(state.t("logs-back-hint")),
+                                        .tooltip(state.t("logs-back-hint"))
                                         .on_click(move |_, _, cx| {
                                             v_sup.update(cx, |app, cx| {
                                                 app.navigate(Screen::Support, cx);
@@ -125,7 +125,7 @@ pub fn render_logs(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -> i
                                 .small()
                                 .icon(IconName::Download)
                                 .label(state.t("logs-export"))
-                                .tooltip(state.t("logs-export-hint")),
+                                .tooltip(state.t("logs-export-hint"))
                                 .on_click(move |_, window, cx| {
                                     v_export
                                         .update(cx, |app, cx| app.export_audit_logs(window, cx));
@@ -138,7 +138,7 @@ pub fn render_logs(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -> i
                                 .small()
                                 .icon(IconName::Trash)
                                 .label(state.t("logs-clear"))
-                                .tooltip(state.t("logs-clear-hint")),
+                                .tooltip(state.t("logs-clear-hint"))
                                 .on_click(move |_, _, cx| {
                                     v_clear.update(cx, |app, cx| app.clear_audit_logs(cx));
                                 }),

@@ -255,7 +255,7 @@ pub fn render_about(state: &AltairState, view: Entity<AltairApp>, cx: &App) -> A
                                         .outline()
                                         .icon(IconName::Star)
                                         .label(state.t("tb-star-github"))
-                                        .tooltip(state.t("about-star-gh-hint")),
+                                        .tooltip(state.t("about-star-gh-hint"))
                                         .on_click(|_, _, cx| {
                                             cx.open_url(
                                                 "https://github.com/dcryptoniun/AltairAppStore",
