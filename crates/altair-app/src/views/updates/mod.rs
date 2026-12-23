@@ -74,16 +74,16 @@ pub fn render_updates(
     let can_elevate = !altair_pm::is_running_elevated();
     let failed_count = state.failed_tasks().len();
     let policy_label = if state.settings.update_mode == UpdateMode::Manual {
-        "Manual Only"
+        state.t("upd-policy-manual")
     } else if state.settings.is_auto_update_enabled() {
-        "Silent Auto-Update"
+        state.t("upd-policy-silent")
     } else {
-        "Notify Me"
+        state.t("upd-policy-notify")
     };
     let schedule_label = state.settings.update_schedule.display_label();
     let guards_clear = state.guard_status.is_clear();
     let guard_summary = if guards_clear {
-        "All Clear".to_string()
+        state.t("upd-guards-clear")
     } else {
         state.guard_status.summary_reasons()
     };
@@ -97,7 +97,7 @@ pub fn render_updates(
         .w_full()
         .when(state.scanning_inventory, |this| {
             this.child(loading_banner(
-                "Scanning enabled package managers, global developer tools, and linked GitHub releases...",
+                &state.t("upd-scan-banner"),
                 cx,
             ))
         })
@@ -144,7 +144,7 @@ pub fn render_updates(
                                         .text_xs()
                                         .text_color(cx.theme().muted_foreground)
                                         .child(if all_updates.is_empty() && queued_updates_count > 0 {
-                                            "Active updates move to Activity Queue so you can track live progress without list clutter.".to_string()
+                                            state.t("upd-activity-note")
                                         } else {
                                             state.t("updates-subtitle")
                                         }),
@@ -159,7 +159,7 @@ pub fn render_updates(
                                         .icon(IconName::RefreshCw)
                                         .disabled(state.scanning_inventory)
                                         .label(state.t("updates-check-now"))
-                                        .tooltip("Refresh enabled package managers and dev-tool upgrade lists right now")
+                                        .tooltip(state.t("upd-refresh-hint"))
                                         .on_click(move |_, _, cx| {
                                             v_check.update(cx, |app, cx| {
                                                 app.refresh_installed_inventory(true, cx)
@@ -178,7 +178,7 @@ pub fn render_updates(
                                             .small()
                                             .icon(IconName::Check)
                                             .label(state.t("action-select-all"))
-                                            .tooltip("Select all pending updates for batch update or ignore")
+                                            .tooltip(state.t("upd-selall-hint"))
                                             .on_click(move |_, _, cx| {
                                                 let keys = all_keys.clone();
                                                 v_sel_all.update(cx, |app, cx| {
@@ -202,7 +202,7 @@ pub fn render_updates(
                                                     ),
                                                 )],
                                             ))
-                                            .tooltip("Preview all pending updates (scope, UAC, conflicts) before queueing")
+                                            .tooltip(state.t("upd-preview-hint"))
                                             .on_click(move |_, _, cx| {
                                                 v_all.update(cx, |app, cx| {
                                                     app.open_update_plan_all(cx)
@@ -215,8 +215,16 @@ pub fn render_updates(
                                         Button::new("upd-retry-admin-all")
                                             .outline()
                                             .icon(IconName::ShieldCheck)
-                                            .label(format!("Retry Failed as Admin ({failed_count})"))
-                                            .tooltip("Retry all failed updates sequentially with Administrator privileges")
+                                            .label(state.tf(
+                                                "upd-retry-admin-all",
+                                                &[(
+                                                    "count",
+                                                    altair_core::FluentValue::from(
+                                                        failed_count as i64,
+                                                    ),
+                                                )],
+                                            ))
+                                            .tooltip(state.t("upd-retry-admin-all-hint"))
                                             .on_click(move |_, window, cx| {
                                                 v_admin_all.update(cx, |app, cx| {
                                                     app.retry_all_failed_as_admin(window, cx);
@@ -258,11 +266,17 @@ pub fn render_updates(
                                 ))
                                 .child(badge_pill(
                                     &if !state.is_effective_online() {
-                                        "Offline (Checks Paused)".to_string()
+                                        state.t("upd-offline")
                                     } else if guards_clear {
-                                        "Smart Guards: Clear".to_string()
+                                        state.t("upd-guards-badge-clear")
                                     } else {
-                                        format!("Paused: {guard_summary}")
+                                        state.tf(
+                                            "upd-guards-paused",
+                                            &[(
+                                                "summary",
+                                                altair_core::FluentValue::from(guard_summary),
+                                            )],
+                                        )
                                     },
                                     if !state.is_effective_online() || !guards_clear {
                                         cx.theme().warning
@@ -278,11 +292,32 @@ pub fn render_updates(
                                 .when(skipped_self_count > 0, |this| {
                                     let skipped_list = state.skipped_self_updaters_summary();
                                     let label = if skipped_list.len() == 1 {
-                                        format!("1 self-updater skipped: {}", skipped_list[0])
+                                        state.tf(
+                                            "upd-skip-one",
+                                            &[(
+                                                "name",
+                                                altair_core::FluentValue::from(
+                                                    skipped_list[0].clone(),
+                                                ),
+                                            )],
+                                        )
                                     } else {
-                                        format!(
-                                            "{skipped_self_count} self-updater(s) skipped: {}",
-                                            skipped_list.join(", ")
+                                        state.tf(
+                                            "upd-skip-many",
+                                            &[
+                                                (
+                                                    "count",
+                                                    altair_core::FluentValue::from(
+                                                        skipped_self_count as i64,
+                                                    ),
+                                                ),
+                                                (
+                                                    "names",
+                                                    altair_core::FluentValue::from(
+                                                        skipped_list.join(", "),
+                                                    ),
+                                                ),
+                                            ],
                                         )
                                     };
                                     this.child(badge_pill(
@@ -311,20 +346,36 @@ pub fn render_updates(
                                         let (btn_lbl, tip, is_checking, is_ready) =
                                             match &state.self_update {
                                                 SelfUpdateStatus::Checking => (
-                                                    "Checking Altair...".to_string(),
-                                                    "Checking GitHub Releases for a newer Altair version",
+                                                    state.t("upd-btn-checking"),
+                                                    state.t("upd-tip-checking"),
                                                     true,
                                                     false,
                                                 ),
                                                 SelfUpdateStatus::Downloading { percent, .. } => (
-                                                    format!("Updating Altair ({percent:.0}%)"),
-                                                    "Downloading & verifying Altair update",
+                                                    state.tf(
+                                                        "upd-btn-downloading",
+                                                        &[(
+                                                            "percent",
+                                                            altair_core::FluentValue::from(
+                                                                *percent as i64,
+                                                            ),
+                                                        )],
+                                                    ),
+                                                    state.t("upd-tip-downloading"),
                                                     true,
                                                     false,
                                                 ),
                                                 _ if deferred => (
-                                                    format!("Cancel Auto-Restart ({active_q} queued)"),
-                                                    "Altair update will run automatically after active queue tasks finish — click to cancel",
+                                                    state.tf(
+                                                        "upd-btn-cancel",
+                                                        &[(
+                                                            "count",
+                                                            altair_core::FluentValue::from(
+                                                                active_q as i64,
+                                                            ),
+                                                        )],
+                                                    ),
+                                                    state.t("upd-tip-cancel"),
                                                     false,
                                                     false,
                                                 ),
@@ -332,11 +383,16 @@ pub fn render_updates(
                                                     if is_scoop_channel && active_q > 0 =>
                                                 {
                                                     (
-                                                        format!(
-                                                            "Queue Scoop Update ({})",
-                                                            rel.tag_name
+                                                        state.tf(
+                                                            "upd-btn-queue-scoop",
+                                                            &[(
+                                                                "tag",
+                                                                altair_core::FluentValue::from(
+                                                                    rel.tag_name.clone(),
+                                                                ),
+                                                            )],
                                                         ),
-                                                        "Wait for active queue tasks to finish, then run `scoop update altair` and relaunch",
+                                                        state.t("upd-tip-queue-scoop"),
                                                         false,
                                                         true,
                                                     )
@@ -345,18 +401,31 @@ pub fn render_updates(
                                                     if is_scoop_channel =>
                                                 {
                                                     (
-                                                        format!(
-                                                            "Update Altair {} via Scoop",
-                                                            rel.tag_name
+                                                        state.tf(
+                                                            "upd-btn-scoop",
+                                                            &[(
+                                                                "tag",
+                                                                altair_core::FluentValue::from(
+                                                                    rel.tag_name.clone(),
+                                                                ),
+                                                            )],
                                                         ),
-                                                        "Close Altair, run `scoop update altair`, and relaunch cleanly",
+                                                        state.t("upd-tip-scoop"),
                                                         false,
                                                         true,
                                                     )
                                                 }
                                                 SelfUpdateStatus::Available(rel) => (
-                                                    format!("Download Altair {}", rel.tag_name),
-                                                    "Download and SHA-256 verify Altair's self-update package",
+                                                    state.tf(
+                                                        "upd-btn-download",
+                                                        &[(
+                                                            "tag",
+                                                            altair_core::FluentValue::from(
+                                                                rel.tag_name.clone(),
+                                                            ),
+                                                        )],
+                                                    ),
+                                                    state.t("upd-tip-download"),
                                                     false,
                                                     true,
                                                 ),
@@ -364,23 +433,39 @@ pub fn render_updates(
                                                     if active_q > 0 =>
                                                 {
                                                     (
-                                                        format!("Queue Restart v{}", release.version),
-                                                        "Install verified Altair update & relaunch automatically once active queue tasks finish",
+                                                        state.tf(
+                                                            "upd-btn-queue-restart",
+                                                            &[(
+                                                                "version",
+                                                                altair_core::FluentValue::from(
+                                                                    release.version.clone(),
+                                                                ),
+                                                            )],
+                                                        ),
+                                                        state.t("upd-tip-queue-restart"),
                                                         false,
                                                         true,
                                                     )
                                                 }
                                                 SelfUpdateStatus::ReadyToInstall { release, .. } => (
-                                                    format!("Install Altair v{}", release.version),
-                                                    "Install verified Altair update and relaunch",
+                                                    state.tf(
+                                                        "upd-btn-install",
+                                                        &[(
+                                                            "version",
+                                                            altair_core::FluentValue::from(
+                                                                release.version.clone(),
+                                                            ),
+                                                        )],
+                                                    ),
+                                                    state.t("upd-tip-install"),
                                                     false,
                                                     true,
                                                 ),
                                                 SelfUpdateStatus::UpToDate
                                                 | SelfUpdateStatus::Idle
                                                 | SelfUpdateStatus::Failed(_) => (
-                                                    "Check Altair Update".to_string(),
-                                                    "Check GitHub Releases directly via Altair's SHA-256 self-updater",
+                                                    state.t("upd-btn-check"),
+                                                    state.t("upd-tip-check"),
                                                     false,
                                                     false,
                                                 ),
@@ -434,10 +519,16 @@ pub fn render_updates(
                                             .outline()
                                             .xsmall()
                                             .icon(IconName::EyeOff)
-                                            .label(format!(
-                                                "{suppressed_count} excluded · Manage exclusions"
+                                            .label(state.tf(
+                                                "upd-excluded-manage",
+                                                &[(
+                                                    "count",
+                                                    altair_core::FluentValue::from(
+                                                        suppressed_count as i64,
+                                                    ),
+                                                )],
                                             ))
-                                            .tooltip("Open Library → Ignore List to review or restore ignored apps and skipped versions")
+                                            .tooltip(state.t("upd-excluded-hint"))
                                             .on_click(move |_, _, cx| {
                                                 v_manage_exclusions.update(cx, |app, cx| {
                                                     app.open_ignore_list_in_library(cx);
@@ -458,7 +549,7 @@ pub fn render_updates(
                                         .child(
                                             Switch::new("upd-skip-self")
                                                 .checked(state.settings.auto_ignore_self_updaters)
-                                                .tooltip("Skip self-updating apps (Discord, VS Code, Chrome, etc.) in Updates & auto-updates")
+                                                .tooltip(state.t("upd-skipself-hint"))
                                                 .on_change(move |val, _, cx| {
                                                     let enabled = *val;
                                                     v_skip_self.update(cx, |app, cx| {
@@ -477,7 +568,7 @@ pub fn render_updates(
                                             div()
                                                 .text_xs()
                                                 .text_color(cx.theme().muted_foreground)
-                                                .child("Skip self-updating"),
+                                                .child(state.t("upd-skipself-label")),
                                         ),
                                 )
                                 .child(
@@ -485,8 +576,8 @@ pub fn render_updates(
                                         .outline()
                                         .xsmall()
                                         .icon(IconName::ShieldCheck)
-                                        .label("Re-check Guards")
-                                        .tooltip("Re-evaluate battery, network, fullscreen, and process guards")
+                                        .label(state.t("upd-recheck-guards"))
+                                        .tooltip(state.t("upd-recheck-guards-hint"))
                                         .on_click(move |_, _, cx| {
                                             v_guards.update(cx, |app, cx| {
                                                 app.recheck_guards_and_processes(cx);
@@ -498,8 +589,8 @@ pub fn render_updates(
                                         .outline()
                                         .xsmall()
                                         .icon(IconName::Settings)
-                                        .label("Settings")
-                                        .tooltip("Configure Auto-Update Policy and Smart Guards (exclusions live in Library → Ignore List)")
+                                        .label(state.t("upd-open-settings"))
+                                        .tooltip(state.t("upd-open-settings-hint"))
                                         .on_click(move |_, _, cx| {
                                             v_set.update(cx, |app, cx| {
                                                 app.state.settings_tab = SettingsTab::UpdatesGuards;
@@ -535,10 +626,16 @@ pub fn render_updates(
                             .items_center()
                             .child(filter_chip_with_hint(
                                 "upd-prov-all",
-                                &format!("All ({total_cnt})"),
+                                &state.tf(
+                                    "upd-prov-all",
+                                    &[(
+                                        "count",
+                                        altair_core::FluentValue::from(total_cnt as i64),
+                                    )],
+                                ),
                                 all_active,
                                 None,
-                                Some("Show pending updates across all enabled providers"),
+                                Some(&state.t("upd-prov-all-hint")),
                                 cx,
                                 move |_, cx| {
                                     v_all_prov.update(cx, |app, cx| {
@@ -634,11 +731,17 @@ pub fn render_updates(
                             .when(gh_upd_count > 0 || gh_filter_active, |row| {
                                 let v_gh_filt = view.clone();
                                 row.child(filter_chip_with_hint(
-                                    "upd-prov-GitHub",
-                                    &format!("GitHub Releases ({gh_upd_count})"),
+                                    "upd-prov-github",
+                                    &state.tf(
+                                        "upd-prov-github",
+                                        &[(
+                                            "count",
+                                            altair_core::FluentValue::from(gh_upd_count as i64),
+                                        )],
+                                    ),
                                     gh_filter_active,
                                     Some(IconName::Github),
-                                    Some("Filter to pending updates delivered via GitHub Releases"),
+                                    Some(&state.t("upd-prov-github-hint")),
                                     cx,
                                     move |_, cx| {
                                         v_gh_filt.update(cx, |app, cx| {
@@ -682,11 +785,11 @@ pub fn render_updates(
                                         .icon(IconName::RefreshCw)
                                         .loading(state.checking_all_github_repos)
                                         .label(if state.checking_all_github_repos {
-                                            "Checking GitHub..."
+                                            state.t("upd-gh-checking")
                                         } else {
-                                            "Check GitHub Releases"
+                                            state.t("upd-gh-check")
                                         })
-                                        .tooltip("Force-refresh linked GitHub & AltairPortable release checks")
+                                        .tooltip(state.t("upd-gh-check-hint"))
                                         .on_click(move |_, _, cx| {
                                             v_gh_all.update(cx, |app, cx| {
                                                 app.check_custom_github_updates_with_options(true, cx);
@@ -716,7 +819,10 @@ pub fn render_updates(
                     .border_1()
                     .border_color(cx.theme().primary.opacity(0.45))
                     .child(badge_pill(
-                        &format!("{count} selected"),
+                        &state.tf(
+                            "lib-count-selected",
+                            &[("count", altair_core::FluentValue::from(count as i64))],
+                        ),
                         cx.theme().primary,
                         cx.theme().primary.opacity(0.16),
                     ))
@@ -725,8 +831,14 @@ pub fn render_updates(
                             .primary()
                             .xsmall()
                             .icon(IconName::ArrowUp)
-                            .label(format!("Update Selected ({count})"))
-                            .tooltip("Review selected updates (scope, UAC, conflicts) before queueing")
+                            .label(state.tf(
+                                "upd-update-selected",
+                                &[(
+                                    "count",
+                                    altair_core::FluentValue::from(count as i64),
+                                )],
+                            ))
+                            .tooltip(state.t("upd-update-selected-hint"))
                             .on_click(move |_, _, cx| {
                                 v_upd_sel.update(cx, |app, cx| {
                                     app.open_update_plan_selected(cx);
@@ -738,8 +850,8 @@ pub fn render_updates(
                             .outline()
                             .xsmall()
                             .icon(IconName::EyeOff)
-                            .label("Ignore Selected")
-                            .tooltip("Ignore future update prompts for checked packages")
+                            .label(state.t("upd-ignore-selected"))
+                            .tooltip(state.t("upd-ignore-selected-hint"))
                             .on_click(move |_, _, cx| {
                                 v_ign_sel.update(cx, |app, cx| {
                                     app.ignore_selected_update_rows(cx);
@@ -750,7 +862,7 @@ pub fn render_updates(
                         Button::new("upd-sel-clr")
                             .outline()
                             .xsmall()
-                            .label("Clear")
+                            .label(state.t("settings-btn-clear-path"))
                             .on_click(move |_, _, cx| {
                                 v_clr_sel.update(cx, |app, cx| {
                                     app.state.selected_update_ids.clear();
@@ -836,7 +948,7 @@ pub fn render_updates(
                                                 div()
                                                     .text_xs()
                                                     .text_color(cx.theme().muted_foreground)
-                                                    .child("Updating apps are hidden from this page while active — track live download and install progress in Activity Queue."),
+                                                    .child(state.t("upd-updating-hidden")),
                                             ),
                                     ),
                             )
@@ -845,8 +957,8 @@ pub fn render_updates(
                                     .primary()
                                     .small()
                                     .icon(IconName::Inbox)
-                                    .label("Open Activity Queue")
-                                    .tooltip("View live download and install progress in Activity Queue")
+                                    .label(state.t("upd-open-queue"))
+                                    .tooltip(state.t("upd-open-queue-hint"))
                                     .on_click(move |_, _, cx| {
                                         v_open_q.update(cx, |app, cx| {
                                             app.navigate(Screen::Queue, cx);
@@ -899,13 +1011,13 @@ pub fn render_updates(
                                                 .text_xs()
                                                 .font_semibold()
                                                 .text_color(cx.theme().foreground)
-                                                .child("How updates work by default (Notify Me)"),
+                                                .child(state.t("upd-policy-how-title")),
                                         )
                                         .child(
                                             div()
                                                 .text_xs()
                                                 .text_color(cx.theme().muted_foreground)
-                                                .child("Altair detects available updates automatically, and uses Notify Me on fresh installs so you can review changes before anything is queued. Automatic updates can be enabled anytime in Settings, while pins, ignored apps, skipped versions, self-updaters, and Smart Guards stay respected."),
+                                                .child(state.t("upd-policy-how-desc")),
                                         ),
                                 ),
                         )
@@ -918,7 +1030,7 @@ pub fn render_updates(
                                         .outline()
                                         .xsmall()
                                         .icon(IconName::Settings)
-                                        .label("Auto-Update Settings")
+                                        .label(state.t("upd-policy-settings"))
                                         .on_click(move |_, _, cx| {
                                             v_open_set.update(cx, |app, cx| {
                                                 app.state.settings_tab =
@@ -931,7 +1043,7 @@ pub fn render_updates(
                                     Button::new("upd-policy-dismiss")
                                         .primary()
                                         .xsmall()
-                                        .label("Got it")
+                                        .label(state.t("upd-got-it"))
                                         .on_click(move |_, _, cx| {
                                             v_dismiss.update(cx, |app, cx| {
                                                 app.dismiss_update_policy_notice(cx);
@@ -1076,7 +1188,7 @@ pub fn render_updates(
                                                     div()
                                                         .text_xs()
                                                         .text_color(cx.theme().muted_foreground)
-                                                        .child("Previously scanned updates for healthy providers are preserved."),
+                                                        .child(state.t("upd-health-preserved")),
                                                 )
                                             }),
                                     )
@@ -1091,7 +1203,7 @@ pub fn render_updates(
                                                         .xsmall()
                                                         .icon(IconName::RefreshCw)
                                                         .disabled(state.scanning_inventory)
-                                                        .label("Rescan Providers")
+                                                        .label(state.t("upd-health-rescan"))
                                                         .on_click(move |_, _, cx| {
                                                             v_rescan_health.update(cx, |app, cx| {
                                                                 app.refresh_installed_inventory(
@@ -1253,7 +1365,7 @@ pub fn render_updates(
                                                         .xsmall()
                                                         .icon(IconName::RefreshCw)
                                                         .loading(retrying)
-                                                        .label("Retry")
+                                                        .label(state.t("upd-retry"))
                                                         .on_click(move |_, _, cx| {
                                                             v_retry.update(cx, |app, cx| {
                                                                 app.retry_provider_scan(
@@ -1274,7 +1386,7 @@ pub fn render_updates(
                                                         .outline()
                                                         .xsmall()
                                                         .icon(IconName::Settings)
-                                                        .label("Configure Sources & Dependencies")
+                                                        .label(state.t("upd-configure-sources"))
                                                         .on_click(move |_, _, cx| {
                                                             v_health_settings.update(cx, |app, cx| {
                                                                 app.state.settings_tab =
@@ -1425,7 +1537,7 @@ pub fn render_updates(
                             altair_core::FluentValue::from(suppressed_count as i64),
                         )],
                     ))
-                    .tooltip("Open Library → Ignore List to review or restore excluded updates")
+                    .tooltip(state.t("upd-excluded-hint"))
                     .on_click(move |_, _, cx| {
                         v_open_ign.update(cx, |app, cx| {
                             app.open_ignore_list_in_library(cx);
