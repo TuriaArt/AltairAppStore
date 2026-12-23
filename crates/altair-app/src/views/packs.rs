@@ -131,7 +131,12 @@ pub fn render_packs(app: &AltairApp, view: Entity<AltairApp>, cx: &App) -> impl 
                                 .text_color(cx.theme().muted_foreground)
                                 .child(state.t("pack-gist-restore")),
                         )
-                        .child(div().flex_1().min_w(px(240.0)).child(Input::new(&app.gist_url_input).cleanable(true)))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(px(240.0))
+                                .child(Input::new(&app.gist_url_input).cleanable(true)),
+                        )
                         .child(
                             Button::new("gist-restore-preview")
                                 .outline()
@@ -585,7 +590,7 @@ fn render_pack_builder(app: &AltairApp, view: Entity<AltairApp>, cx: &App) -> An
                                 &[(
                                     "count",
                                     altair_core::FluentValue::from(
-                                        state.pack_draft_apps.len() as i64,
+                                        state.pack_draft_apps.len() as i64
                                     ),
                                 )],
                             ),
@@ -650,12 +655,12 @@ fn render_pack_builder(app: &AltairApp, view: Entity<AltairApp>, cx: &App) -> An
                                     .outline()
                                     .small()
                                     .label(state.tf(
-                                    "pack-add-id",
-                                    &[(
-                                        "id",
-                                        altair_core::FluentValue::from(id_to_add.as_str()),
-                                    )],
-                                ))
+                                        "pack-add-id",
+                                        &[(
+                                            "id",
+                                            altair_core::FluentValue::from(id_to_add.as_str()),
+                                        )],
+                                    ))
                                     .on_click(move |_, _, cx| {
                                         let id = id_to_add.clone();
                                         v_add_raw.update(cx, |this, cx| {
@@ -876,12 +881,12 @@ fn render_custom_packs_section(
                 .font_semibold()
                 .text_color(cx.theme().foreground)
                 .child(state.tf(
-                "pack-my-custom",
-                &[(
-                    "count",
-                    altair_core::FluentValue::from(state.custom_packs.len() as i64),
-                )],
-            )),
+                    "pack-my-custom",
+                    &[(
+                        "count",
+                        altair_core::FluentValue::from(state.custom_packs.len() as i64),
+                    )],
+                )),
         )
         .child(
             div()

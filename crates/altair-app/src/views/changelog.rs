@@ -108,12 +108,9 @@ pub(crate) fn render_self_update_actions(
                 .gap_2()
                 .child(badge_pill(
                     &state.tf(
-                    "selfupd-available",
-                    &[(
-                        "tag",
-                        altair_core::FluentValue::from(rel.tag_name.as_str()),
-                    )],
-                ),
+                        "selfupd-available",
+                        &[("tag", altair_core::FluentValue::from(rel.tag_name.as_str()))],
+                    ),
                     cx.theme().accent,
                     cx.theme().accent.opacity(0.16),
                 ))
@@ -158,10 +155,7 @@ pub(crate) fn render_self_update_actions(
                         .icon(IconName::Download)
                         .label(state.tf(
                             "selfupd-download",
-                            &[(
-                                "tag",
-                                altair_core::FluentValue::from(rel.tag_name.as_str()),
-                            )],
+                            &[("tag", altair_core::FluentValue::from(rel.tag_name.as_str()))],
                         ))
                         .on_click(move |_, _, cx| {
                             let r = rel_clone.clone();

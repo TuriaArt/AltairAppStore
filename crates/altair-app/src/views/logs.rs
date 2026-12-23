@@ -105,10 +105,7 @@ pub fn render_logs(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -> i
                                         0 => state.t("support-retention-manual"),
                                         d => state.tf(
                                             "support-autoprune",
-                                            &[(
-                                                "days",
-                                                altair_core::FluentValue::from(d as i64),
-                                            )],
+                                            &[("days", altair_core::FluentValue::from(d as i64))],
                                         ),
                                     },
                                     cx.theme().primary,
@@ -155,7 +152,7 @@ pub fn render_logs(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -> i
                     h_flex()
                         .gap_1p5()
                         .flex_wrap()
-                        .child(                        audit_filter_chip(
+                        .child(audit_filter_chip(
                             &state.t("logs-flt-all"),
                             &state.t("logs-flt-all-hint"),
                             AuditLogFilter::All,
@@ -163,7 +160,7 @@ pub fn render_logs(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -> i
                             view.clone(),
                             cx,
                         ))
-                        .child(                        audit_filter_chip(
+                        .child(audit_filter_chip(
                             &state.t("logs-flt-packages"),
                             &state.t("logs-flt-packages-hint"),
                             AuditLogFilter::Packages,
@@ -171,7 +168,7 @@ pub fn render_logs(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -> i
                             view.clone(),
                             cx,
                         ))
-                        .child(                        audit_filter_chip(
+                        .child(audit_filter_chip(
                             &state.t("logs-flt-settings"),
                             &state.t("logs-flt-settings-hint"),
                             AuditLogFilter::Settings,
@@ -179,7 +176,7 @@ pub fn render_logs(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -> i
                             view.clone(),
                             cx,
                         ))
-                        .child(                        audit_filter_chip(
+                        .child(audit_filter_chip(
                             &state.t("logs-flt-errors"),
                             &state.t("logs-flt-errors-hint"),
                             AuditLogFilter::Errors,
@@ -187,7 +184,7 @@ pub fn render_logs(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -> i
                             view.clone(),
                             cx,
                         ))
-                        .child(                        audit_filter_chip(
+                        .child(audit_filter_chip(
                             &state.t("logs-flt-system"),
                             &state.t("logs-flt-system-hint"),
                             AuditLogFilter::System,

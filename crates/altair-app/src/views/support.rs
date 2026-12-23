@@ -259,9 +259,9 @@ pub fn render_support(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                                             &[
                                                 (
                                                     "version",
-                                                    altair_core::FluentValue::from(
-                                                        env!("CARGO_PKG_VERSION"),
-                                                    ),
+                                                    altair_core::FluentValue::from(env!(
+                                                        "CARGO_PKG_VERSION"
+                                                    )),
                                                 ),
                                                 (
                                                     "dir",
@@ -377,12 +377,14 @@ pub fn render_support(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                                         )
                                         .child(badge_pill(
                                             &state.tf(
-                                            "support-faq-topics",
-                                            &[(
-                                                "count",
-                                                altair_core::FluentValue::from(faqs.len() as i64),
-                                            )],
-                                        ),
+                                                "support-faq-topics",
+                                                &[(
+                                                    "count",
+                                                    altair_core::FluentValue::from(
+                                                        faqs.len() as i64
+                                                    ),
+                                                )],
+                                            ),
                                             cx.theme().accent,
                                             cx.theme().accent.opacity(0.14),
                                         )),

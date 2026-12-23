@@ -220,14 +220,14 @@ pub(super) fn render_third_party_libraries_section(
                                                 )
                                                 .child(badge_pill(
                                                     &state.tf(
-                                                    "about-crates-sdks",
-                                                    &[(
-                                                        "count",
-                                                        altair_core::FluentValue::from(
-                                                            total_libs as i64,
-                                                        ),
-                                                    )],
-                                                ),
+                                                        "about-crates-sdks",
+                                                        &[(
+                                                            "count",
+                                                            altair_core::FluentValue::from(
+                                                                total_libs as i64,
+                                                            ),
+                                                        )],
+                                                    ),
                                                     cx.theme().accent,
                                                     cx.theme().accent.opacity(0.14),
                                                 )),
