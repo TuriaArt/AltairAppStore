@@ -34,7 +34,7 @@ pub(super) fn render_detail_options_panel(
                     .cloned()
                     .unwrap_or_default(),
                 state.loading_github_versions.as_deref() == Some(gh_key.as_str()),
-                "Latest Release",
+                state.t("det-latest-release"),
             )
         }
         PackageSourceKind::Winget => (
@@ -43,9 +43,9 @@ pub(super) fn render_detail_options_panel(
                 .cloned()
                 .unwrap_or_default(),
             winget_id.is_some_and(|id| state.loading_versions.as_deref() == Some(id)),
-            "Latest",
+            state.t("det-latest"),
         ),
-        _ => (Vec::new(), false, "Latest"),
+        _ => (Vec::new(), false, state.t("det-latest")),
     };
 
     let mut available_sources: Vec<(PackageSourceKind, String)> = app
@@ -146,8 +146,20 @@ pub(super) fn render_detail_options_panel(
                                 .text_xs()
                                 .font_semibold()
                                 .text_color(cx.theme().foreground)
-                                .child(format!(
-                                    "Install & Update Options for {pid} ({effective_source}) — remembered across updates"
+                                .child(state.tf(
+                                    "det-panel-title",
+                                    &[
+                                        (
+                                            "id",
+                                            altair_core::FluentValue::from(pid.as_str()),
+                                        ),
+                                        (
+                                            "source",
+                                            altair_core::FluentValue::from(
+                                                effective_source.to_string(),
+                                            ),
+                                        ),
+                                    ],
                                 )),
                         )
                         .child(
@@ -155,11 +167,11 @@ pub(super) fn render_detail_options_panel(
                                 .gap_1p5()
                                 .when(loading_vers, |b| {
                                     b.child(badge_pill(
-                                        if effective_source == PackageSourceKind::GitHub {
-                                            "Loading releases..."
+                                        &(if effective_source == PackageSourceKind::GitHub {
+                                            state.t("det-loading-releases")
                                         } else {
-                                            "Loading versions..."
-                                        },
+                                            state.t("det-loading-versions")
+                                        }),
                                         cx.theme().accent,
                                         cx.theme().accent.opacity(0.14),
                                     ))
@@ -168,7 +180,7 @@ pub(super) fn render_detail_options_panel(
                                     Button::new("det-opts-reset")
                                         .outline()
                                         .small()
-                                        .label("Reset Defaults")
+                                        .label(state.t("det-reset-defaults"))
                                         .on_click(move |_, window, cx| {
                                             let slug_r = slug_reset.clone();
                                             v_reset.update(cx, |this, cx| {
@@ -184,12 +196,19 @@ pub(super) fn render_detail_options_panel(
                                             });
                                         }),
                                 )
-                                .child(
+                                .child({
+                                    let saved_msg = state.tf(
+                                        "det-saved-toast",
+                                        &[(
+                                            "id",
+                                            altair_core::FluentValue::from(pid.as_str()),
+                                        )],
+                                    );
                                     Button::new("det-opts-save")
                                         .primary()
                                         .small()
                                         .icon(IconName::Check)
-                                        .label("Save Overrides")
+                                        .label(state.t("det-save-overrides"))
                                         .on_click(move |_, window, cx| {
                                             let pid_s = pid_save.clone();
                                             v_save.update(cx, |this, cx| {
@@ -201,13 +220,13 @@ pub(super) fn render_detail_options_panel(
                                                 );
                                                 this.push_toast(
                                                     None,
-                                                    format!("Saved custom options for {pid_s}."),
+                                                    saved_msg.clone(),
                                                     Some(ToastLevel::Success),
                                                     cx,
                                                 );
                                             });
-                                        }),
-                                ),
+                                        })
+                                }),
                         ),
                 )
                 .when(!is_installed && available_sources.len() > 1, |b| {
@@ -222,11 +241,11 @@ pub(super) fn render_detail_options_panel(
                                 div()
                                     .text_xs()
                                     .text_color(cx.theme().muted_foreground)
-                                    .child("Source:"),
+                                    .child(state.t("det-source-label")),
                             )
                             .child(filter_chip(
                                 "det-src-auto",
-                                "Auto (Global Priority)",
+                                state.t("det-src-auto"),
                                 cur_opts.preferred_source.is_none(),
                                 None,
                                 cx,
@@ -292,11 +311,11 @@ pub(super) fn render_detail_options_panel(
                                 div()
                                     .text_xs()
                                     .text_color(cx.theme().muted_foreground)
-                                    .child("Asset Mode:"),
+                                    .child(state.t("det-asset-mode-label")),
                             )
                             .child(filter_chip(
                                 "det-gh-auto",
-                                "Auto (Installer / Best Match)",
+                                state.t("det-asset-auto"),
                                 !cur_opts.prefer_portable,
                                 None,
                                 cx,
@@ -314,7 +333,7 @@ pub(super) fn render_detail_options_panel(
                             ))
                             .child(filter_chip(
                                 "det-gh-portable",
-                                "Prefer Portable (ZIP / Standalone)",
+                                state.t("det-asset-portable"),
                                 cur_opts.prefer_portable,
                                 None,
                                 cx,
@@ -344,15 +363,15 @@ pub(super) fn render_detail_options_panel(
                                     .into_iter()
                                     .any(|(s, _)| s != PackageSourceKind::GitHub);
                                 row.child(badge_pill(
-                                    if state.release_notes.contains_key(&app.slug) {
+                                    &(if state.release_notes.contains_key(&app.slug) {
                                         if has_alt {
-                                            "No direct Windows asset in latest release (will auto-fallback)"
+                                            state.t("det-no-direct-asset")
                                         } else {
-                                            "No compatible Windows asset detected"
+                                            state.t("det-no-compat-asset")
                                         }
                                     } else {
-                                        "Release asset will resolve on install"
-                                    },
+                                        state.t("det-asset-on-install")
+                                    }),
                                     cx.theme().muted_foreground,
                                     cx.theme().background,
                                 ))
@@ -370,21 +389,21 @@ pub(super) fn render_detail_options_panel(
                                     div()
                                         .text_xs()
                                         .text_color(cx.theme().muted_foreground)
-                                        .child("Scope:"),
+                                        .child(state.t("det-scope-label")),
                                 )
                                 .children(
                                     [
-                                        ("Global Default", None),
-                                        ("User", Some(InstallScope::User)),
-                                        ("Machine", Some(InstallScope::Machine)),
+                                        ("Global Default", "det-scope-global", None),
+                                        ("User", "det-scope-user", Some(InstallScope::User)),
+                                        ("Machine", "det-scope-machine", Some(InstallScope::Machine)),
                                     ]
                                     .into_iter()
-                                    .map(|(lbl, sc)| {
+                                    .map(|(lbl, key, sc)| {
                                         let v = view.clone();
                                         let pid_sc = pid.to_string();
                                         filter_chip(
                                             &format!("det-scope-{lbl}"),
-                                            lbl,
+                                            &state.t(key),
                                             cur_opts.scope == sc,
                                             None,
                                             cx,
@@ -405,21 +424,29 @@ pub(super) fn render_detail_options_panel(
                             })
                             .when(effective_source == PackageSourceKind::Scoop, |row| {
                                 row.child(badge_pill(
-                                    "User Scope (Scoop Portable)",
+                                    &state.t("det-user-scope"),
                                     cx.theme().muted_foreground,
                                     cx.theme().background,
                                 ))
                             })
                             .when(is_dev_tool, |row| {
                                 row.child(badge_pill(
-                                    &format!("Isolated Global Tool ({})", effective_source.display_name()),
+                                    &state.tf(
+                                        "det-devtool-tool",
+                                        &[(
+                                            "name",
+                                            altair_core::FluentValue::from(
+                                                effective_source.display_name(),
+                                            ),
+                                        )],
+                                    ),
                                     cx.theme().muted_foreground,
                                     cx.theme().background,
                                 ))
                             })
                             .when(is_github_portable, |row| {
                                 row.child(badge_pill(
-                                    "Per-User Portable Folder",
+                                    &state.t("det-peruser-portable"),
                                     cx.theme().muted_foreground,
                                     cx.theme().background,
                                 ))
@@ -430,21 +457,21 @@ pub(super) fn render_detail_options_panel(
                                         .ml_2()
                                         .text_xs()
                                         .text_color(cx.theme().muted_foreground)
-                                        .child("Arch:"),
+                                        .child(state.t("det-arch-label")),
                                 )
                                 .children(
                                     [
-                                        ("Global Default", None),
-                                        ("x64", Some(TargetArch::X64)),
-                                        ("arm64", Some(TargetArch::Arm64)),
+                                        ("Global Default", "det-arch-global", None),
+                                        ("x64", "det-arch-x64", Some(TargetArch::X64)),
+                                        ("arm64", "det-arch-arm64", Some(TargetArch::Arm64)),
                                     ]
                                     .into_iter()
-                                    .map(|(lbl, ar)| {
+                                    .map(|(lbl, key, ar)| {
                                         let v = view.clone();
                                         let pid_ar = pid.to_string();
                                         filter_chip(
                                             &format!("det-arch-{lbl}"),
-                                            lbl,
+                                            &state.t(key),
                                             cur_opts.arch == ar,
                                             None,
                                             cx,
@@ -476,7 +503,7 @@ pub(super) fn render_detail_options_panel(
                                 let p = pid.to_string();
                                 filter_chip(
                                     "det-opt-nodesk",
-                                    "Skip Desktop Shortcut",
+                                    &state.t("det-skip-desktop"),
                                     cur_opts.no_desktop_shortcut,
                                     None,
                                     cx,
@@ -498,7 +525,7 @@ pub(super) fn render_detail_options_panel(
                                 let p = pid.to_string();
                                 filter_chip(
                                     "det-opt-nostart",
-                                    "Skip Start Menu Shortcut",
+                                    &state.t("det-skip-startmenu"),
                                     cur_opts.no_start_menu_shortcuts,
                                     None,
                                     cx,
@@ -523,7 +550,7 @@ pub(super) fn render_detail_options_panel(
                                 let p = pid.to_string();
                                 row.child(filter_chip(
                                     "det-opt-skiphash",
-                                    "Skip Hash Check",
+                                    &state.t("det-skip-hash"),
                                     cur_opts.skip_hash_check,
                                     None,
                                     cx,
@@ -545,7 +572,7 @@ pub(super) fn render_detail_options_panel(
                                 let p = pid.to_string();
                                 row.child(filter_chip(
                                     "det-opt-interactive",
-                                    "Always Interactive",
+                                    &state.t("det-always-interactive"),
                                     cur_opts.interactive,
                                     None,
                                     cx,
@@ -576,7 +603,7 @@ pub(super) fn render_detail_options_panel(
                             .items_center()
                             .child(filter_chip(
                                 "ver-latest",
-                                version_prefix,
+                                &version_prefix,
                                 state.selected_install_version.is_none(),
                                 None,
                                 cx,
@@ -613,9 +640,17 @@ pub(super) fn render_detail_options_panel(
                                         .outline()
                                         .small()
                                         .label(if show_all_vers {
-                                            "Show Top 10".to_string()
+                                            state.t("det-show-top10")
                                         } else {
-                                            format!("All {total_versions} versions")
+                                            state.tf(
+                                                "det-all-versions",
+                                                &[(
+                                                    "count",
+                                                    altair_core::FluentValue::from(
+                                                        total_versions as i64,
+                                                    ),
+                                                )],
+                                            )
                                         })
                                         .on_click(move |_, _, cx| {
                                             v_more_vers.update(cx, |this, cx| {
@@ -634,26 +669,14 @@ pub(super) fn render_detail_options_panel(
                         .text_color(cx.theme().muted_foreground)
                         .child(match effective_source {
                             PackageSourceKind::GitHub if is_github_portable => {
-                                "Custom Location sets the portable extract folder (default: %LOCALAPPDATA%\\Programs\\AltairPortable). Custom Flags are not needed for portable archives."
+                                state.t("det-help-portable")
                             }
-                            PackageSourceKind::GitHub => {
-                                "Custom Location sets INSTALLDIR/destination where supported. Custom Flags override automatic Inno/NSIS/MSI/Burn silent arguments."
-                            }
-                            PackageSourceKind::Scoop => {
-                                "Scoop manages its own user portable directory automatically. Extra install flags are not used for Scoop manifests."
-                            }
-                            PackageSourceKind::Chocolatey => {
-                                "Chocolatey chooses its installer directory natively. Custom Flags are forwarded via --install-arguments."
-                            }
-                            PackageSourceKind::MsStore => {
-                                "Microsoft Store installs per-user MSIX packages cleanly via WinGet (`--source msstore`). Custom locations and extra installer flags do not apply."
-                            }
-                            _ if effective_source.is_dev_tool() => {
-                                "This developer CLI runtime manages tool isolation and binary shims automatically. No desktop installer scope, shortcuts, or custom flags apply."
-                            }
-                            _ => {
-                                "WinGet passes Custom Location via --location and Custom Flags via --override."
-                            }
+                            PackageSourceKind::GitHub => state.t("det-help-github"),
+                            PackageSourceKind::Scoop => state.t("det-help-scoop"),
+                            PackageSourceKind::Chocolatey => state.t("det-help-choco"),
+                            PackageSourceKind::MsStore => state.t("det-help-msstore"),
+                            _ if effective_source.is_dev_tool() => state.t("det-help-devtool"),
+                            _ => state.t("det-help-winget"),
                         }),
                 )
                 .when(supports_location || supports_flags, |b| {

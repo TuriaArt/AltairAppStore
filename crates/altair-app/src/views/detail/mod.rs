@@ -27,7 +27,7 @@ pub fn render_app_detail(
     let Some(app) = state.resolve_catalog_app(slug) else {
         return div()
             .p_8()
-            .child("Application not found in catalog.")
+            .child(state.t("detail-not-found"))
             .into_any_element();
     };
 
@@ -47,7 +47,7 @@ pub fn render_app_detail(
         .categories
         .first()
         .map(|s| state.localized_category_name(s))
-        .unwrap_or_else(|| "Software".to_string());
+        .unwrap_or_else(|| state.t("detail-cat-software"));
 
     let v_back = view.clone();
     let v_install = view.clone();
@@ -95,8 +95,14 @@ pub fn render_app_detail(
                 .outline()
                 .small()
                 .icon(IconName::ArrowLeft)
-                .label(format!("Back ({primary_cat})"))
-                .tooltip("Return to previous screen (Esc)")
+                .label(state.tf(
+                    "detail-back",
+                    &[(
+                        "category",
+                        altair_core::FluentValue::from(primary_cat.as_str()),
+                    )],
+                ))
+                .tooltip(state.t("detail-back-hint"))
                 .on_click(move |_, _, cx| {
                     v_back.update(cx, |this, cx| this.go_back(cx));
                 }),
@@ -106,20 +112,33 @@ pub fn render_app_detail(
                 .gap_2()
                 .when_some(winget_id.clone(), |this, wg| {
                     let v_copy = view.clone();
+                    let copied_msg = state.tf(
+                        "detail-copied-wg",
+                        &[(
+                            "id",
+                            altair_core::FluentValue::from(wg.as_str()),
+                        )],
+                    );
                     this.child(
                         Button::new("detail-copy-wg")
                             .outline()
                             .small()
                             .icon(IconName::Copy)
-                            .label(format!("Copy {wg}"))
-                            .tooltip("Copy WinGet package ID to clipboard")
+                            .label(state.tf(
+                                "detail-copy-wg",
+                                &[(
+                                    "id",
+                                    altair_core::FluentValue::from(wg.as_str()),
+                                )],
+                            ))
+                            .tooltip(state.t("detail-copy-wg-hint"))
                             .on_click(move |_, _, cx| {
                                 cx.write_to_clipboard(ClipboardItem::new_string(wg.clone()));
                                 let wg_copy = wg.clone();
                                 v_copy.update(cx, |app, cx| {
                                     app.push_toast(
                                         None,
-                                        format!("Copied {wg_copy} to clipboard"),
+                                        copied_msg.clone(),
                                         Some(ToastLevel::Success),
                                         cx,
                                     );
@@ -134,8 +153,8 @@ pub fn render_app_detail(
                             .outline()
                             .small()
                             .icon(IconName::ExternalLink)
-                            .label("Homepage")
-                            .tooltip("Open official publisher website in browser")
+                            .label(state.t("detail-homepage"))
+                            .tooltip(state.t("detail-homepage-hint"))
                             .on_click(move |_, _, cx| {
                                 cx.open_url(&url);
                             }),
@@ -182,28 +201,36 @@ pub fn render_app_detail(
                                         )
                                         .when(app.has_badge(BadgeKind::Verified), |this| {
                                             this.child(badge_pill(
-                                                "Verified",
+                                                &state.t("detail-verified"),
                                                 cx.theme().primary,
                                                 cx.theme().primary.opacity(0.16),
                                             ))
                                         })
                                         .when(installed.is_some_and(|i| i.is_pinned), |this| {
                                             this.child(badge_pill(
-                                                "Pinned",
+                                                &state.t("detail-pinned"),
                                                 cx.theme().accent,
                                                 cx.theme().accent.opacity(0.16),
                                             ))
                                         })
                                         .when(installed.is_some_and(|i| i.is_ignored), |this| {
                                             this.child(badge_pill(
-                                                "Ignored Updates",
+                                                &state.t("detail-ignored"),
                                                 cx.theme().warning,
                                                 cx.theme().warning.opacity(0.16),
                                             ))
                                         })
                                         .children(skipped_versions.iter().map(|ver| {
                                             badge_pill(
-                                                &format!("Skipped v{ver}"),
+                                                &state.tf(
+                                                    "detail-skipped-v",
+                                                    &[(
+                                                        "version",
+                                                        altair_core::FluentValue::from(
+                                                            ver.as_str(),
+                                                        ),
+                                                    )],
+                                                ),
                                                 cx.theme().muted_foreground,
                                                 cx.theme().secondary,
                                             )
@@ -213,7 +240,13 @@ pub fn render_app_detail(
                                     div()
                                         .text_sm()
                                         .text_color(cx.theme().muted_foreground)
-                                        .child(format!("by {}", app.publisher)),
+                                        .child(state.tf(
+                                        "detail-by-publisher",
+                                        &[(
+                                            "name",
+                                            altair_core::FluentValue::from(app.publisher.clone()),
+                                        )],
+                                    )),
                                 )
                                 .child(
                                     h_flex()
@@ -279,20 +312,36 @@ pub fn render_app_detail(
                                             let mut pills: Vec<Div> = Vec::new();
                                             if let Some(iv) = inst_ver.as_ref() {
                                                 pills.push(badge_pill(
-                                                    &format!("Installed v{iv}"),
+                                                    &state.tf(
+                                                        "detail-installed-v",
+                                                        &[(
+                                                            "version",
+                                                            altair_core::FluentValue::from(
+                                                                iv.as_str(),
+                                                            ),
+                                                        )],
+                                                    ),
                                                     cx.theme().success,
                                                     cx.theme().success.opacity(0.16),
                                                 ));
                                             } else if installed.is_some() {
                                                 pills.push(badge_pill(
-                                                    "Installed",
+                                                    &state.t("detail-installed"),
                                                     cx.theme().success,
                                                     cx.theme().success.opacity(0.16),
                                                 ));
                                             }
                                             if let Some(uv) = pend_ver.as_ref() {
                                                 pills.push(badge_pill(
-                                                    &format!("Update v{uv}"),
+                                                    &state.tf(
+                                                        "detail-update-v",
+                                                        &[(
+                                                            "version",
+                                                            altair_core::FluentValue::from(
+                                                                uv.as_str(),
+                                                            ),
+                                                        )],
+                                                    ),
                                                     cx.theme().primary,
                                                     cx.theme().primary.opacity(0.16),
                                                 ));
@@ -307,7 +356,15 @@ pub fn render_app_detail(
                                                 if show_latest {
                                                     pills.push(badge_pill(
                                                         &if installed.is_some() {
-                                                            format!("Latest v{lv}")
+                                                            state.tf(
+                                                                "detail-latest-v",
+                                                                &[(
+                                                                    "version",
+                                                                    altair_core::FluentValue::from(
+                                                                        lv.as_str(),
+                                                                    ),
+                                                                )],
+                                                            )
                                                         } else {
                                                             format!("v{lv}")
                                                         },
@@ -327,14 +384,14 @@ pub fn render_app_detail(
                                         })
                                         .when(app.has_badge(BadgeKind::Foss), |this| {
                                             this.child(badge_pill(
-                                                "Open Source",
+                                                &state.t("detail-foss"),
                                                 cx.theme().success,
                                                 cx.theme().success.opacity(0.15),
                                             ))
                                         })
                                         .when(has_custom_pkg_opts, |this| {
                                             this.child(badge_pill(
-                                                "Custom Options",
+                                                &state.t("detail-custom-opts"),
                                                 cx.theme().primary,
                                                 cx.theme().primary.opacity(0.14),
                                             ))
@@ -352,7 +409,7 @@ pub fn render_app_detail(
                                             sha_info.is_none() && github_repo.is_some(),
                                             |this| {
                                                 this.child(badge_pill(
-                                                    "No Checksum Published",
+                                                    &state.t("detail-no-checksum"),
                                                     cx.theme().muted_foreground,
                                                     cx.theme().secondary,
                                                 ))
@@ -371,10 +428,22 @@ pub fn render_app_detail(
                                             ))
                                             .when(dual_upd, |row| {
                                                 row.child(badge_pill(
-                                                    &format!(
-                                                        "{} → Update via {}",
-                                                        inst.source.display_name(),
-                                                        eff_upd.display_name()
+                                                    &state.tf(
+                                                        "detail-update-via",
+                                                        &[
+                                                            (
+                                                                "from",
+                                                                altair_core::FluentValue::from(
+                                                                    inst.source.display_name(),
+                                                                ),
+                                                            ),
+                                                            (
+                                                                "to",
+                                                                altair_core::FluentValue::from(
+                                                                    eff_upd.display_name(),
+                                                                ),
+                                                            ),
+                                                        ],
                                                     ),
                                                     cx.theme().primary,
                                                     cx.theme().primary.opacity(0.16),
@@ -386,7 +455,7 @@ pub fn render_app_detail(
                                                     && state.settings.auto_ignore_self_updaters,
                                                 |row| {
                                                     row.child(badge_pill(
-                                                        "Hidden in Updates (Self-Updating)",
+                                                        &state.t("detail-hidden-selfupd"),
                                                         cx.theme().warning,
                                                         cx.theme().warning.opacity(0.15),
                                                     ))
@@ -394,9 +463,9 @@ pub fn render_app_detail(
                                             )
                                             .child(badge_pill(
                                                 if needs_adm {
-                                                    "Admin UAC"
+                                                    state.t("detail-admin-uac")
                                                 } else {
-                                                    "No Admin Required"
+                                                    state.t("detail-no-admin")
                                                 },
                                                 if needs_adm {
                                                     cx.theme().warning
@@ -426,7 +495,7 @@ pub fn render_app_detail(
                                             Button::new("detail-view-q")
                                                 .outline()
                                                 .small()
-                                                .label("View Queue")
+                                                .label(state.t("detail-view-queue"))
                                                 .on_click(move |_, _, cx| {
                                                     v_q.update(cx, |this, cx| {
                                                         this.navigate(Screen::Queue, cx)
@@ -453,8 +522,18 @@ pub fn render_app_detail(
                                                 .map(altair_core::normalize_display_version)
                                                 .filter(|ver| !ver.is_empty());
                                             let upd_label = avail_clean
-                                                .map(|ver| format!("Update (v{ver})"))
-                                                .unwrap_or_else(|| "Update".to_string());
+                                                .map(|ver| {
+                                                    state.tf(
+                                                        "detail-update-in-parens",
+                                                        &[(
+                                                            "version",
+                                                            altair_core::FluentValue::from(
+                                                                ver.as_str(),
+                                                            ),
+                                                        )],
+                                                    )
+                                                })
+                                                .unwrap_or_else(|| state.t("upd-update"));
                                             this.child(
                                                 Button::new("detail-update")
                                                     .primary()
@@ -474,8 +553,8 @@ pub fn render_app_detail(
                                             Button::new("detail-launch")
                                                 .outline()
                                                 .icon(IconName::ExternalLink)
-                                                .label("Launch")
-                                                .tooltip("Launch installed application")
+                                                .label(state.t("queue-launch"))
+                                                .tooltip(state.t("detail-launch-hint"))
                                                 .on_click(move |_, window, cx| {
                                                     let loc = loc_for_launch.clone();
                                                     let nm = name_for_launch.clone();
@@ -491,8 +570,8 @@ pub fn render_app_detail(
                                                 .danger()
                                                 .outline()
                                                 .icon(IconName::Trash)
-                                                .label("Uninstall")
-                                                .tooltip("Uninstall package and optionally scan leftovers")
+                                                .label(state.t("detail-uninstall"))
+                                                .tooltip(state.t("detail-uninstall-hint"))
                                                 .on_click(move |_, window, cx| {
                                                     let id = id_for_uninst.clone();
                                                     let nm = name_for_uninst.clone();
@@ -516,10 +595,20 @@ pub fn render_app_detail(
                                             state
                                                 .selected_install_version
                                                 .as_deref()
-                                                .map(|v| format!("Install v{v}"))
-                                                .unwrap_or_else(|| "Install Silent".to_string()),
+                                                .map(|v| {
+                                                    state.tf(
+                                                        "detail-install-v",
+                                                        &[(
+                                                            "version",
+                                                            altair_core::FluentValue::from(
+                                                                v.as_str(),
+                                                            ),
+                                                        )],
+                                                    )
+                                                })
+                                                .unwrap_or_else(|| state.t("detail-install-silent")),
                                         )
-                                        .tooltip("Queue silent unattended installation")
+                                        .tooltip(state.t("detail-install-hint"))
                                         .on_click(move |_, window, cx| {
                                             let slug = app_slug.clone();
                                             v_install.update(cx, |this, cx| {
@@ -546,15 +635,15 @@ pub fn render_app_detail(
                                                     .outline()
                                                     .small()
                                                     .label(if is_fav {
-                                                        "★ Favorited"
+                                                        state.t("detail-fav-on")
                                                     } else {
-                                                        "☆ Favorite"
+                                                        state.t("detail-fav-off")
                                                     })
                                                     .when(is_fav, |b| b.text_color(gold))
                                                     .tooltip(if is_fav {
-                                                        "Remove from Favorites"
+                                                        state.t("detail-fav-on-hint")
                                                     } else {
-                                                        "Bookmark this app in your Favorites list"
+                                                        state.t("detail-fav-off-hint")
                                                     })
                                                     .on_click(move |_, _, cx| {
                                                         let a = app_for_fav.clone();
@@ -581,11 +670,15 @@ pub fn render_app_detail(
                                                         .outline()
                                                         .small()
                                                         .icon(IconName::Bookmark)
-                                                        .label(if is_pinned { "Unpin" } else { "Pin Version" })
-                                                        .tooltip(if is_pinned {
-                                                            "Allow future updates for this app"
+                                                        .label(if is_pinned {
+                                                            state.t("detail-unpin")
                                                         } else {
-                                                            "Pin installed version so automatic updates are skipped"
+                                                            state.t("detail-pin-version")
+                                                        })
+                                                        .tooltip(if is_pinned {
+                                                            state.t("detail-unpin-hint")
+                                                        } else {
+                                                            state.t("detail-pin-hint")
                                                         })
                                                         .on_click(move |_, _, cx| {
                                                             let k = key_pin.clone();
@@ -604,14 +697,14 @@ pub fn render_app_detail(
                                                             IconName::EyeOff
                                                         })
                                                         .label(if is_ignored {
-                                                            "Unignore Updates"
+                                                            state.t("detail-unignore")
                                                         } else {
-                                                            "Ignore Updates"
+                                                            state.t("detail-ignore")
                                                         })
                                                         .tooltip(if is_ignored {
-                                                            "Restore update notifications and Updates visibility"
+                                                            state.t("detail-unignore-hint")
                                                         } else {
-                                                            "Hide future updates for this package"
+                                                            state.t("detail-ignore-hint")
                                                         })
                                                         .on_click(move |_, _, cx| {
                                                             let k = key_ign.clone();
@@ -630,8 +723,16 @@ pub fn render_app_detail(
                                                         .outline()
                                                         .small()
                                                         .icon(IconName::RotateCcw)
-                                                        .label(format!("Clear Skip v{ver_lbl}"))
-                                                        .tooltip("Restore this skipped version to the Updates list")
+                                                        .label(state.tf(
+                                                            "detail-clear-skip",
+                                                            &[(
+                                                                "version",
+                                                                altair_core::FluentValue::from(
+                                                                    ver_lbl.as_str(),
+                                                                ),
+                                                            )],
+                                                        ))
+                                                        .tooltip(state.t("detail-clear-skip-hint"))
                                                         .on_click(move |_, _, cx| {
                                                             let p = pk.clone();
                                                             let v = ver.clone();
@@ -648,7 +749,7 @@ pub fn render_app_detail(
                                                         .outline()
                                                         .small()
                                                         .icon(IconName::ShieldCheck)
-                                                        .label("Retry Last Failed as Admin")
+                                                        .label(state.t("detail-retry-admin"))
                                                         .on_click(move |_, window, cx| {
                                                             v_adm.update(cx, |app, cx| {
                                                                 app.retry_task_as_admin(
@@ -664,7 +765,7 @@ pub fn render_app_detail(
                                                         .outline()
                                                         .small()
                                                         .icon(IconName::Box)
-                                                        .label("Install Portable (Scoop)")
+                                                        .label(state.t("detail-scoop-install"))
                                                         .on_click(move |_, window, cx| {
                                                             let slug = app_slug2.clone();
                                                             v_portable.update(cx, |this, cx| {
@@ -687,7 +788,7 @@ pub fn render_app_detail(
                                                             .outline()
                                                             .small()
                                                             .icon(IconName::Terminal)
-                                                            .label("Interactive Wizard")
+                                                            .label(state.t("detail-interactive"))
                                                             .on_click(move |_, window, cx| {
                                                                 let slug = app_slug3.clone();
                                                                 v_interactive.update(cx, |this, cx| {
@@ -725,11 +826,11 @@ pub fn render_app_detail(
                                                             .small()
                                                             .icon(IconName::Github)
                                                             .label(if repo_gh.is_some() {
-                                                                "GitHub Repo"
+                                                                state.t("detail-gh-repo")
                                                             } else {
-                                                                "Track GitHub"
+                                                                state.t("detail-track-gh")
                                                             })
-                                                            .tooltip("Link a GitHub repository to check & install updates for this unmanaged app")
+                                                            .tooltip(state.t("detail-track-gh-hint"))
                                                             .on_click(move |_, window, cx| {
                                                                 let p = pid_gh.clone();
                                                                 let h = hint_gh.clone();
@@ -768,13 +869,13 @@ pub fn render_app_detail(
                                                         .small()
                                                         .icon(IconName::Settings)
                                                         .label(if state.detail_options_open {
-                                                            "Hide Options"
+                                                            state.t("detail-hide-options")
                                                         } else if has_custom_pkg_opts {
-                                                            "Custom Options"
+                                                            state.t("detail-custom-opts")
                                                         } else {
-                                                            "Install Options"
+                                                            state.t("detail-install-options")
                                                         })
-                                                        .tooltip("Customize & remember per-package source, mode, scope, arch, flags, and shortcut rules across updates")
+                                                        .tooltip(state.t("detail-options-hint"))
                                                         .on_click(move |_, window, cx| {
                                                             let pid_inner = pid_sync.clone();
                                                             let slug_inner = slug_sync.clone();
@@ -863,10 +964,10 @@ pub fn render_app_detail(
                         cx.notify();
                     });
                 })
-                .child(Tab::new().label("Overview"))
-                .child(Tab::new().label("What's New"))
-                .child(Tab::new().label("Package Sources"))
-                .child(Tab::new().label("Technical Specs")),
+                .child(Tab::new().label(state.t("detail-tab-overview")))
+                .child(Tab::new().label(state.t("detail-tab-whatsnew")))
+                .child(Tab::new().label(state.t("detail-tab-sources")))
+                .child(Tab::new().label(state.t("detail-tab-specs"))),
         )
         .child(render_detail_tab_body(app_root, &app, view, cx));
 
