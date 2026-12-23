@@ -417,7 +417,7 @@ pub(super) fn render_detail_tab_body(
                 card.child(
                     h_flex()
                         .justify_between()
-                        .child(state.t("det-notes-available")),
+                        .child(state.t("det-notes-available"))
                         .child(
                             Button::new("fetch-rel")
                                 .primary()

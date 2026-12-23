@@ -134,7 +134,6 @@ pub fn render_app_detail(
                             .tooltip(state.t("detail-copy-wg-hint"))
                             .on_click(move |_, _, cx| {
                                 cx.write_to_clipboard(ClipboardItem::new_string(wg.clone()));
-                                let wg_copy = wg.clone();
                                 v_copy.update(cx, |app, cx| {
                                     app.push_toast(
                                         None,
@@ -600,9 +599,7 @@ pub fn render_app_detail(
                                                         "detail-install-v",
                                                         &[(
                                                             "version",
-                                                            altair_core::FluentValue::from(
-                                                                v.as_str(),
-                                                            ),
+                                                            altair_core::FluentValue::from(v),
                                                         )],
                                                     )
                                                 })
