@@ -160,7 +160,8 @@ pub fn render_queue(
                                 .tooltip(state.t("queue-terminal-hint"))
                                 .on_click(move |_, _, cx| {
                                     v_drawer.update(cx, |app, cx| {
-                                        app.state.terminal_drawer_open = !app.state.terminal_drawer_open;
+                                        app.state.terminal_drawer_open =
+                                            !app.state.terminal_drawer_open;
                                         cx.notify();
                                     });
                                 }),
@@ -261,10 +262,7 @@ pub fn render_queue(
                         "qf-active",
                         &state.tf(
                             "queue-filter-active",
-                            &[(
-                                "count",
-                                altair_core::FluentValue::from(active_count as i64),
-                            )],
+                            &[("count", altair_core::FluentValue::from(active_count as i64))],
                         ),
                         state.queue_filter == QueueFilter::Active,
                         None,
@@ -281,10 +279,7 @@ pub fn render_queue(
                         "qf-failed",
                         &state.tf(
                             "queue-filter-failed",
-                            &[(
-                                "count",
-                                altair_core::FluentValue::from(failed_count as i64),
-                            )],
+                            &[("count", altair_core::FluentValue::from(failed_count as i64))],
                         ),
                         state.queue_filter == QueueFilter::Failed,
                         None,
@@ -1198,7 +1193,9 @@ fn render_queue_task_card(
                                 .child(badge_pill(
                                     &match task.speed_mbps {
                                         Some(spd) if task.status.is_active() => {
-                                            format!("{status_text} • {spd:.1} MB/s • {elapsed_text}")
+                                            format!(
+                                                "{status_text} • {spd:.1} MB/s • {elapsed_text}"
+                                            )
                                         }
                                         _ => format!("{status_text} • {elapsed_text}"),
                                     },
@@ -1220,9 +1217,7 @@ fn render_queue_task_card(
                                                 let nm = app_nm.clone();
                                                 let l = loc.clone();
                                                 v_launch.update(cx, |app, cx| {
-                                                    app.launch_app_from_library(
-                                                        l, nm, window, cx,
-                                                    );
+                                                    app.launch_app_from_library(l, nm, window, cx);
                                                 });
                                             }),
                                     )
@@ -1414,27 +1409,32 @@ fn render_queue_task_card(
                                                 }),
                                             )
                                         })
-                                        .when(show_admin, |b| {
-                                            b.child(
-                                                Button::new(SharedString::from(format!(
-                                                    "q-admin-{tid}"
-                                                )))
-                                                .primary()
-                                                .xsmall()
-                                                .icon(IconName::ShieldCheck)
-                                                .label(if is_tech_mismatch {
-                                                    state.t("queue-clean-upgrade-admin")
-                                                } else {
-                                                    state.t("queue-retry-as-admin")
-                                                })
-                                                .tooltip(state.t("queue-retry-uac-hint"))
-                                                .on_click(move |_, window, cx| {
-                                                    v_admin.update(cx, |app, cx| {
-                                                        app.retry_task_as_admin(tid, window, cx);
-                                                    });
-                                                }),
-                                            )
-                                        })
+                                        .when(
+                                            show_admin,
+                                            |b| {
+                                                b.child(
+                                                    Button::new(SharedString::from(format!(
+                                                        "q-admin-{tid}"
+                                                    )))
+                                                    .primary()
+                                                    .xsmall()
+                                                    .icon(IconName::ShieldCheck)
+                                                    .label(if is_tech_mismatch {
+                                                        state.t("queue-clean-upgrade-admin")
+                                                    } else {
+                                                        state.t("queue-retry-as-admin")
+                                                    })
+                                                    .tooltip(state.t("queue-retry-uac-hint"))
+                                                    .on_click(move |_, window, cx| {
+                                                        v_admin.update(cx, |app, cx| {
+                                                            app.retry_task_as_admin(
+                                                                tid, window, cx,
+                                                            );
+                                                        });
+                                                    }),
+                                                )
+                                            },
+                                        )
                                     },
                                 )
                                 .when(can_open_detail, |this| {
@@ -1472,21 +1472,20 @@ fn render_queue_task_card(
                                         .xsmall()
                                         .icon(IconName::Terminal)
                                         .tooltip(state.t("queue-focus-hint"))
-                                        .on_click(move |_, _, cx| {
-                                            v_log_focus.update(cx, |app, cx| {
-                                                app.state.terminal_drawer_open = true;
-                                                app.state.terminal_task_filter = if focused {
-                                                    None
-                                                } else {
-                                                    Some(tid)
-                                                };
-                                                app.state.terminal_active_only = false;
-                                                app.state.terminal_auto_scroll = true;
-                                                app.terminal_paused_base_lines.set(None);
-                                                app.terminal_last_set_y.set(None);
-                                                cx.notify();
-                                            });
-                                        }),
+                                        .on_click(
+                                            move |_, _, cx| {
+                                                v_log_focus.update(cx, |app, cx| {
+                                                    app.state.terminal_drawer_open = true;
+                                                    app.state.terminal_task_filter =
+                                                        if focused { None } else { Some(tid) };
+                                                    app.state.terminal_active_only = false;
+                                                    app.state.terminal_auto_scroll = true;
+                                                    app.terminal_paused_base_lines.set(None);
+                                                    app.terminal_last_set_y.set(None);
+                                                    cx.notify();
+                                                });
+                                            },
+                                        ),
                                     )
                                 })
                                 .when(!task.status.is_active() && has_logs, |this| {
@@ -1533,10 +1532,8 @@ fn render_queue_task_card(
                         Some(err.as_str()),
                         &task.package_id,
                     );
-                    let is_tech_mismatch = altair_pm::is_clean_upgrade_error(
-                        Some(err.as_str()),
-                        &task.package_id,
-                    );
+                    let is_tech_mismatch =
+                        altair_pm::is_clean_upgrade_error(Some(err.as_str()), &task.package_id);
                     let (summary, has_more) = summarize_queue_error(err);
                     let expanded = state.expanded_queue_errors.contains(&tid);
                     let v_err_toggle = view.clone();
@@ -1560,11 +1557,7 @@ fn render_queue_task_card(
                                             .min_w_0()
                                             .text_xs()
                                             .text_color(cx.theme().danger)
-                                            .child(if expanded {
-                                                err.clone()
-                                            } else {
-                                                summary
-                                            }),
+                                            .child(if expanded { err.clone() } else { summary }),
                                     )
                                     .when(has_more, |row| {
                                         row.child(
@@ -1580,14 +1573,9 @@ fn render_queue_task_card(
                                             })
                                             .on_click(move |_, _, cx| {
                                                 v_err_toggle.update(cx, |app, cx| {
-                                                    if !app
-                                                        .state
-                                                        .expanded_queue_errors
-                                                        .remove(&tid)
+                                                    if !app.state.expanded_queue_errors.remove(&tid)
                                                     {
-                                                        app.state
-                                                            .expanded_queue_errors
-                                                            .insert(tid);
+                                                        app.state.expanded_queue_errors.insert(tid);
                                                     }
                                                     cx.notify();
                                                 });
