@@ -130,7 +130,7 @@ pub fn render_startup_section(
                                 .small()
                                 .icon(IconName::ArrowUpDown)
                                 .label(state.startup_sort.label())
-                                .tooltip("Cycle startup sort column (Pinned items stay first)")
+                                .tooltip(state.t("startup-sort-hint"))
                                 .on_click(move |_, _, cx| {
                                     v_sort.update(cx, |app, cx| {
                                         app.state.startup_sort = app.state.startup_sort.next();
@@ -147,7 +147,7 @@ pub fn render_startup_section(
                                 } else {
                                     IconName::ArrowUp
                                 })
-                                .tooltip("Toggle ascending / descending order")
+                                .tooltip(state.t("startup-sort-dir-hint"))
                                 .on_click(move |_, _, cx| {
                                     v_dir.update(cx, |app, cx| {
                                         app.state.startup_sort_desc = !app.state.startup_sort_desc;
@@ -162,7 +162,7 @@ pub fn render_startup_section(
                                 .icon(IconName::RefreshCw)
                                 .loading(state.loading_startup_apps)
                                 .label(state.t("startup-rescan"))
-                                .tooltip("Re-scan Registry Run keys, Startup folders, Scheduled Tasks, and MSIX apps")
+                                .tooltip(state.t("startup-rescan-hint"))
                                 .on_click(move |_, _, cx| {
                                     v_refresh.update(cx, |app, cx| app.refresh_startup_apps(cx));
                                 }),
@@ -174,10 +174,16 @@ pub fn render_startup_section(
                                     .outline()
                                     .small()
                                     .icon(IconName::Trash)
-                                    .label(format!(
-                                        "Clean Missing Targets ({missing_removable_count})"
+                                    .label(state.tf(
+                                        "startup-clean-missing",
+                                        &[(
+                                            "count",
+                                            altair_core::FluentValue::from(
+                                                missing_removable_count as i64,
+                                            ),
+                                        )],
                                     ))
-                                    .tooltip("Safely review and remove orphaned startup registrations whose target executable no longer exists on disk")
+                                    .tooltip(state.t("startup-clean-missing-hint"))
                                     .on_click(move |_, _, cx| {
                                         v_clean_missing.update(cx, |app, cx| {
                                             app.request_cleanup_missing_startup(cx);
@@ -193,21 +199,39 @@ pub fn render_startup_section(
                 .flex_wrap()
                 .children(
                     [
-                        ("All", StartupFilter::All, "Show discovered Windows startup items"),
-                        ("Enabled", StartupFilter::Enabled, "Entries currently allowed at sign-in"),
-                        ("Disabled", StartupFilter::Disabled, "Entries disabled via StartupApproved / Task Scheduler"),
-                        ("Admin Scope", StartupFilter::Admin, "All-users HKLM, Common Folder, or Machine Tasks (auto-elevates via UAC)"),
+                        ("startup-filt-all", StartupFilter::All, "startup-filt-all-hint"),
+                        (
+                            "startup-filt-enabled",
+                            StartupFilter::Enabled,
+                            "startup-filt-enabled-hint",
+                        ),
+                        (
+                            "startup-filt-disabled",
+                            StartupFilter::Disabled,
+                            "startup-filt-disabled-hint",
+                        ),
+                        (
+                            "startup-filt-admin",
+                            StartupFilter::Admin,
+                            "startup-filt-admin-hint",
+                        ),
                     ]
                     .into_iter()
-                    .map(|(lbl, filt, hint)| (lbl.to_string(), filt, hint))
+                    .map(|(lbl, filt, hint)| (state.t(lbl), filt, state.t(hint)))
                     .chain(std::iter::once((
                         if missing_removable_count > 0 {
-                            format!("Missing Target ({missing_removable_count})")
+                            state.tf(
+                                "startup-filt-missing",
+                                &[(
+                                    "count",
+                                    altair_core::FluentValue::from(missing_removable_count as i64),
+                                )],
+                            )
                         } else {
-                            "Missing Target".to_string()
+                            state.t("startup-filt-missing-off")
                         },
                         StartupFilter::Missing,
-                        "Orphan entries whose target executable no longer exists on disk",
+                        state.t("startup-filt-missing-hint"),
                     )))
                     .map(|(lbl, filt, hint)| {
                         let v = view.clone();
@@ -216,7 +240,7 @@ pub fn render_startup_section(
                             &lbl,
                             state.startup_filter == filt,
                             None,
-                            Some(hint),
+                            Some(&hint),
                             cx,
                             move |_, cx| {
                                 v.update(cx, |app, cx| {
@@ -229,10 +253,16 @@ pub fn render_startup_section(
                 )
                 .child(filter_chip_with_hint(
                     "st-show-hidden",
-                    &format!("Show Hidden & System ({hidden_count})"),
+                    &state.tf(
+                        "startup-show-hidden",
+                        &[(
+                            "count",
+                            altair_core::FluentValue::from(hidden_count as i64),
+                        )],
+                    ),
                     state.startup_show_hidden,
                     Some(IconName::EyeOff),
-                    Some("Include hidden Windows scheduled tasks, system components, and broken target entries"),
+                    Some(&state.t("startup-show-hidden-hint")),
                     cx,
                     move |_, cx| {
                         v_hidden.update(cx, |app, cx| {
@@ -249,8 +279,8 @@ pub fn render_startup_section(
                             .outline()
                             .xsmall()
                             .icon(IconName::Check)
-                            .label("Select Visible")
-                            .tooltip("Select all visible startup entries for batch enable/disable")
+                            .label(state.t("startup-select-visible"))
+                            .tooltip(state.t("startup-select-visible-hint"))
                             .on_click(move |_, _, cx| {
                                 let ids = visible_ids.clone();
                                 v_sel_vis.update(cx, |app, cx| {
@@ -289,7 +319,7 @@ pub fn render_startup_section(
                                 .text_xs()
                                 .font_semibold()
                                 .text_color(cx.theme().foreground)
-                                .child("Startup Safety & Windows Protection Guide"),
+                                .child(state.t("startup-safety-title")),
                         )
                         .child(
                             div()
@@ -297,7 +327,7 @@ pub fn render_startup_section(
                                 .min_w_0()
                                 .text_xs()
                                 .text_color(cx.theme().muted_foreground)
-                                .child("• Protected OS & Store tasks (\\Microsoft\\Windows\\* & MSIX StartupTask) are sandbox-protected or Windows-managed; core OS sign-in tasks remain read-only for stability."),
+                                .child(state.t("startup-guide-1")),
                         )
                         .child(
                             div()
@@ -305,7 +335,7 @@ pub fn render_startup_section(
                                 .min_w_0()
                                 .text_xs()
                                 .text_color(cx.theme().muted_foreground)
-                                .child("• All Users (HKLM / System Scheduled Tasks) prompt UAC Administrator permission when toggled or removed."),
+                                .child(state.t("startup-guide-2")),
                         )
                         .child(
                             div()
@@ -313,7 +343,7 @@ pub fn render_startup_section(
                                 .min_w_0()
                                 .text_xs()
                                 .text_color(cx.theme().muted_foreground)
-                                .child("• Missing Target marks orphaned autostart entries whose executable was uninstalled or moved — Altair moves deleted entries safely to Recycle Bin / backup history before removal."),
+                                .child(state.t("startup-guide-3")),
                         ),
                 ),
         )
@@ -340,7 +370,13 @@ pub fn render_startup_section(
                     .border_1()
                     .border_color(cx.theme().primary.opacity(0.45))
                     .child(badge_pill(
-                        &format!("{count} selected"),
+                        &state.tf(
+                            "startup-selected",
+                            &[(
+                                "count",
+                                altair_core::FluentValue::from(count as i64),
+                            )],
+                        ),
                         cx.theme().primary,
                         cx.theme().primary.opacity(0.16),
                     ))
@@ -348,7 +384,7 @@ pub fn render_startup_section(
                         Button::new("st-sel-enable")
                             .primary()
                             .small()
-                            .label("Enable Selected")
+                            .label(state.t("startup-enable-selected"))
                             .on_click(move |_, _, cx| {
                                 v_en.update(cx, |app, cx| {
                                     app.set_selected_startup_enabled(true, cx);
@@ -359,7 +395,7 @@ pub fn render_startup_section(
                         Button::new("st-sel-disable")
                             .outline()
                             .small()
-                            .label("Disable Selected")
+                            .label(state.t("startup-disable-selected"))
                             .on_click(move |_, _, cx| {
                                 v_dis.update(cx, |app, cx| {
                                     app.set_selected_startup_enabled(false, cx);
@@ -373,8 +409,14 @@ pub fn render_startup_section(
                                 .outline()
                                 .small()
                                 .icon(IconName::Trash)
-                                .label(format!("Delete Selected ({removable_sel_count})"))
-                                .tooltip("Safely remove selected non-protected startup registrations (moves shortcuts to Recycle Bin)")
+                                .label(state.tf(
+                                "startup-delete-selected",
+                                &[(
+                                    "count",
+                                    altair_core::FluentValue::from(removable_sel_count as i64),
+                                )],
+                            ))
+                                .tooltip(state.t("startup-delete-selected-hint"))
                                 .on_click(move |_, _, cx| {
                                     v_del_sel.update(cx, |app, cx| {
                                         app.request_delete_selected_startup(cx);
@@ -386,7 +428,7 @@ pub fn render_startup_section(
                         Button::new("st-sel-clr")
                             .outline()
                             .small()
-                            .label("Clear")
+                            .label(state.t("startup-clear"))
                             .on_click(move |_, _, cx| {
                                 v_clr.update(cx, |app, cx| {
                                     app.state.selected_startup_ids.clear();
@@ -634,9 +676,9 @@ pub fn render_startup_section(
                                             .xsmall()
                                             .icon(IconName::Star)
                                             .tooltip(if pinned_item {
-                                                "Unpin from top of Startup list"
+                                                state.t("startup-unpin-hint")
                                             } else {
-                                                "Pin entry to top of Startup list"
+                                                state.t("startup-pin-hint")
                                             })
                                             .when(pinned_item, |b| b.primary())
                                             .on_click(move |_, _, cx| {
@@ -651,7 +693,7 @@ pub fn render_startup_section(
                                             .ghost()
                                             .xsmall()
                                             .icon(IconName::FolderOpen)
-                                            .tooltip("Open target executable folder in Explorer")
+                                            .tooltip(state.t("startup-open-hint"))
                                             .on_click(move |_, _, cx| {
                                                 let target = cloned_open.clone();
                                                 v_open.update(cx, |app, cx| {
@@ -663,11 +705,11 @@ pub fn render_startup_section(
                                         Switch::new(SharedString::from(format!("st-toggle-{idx}")))
                                             .checked(entry.enabled)
                                             .tooltip(if entry.requires_admin() {
-                                                "Toggle machine startup entry (prompts Administrator UAC automatically)"
+                                                state.t("startup-toggle-admin-hint")
                                             } else if entry.enabled {
-                                                "Disable auto-start at sign-in"
+                                                state.t("startup-disable-hint")
                                             } else {
-                                                "Re-enable auto-start at sign-in"
+                                                state.t("startup-enable-hint")
                                             })
                                             .on_click(move |checked, _, cx| {
                                                 let target = cloned_toggle.clone();
@@ -684,9 +726,9 @@ pub fn render_startup_section(
                                             .icon(IconName::Trash)
                                             .disabled(!entry.can_delete())
                                             .tooltip(if entry.can_delete() {
-                                                "Remove startup registration (with confirmation)"
+                                                state.t("startup-delete-hint")
                                             } else {
-                                                "Protected system/MSIX startup entries cannot be deleted"
+                                                state.t("startup-delete-protected-hint")
                                             })
                                             .on_click(move |_, _, cx| {
                                                 let target = cloned_del.clone();

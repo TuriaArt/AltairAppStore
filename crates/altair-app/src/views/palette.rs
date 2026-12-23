@@ -65,7 +65,7 @@ pub fn render_command_palette(
                                         .text_xs()
                                         .font_semibold()
                                         .text_color(cx.theme().muted_foreground)
-                                        .child("QUICK ACTIONS"),
+                                        .child(state.t("pal-quick-actions")),
                                 )
                                 .child(
                                     h_flex()
@@ -97,7 +97,7 @@ pub fn render_command_palette(
                                                 .outline()
                                                 .xsmall()
                                                 .icon(IconName::ArrowUp)
-                                                .label("Check / Run Updates")
+                                                .label(state.t("pal-check-updates"))
                                                 .on_click(move |_, _, cx| {
                                                     v_upd.update(cx, |app, cx| {
                                                         app.state.command_palette_open = false;
@@ -110,7 +110,7 @@ pub fn render_command_palette(
                                                 .outline()
                                                 .xsmall()
                                                 .icon(IconName::Package)
-                                                .label("Go to Library")
+                                                .label(state.t("pal-go-library"))
                                                 .on_click(move |_, _, cx| {
                                                     v_lib.update(cx, |app, cx| {
                                                         app.state.command_palette_open = false;
@@ -123,7 +123,7 @@ pub fn render_command_palette(
                                                 .outline()
                                                 .xsmall()
                                                 .icon(IconName::Settings)
-                                                .label("Open Settings")
+                                                .label(state.t("pal-open-settings"))
                                                 .on_click(move |_, _, cx| {
                                                     v_set.update(cx, |app, cx| {
                                                         app.state.command_palette_open = false;
@@ -203,7 +203,7 @@ pub fn render_command_palette(
                                         .border_color(cx.theme().border)
                                         .text_xs()
                                         .text_color(cx.theme().muted_foreground)
-                                        .child("Press Enter to open top match • Esc to close"),
+                                        .child(state.t("pal-hint")),
                                 ),
                         ),
                 ),

@@ -82,6 +82,7 @@ pub fn parse_changelog_sections(raw: &str) -> Vec<ChangelogReleaseSection> {
 }
 
 pub(crate) fn render_self_update_actions(
+    state: &crate::state::AltairState,
     status: &SelfUpdateStatus,
     channel: altair_pm::AltairInstallChannel,
     pending_after_queue: bool,
@@ -99,14 +100,17 @@ pub(crate) fn render_self_update_actions(
             Button::new("self-upd-checking")
                 .outline()
                 .loading(true)
-                .label("Checking GitHub..."),
+                .label(state.t("selfupd-checking")),
         ),
         SelfUpdateStatus::Available(rel) => {
             let rel_clone = rel.clone();
             h_flex()
                 .gap_2()
                 .child(badge_pill(
-                    &format!("Update {} available", rel.tag_name),
+                    &state.tf(
+                        "selfupd-available",
+                        &[("tag", altair_core::FluentValue::from(rel.tag_name.as_str()))],
+                    ),
                     cx.theme().accent,
                     cx.theme().accent.opacity(0.16),
                 ))
@@ -114,7 +118,13 @@ pub(crate) fn render_self_update_actions(
                     Button::new("self-upd-cancel-defer")
                         .outline()
                         .icon(IconName::X)
-                        .label(format!("Cancel Auto-Restart ({active_queue_count} queued)"))
+                        .label(state.tf(
+                            "selfupd-cancel-defer",
+                            &[(
+                                "count",
+                                altair_core::FluentValue::from(active_queue_count as i64),
+                            )],
+                        ))
                         .on_click(move |_, _, cx| {
                             v_inst.update(cx, |app, cx| app.cancel_deferred_self_update(cx));
                         })
@@ -123,11 +133,17 @@ pub(crate) fn render_self_update_actions(
                         .primary()
                         .icon(IconName::Rocket)
                         .label(if active_queue_count > 0 {
-                            format!("Queue Scoop Update ({active_queue_count} active)")
+                            state.tf(
+                                "selfupd-queue-scoop",
+                                &[(
+                                    "count",
+                                    altair_core::FluentValue::from(active_queue_count as i64),
+                                )],
+                            )
                         } else {
-                            "Update via Scoop & Restart".to_string()
+                            state.t("selfupd-scoop-restart")
                         })
-                        .tooltip("Exits Altair cleanly after queue finishes, runs `scoop update altair`, and relaunches")
+                        .tooltip(state.t("selfupd-scoop-restart-hint"))
                         .on_click(move |_, window, cx| {
                             v_inst.update(cx, |app, cx| {
                                 app.apply_self_update_and_restart(window, cx)
@@ -137,7 +153,10 @@ pub(crate) fn render_self_update_actions(
                     Button::new("self-upd-download")
                         .primary()
                         .icon(IconName::Download)
-                        .label(format!("Download {}", rel.tag_name))
+                        .label(state.tf(
+                            "selfupd-download",
+                            &[("tag", altair_core::FluentValue::from(rel.tag_name.as_str()))],
+                        ))
                         .on_click(move |_, _, cx| {
                             let r = rel_clone.clone();
                             v_dl.update(cx, |app, cx| app.start_self_update_download(r, cx));
@@ -145,18 +164,48 @@ pub(crate) fn render_self_update_actions(
                 })
         }
         SelfUpdateStatus::Downloading { release, percent } => h_flex().gap_2().child(badge_pill(
-            &format!("Downloading {} ({percent:.0}%)", release.tag_name),
+            &state.tf(
+                "selfupd-downloading",
+                &[
+                    (
+                        "tag",
+                        altair_core::FluentValue::from(release.tag_name.as_str()),
+                    ),
+                    (
+                        "percent",
+                        altair_core::FluentValue::from(percent.round() as i64),
+                    ),
+                ],
+            ),
             cx.theme().primary,
             cx.theme().primary.opacity(0.16),
         )),
         SelfUpdateStatus::ReadyToInstall { release, .. } => h_flex()
             .gap_2()
             .child(badge_pill(
-                &if deferred {
-                    format!("{} Queued ({active_queue_count} active)", release.tag_name)
+                &(if deferred {
+                    state.tf(
+                        "selfupd-queued",
+                        &[
+                            (
+                                "tag",
+                                altair_core::FluentValue::from(release.tag_name.as_str()),
+                            ),
+                            (
+                                "count",
+                                altair_core::FluentValue::from(active_queue_count as i64),
+                            ),
+                        ],
+                    )
                 } else {
-                    format!("{} Verified (SHA-256)", release.tag_name)
-                },
+                    state.tf(
+                        "selfupd-verified",
+                        &[(
+                            "tag",
+                            altair_core::FluentValue::from(release.tag_name.as_str()),
+                        )],
+                    )
+                }),
                 cx.theme().success,
                 cx.theme().success.opacity(0.16),
             ))
@@ -164,7 +213,7 @@ pub(crate) fn render_self_update_actions(
                 Button::new("self-upd-cancel-restart")
                     .outline()
                     .icon(IconName::X)
-                    .label("Cancel Auto-Restart")
+                    .label(state.t("selfupd-cancel-restart"))
                     .on_click(move |_, _, cx| {
                         v_inst.update(cx, |app, cx| app.cancel_deferred_self_update(cx));
                     })
@@ -173,9 +222,21 @@ pub(crate) fn render_self_update_actions(
                     .primary()
                     .icon(IconName::Rocket)
                     .label(if active_queue_count > 0 {
-                        format!("Queue Restart ({})", release.tag_name)
+                        state.tf(
+                            "selfupd-queue-restart",
+                            &[(
+                                "tag",
+                                altair_core::FluentValue::from(release.tag_name.as_str()),
+                            )],
+                        )
                     } else {
-                        format!("Install {} & Restart", release.tag_name)
+                        state.tf(
+                            "selfupd-install-restart",
+                            &[(
+                                "tag",
+                                altair_core::FluentValue::from(release.tag_name.as_str()),
+                            )],
+                        )
                     })
                     .on_click(move |_, window, cx| {
                         v_inst.update(cx, |app, cx| app.apply_self_update_and_restart(window, cx));
@@ -184,7 +245,7 @@ pub(crate) fn render_self_update_actions(
         SelfUpdateStatus::UpToDate => h_flex()
             .gap_2()
             .child(badge_pill(
-                "Up to Date",
+                &state.t("selfupd-up-to-date"),
                 cx.theme().success,
                 cx.theme().success.opacity(0.16),
             ))
@@ -193,7 +254,7 @@ pub(crate) fn render_self_update_actions(
                     .outline()
                     .small()
                     .icon(IconName::RefreshCw)
-                    .label("Check for Updates")
+                    .label(state.t("selfupd-check-updates"))
                     .on_click(move |_, _, cx| {
                         v_check.update(cx, |app, cx| app.check_for_self_update(true, cx));
                     }),
@@ -203,7 +264,7 @@ pub(crate) fn render_self_update_actions(
                 .primary()
                 .small()
                 .icon(IconName::RefreshCw)
-                .label("Check for Updates")
+                .label(state.t("selfupd-check-updates"))
                 .on_click(move |_, _, cx| {
                     v_check.update(cx, |app, cx| app.check_for_self_update(true, cx));
                 }),

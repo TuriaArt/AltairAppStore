@@ -66,7 +66,7 @@ pub fn render_logs(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -> i
                                         .xsmall()
                                         .icon(IconName::ArrowLeft)
                                         .label(state.t("nav-support"))
-                                        .tooltip("Return to Help & Support")
+                                        .tooltip(state.t("logs-back-hint"))
                                         .on_click(move |_, _, cx| {
                                             v_sup.update(cx, |app, cx| {
                                                 app.navigate(Screen::Support, cx);
@@ -102,8 +102,11 @@ pub fn render_logs(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -> i
                                 )
                                 .child(badge_pill(
                                     &match state.settings.audit_log_retention_days {
-                                        0 => "Retention: Manual".to_string(),
-                                        d => format!("Auto-prune: {d}d"),
+                                        0 => state.t("support-retention-manual"),
+                                        d => state.tf(
+                                            "support-autoprune",
+                                            &[("days", altair_core::FluentValue::from(d as i64))],
+                                        ),
                                     },
                                     cx.theme().primary,
                                     cx.theme().primary.opacity(0.14),
@@ -119,7 +122,7 @@ pub fn render_logs(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -> i
                                 .small()
                                 .icon(IconName::Download)
                                 .label(state.t("logs-export"))
-                                .tooltip("Save Activity Logs history to a .txt or .jsonl file")
+                                .tooltip(state.t("logs-export-hint"))
                                 .on_click(move |_, window, cx| {
                                     v_export
                                         .update(cx, |app, cx| app.export_audit_logs(window, cx));
@@ -132,7 +135,7 @@ pub fn render_logs(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -> i
                                 .small()
                                 .icon(IconName::Trash)
                                 .label(state.t("logs-clear"))
-                                .tooltip("Clear persistent Activity Logs history on disk")
+                                .tooltip(state.t("logs-clear-hint"))
                                 .on_click(move |_, _, cx| {
                                     v_clear.update(cx, |app, cx| app.clear_audit_logs(cx));
                                 }),
@@ -150,40 +153,40 @@ pub fn render_logs(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -> i
                         .gap_1p5()
                         .flex_wrap()
                         .child(audit_filter_chip(
-                            "All",
-                            "Show all recorded events",
+                            &state.t("logs-flt-all"),
+                            &state.t("logs-flt-all-hint"),
                             AuditLogFilter::All,
                             state.audit_filter,
                             view.clone(),
                             cx,
                         ))
                         .child(audit_filter_chip(
-                            "Packages",
-                            "Show installs, updates, uninstalls, pins, and ignores",
+                            &state.t("logs-flt-packages"),
+                            &state.t("logs-flt-packages-hint"),
                             AuditLogFilter::Packages,
                             state.audit_filter,
                             view.clone(),
                             cx,
                         ))
                         .child(audit_filter_chip(
-                            "Settings",
-                            "Show theme, notification, scheduler, and policy changes",
+                            &state.t("logs-flt-settings"),
+                            &state.t("logs-flt-settings-hint"),
                             AuditLogFilter::Settings,
                             state.audit_filter,
                             view.clone(),
                             cx,
                         ))
                         .child(audit_filter_chip(
-                            "Errors",
-                            "Show failures and error events",
+                            &state.t("logs-flt-errors"),
+                            &state.t("logs-flt-errors-hint"),
                             AuditLogFilter::Errors,
                             state.audit_filter,
                             view.clone(),
                             cx,
                         ))
                         .child(audit_filter_chip(
-                            "System",
-                            "Show startup, sync, cleanup, and dependency setup events",
+                            &state.t("logs-flt-system"),
+                            &state.t("logs-flt-system-hint"),
                             AuditLogFilter::System,
                             state.audit_filter,
                             view.clone(),
@@ -371,11 +374,19 @@ pub fn render_logs(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -> i
                                 .outline()
                                 .xsmall()
                                 .label(if show_all {
-                                    "Collapse to Latest 300".to_string()
-                                } else {
-                                    format!("Show All ({total_filtered})")
-                                })
-                                .tooltip("Toggle showing all matching audit log entries")
+                                        state.t("logs-collapse-300")
+                                    } else {
+                                        state.tf(
+                                            "logs-show-all",
+                                            &[(
+                                                "count",
+                                                altair_core::FluentValue::from(
+                                                    total_filtered as i64,
+                                                ),
+                                            )],
+                                        )
+                                    })
+                                .tooltip(state.t("logs-toggle-hint"))
                                 .on_click(move |_, _, cx| {
                                     v_show_all.update(cx, |app, cx| {
                                         app.state.logs_show_all = !app.state.logs_show_all;
