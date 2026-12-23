@@ -18,11 +18,13 @@ fn build_update_row_menu(
     app: &InstalledApp,
     pkg_id: &str,
     avail: &str,
-    avail_disp: &str,
     eff_src: PackageSourceKind,
-    is_self_altair: bool,
-    expanded_notes: bool,
     view: &Entity<AltairApp>,
+    lbl_update: String,
+    lbl_notes: String,
+    lbl_details: String,
+    lbl_skip: String,
+    lbl_ignore: String,
 ) -> PopupMenu {
     let mut menu = menu.min_w(px(210.0));
 
@@ -31,22 +33,17 @@ fn build_update_row_menu(
         let p = pkg_id.to_string();
         let n = app.name.clone();
         let v = view.clone();
-        let lbl = if is_self_altair {
-            "Self-Update Altair".to_string()
-        } else if avail_disp.is_empty() {
-            "Update Now".to_string()
-        } else {
-            format!("Update to v{avail_disp}")
-        };
-        menu = menu.item(PopupMenuItem::new(lbl).icon(IconName::ArrowUp).on_click(
-            move |_, window, cx| {
-                let p = p.clone();
-                let n = n.clone();
-                v.update(cx, |this, cx| {
-                    this.enqueue_upgrade_raw(&n, &p, eff_src, window, cx);
-                });
-            },
-        ));
+        menu = menu.item(
+            PopupMenuItem::new(lbl_update)
+                .icon(IconName::ArrowUp)
+                .on_click(move |_, window, cx| {
+                    let p = p.clone();
+                    let n = n.clone();
+                    v.update(cx, |this, cx| {
+                        this.enqueue_upgrade_raw(&n, &p, eff_src, window, cx);
+                    });
+                }),
+        );
     }
 
     // Release Notes
@@ -54,18 +51,14 @@ fn build_update_row_menu(
         let p = pkg_id.to_string();
         let v = view.clone();
         menu = menu.item(
-            PopupMenuItem::new(if expanded_notes {
-                "Hide Release Notes"
-            } else {
-                "Release Notes"
-            })
-            .icon(IconName::FileText)
-            .on_click(move |_, _, cx| {
-                let p = p.clone();
-                v.update(cx, |this, cx| {
-                    this.toggle_update_notes(&p, cx);
-                });
-            }),
+            PopupMenuItem::new(lbl_notes)
+                .icon(IconName::FileText)
+                .on_click(move |_, _, cx| {
+                    let p = p.clone();
+                    v.update(cx, |this, cx| {
+                        this.toggle_update_notes(&p, cx);
+                    });
+                }),
         );
     }
 
@@ -74,7 +67,7 @@ fn build_update_row_menu(
         let inst = app.clone();
         let v = view.clone();
         menu = menu.item(
-            PopupMenuItem::new("App Details")
+            PopupMenuItem::new(lbl_details)
                 .icon(IconName::Info)
                 .on_click(move |_, _, cx| {
                     let inst = inst.clone();
@@ -92,22 +85,15 @@ fn build_update_row_menu(
         let p = pkg_id.to_string();
         let av = avail.to_string();
         let v = view.clone();
-        let lbl = if avail_disp.is_empty() {
-            "Skip This Version".to_string()
-        } else {
-            format!("Skip Version v{avail_disp}")
-        };
-        menu = menu.item(
-            PopupMenuItem::new(lbl)
-                .icon(IconName::Ban)
-                .on_click(move |_, _, cx| {
-                    let p = p.clone();
-                    let av = av.clone();
-                    v.update(cx, |this, cx| {
-                        this.skip_version(&p, &av, cx);
-                    });
-                }),
-        );
+        menu = menu.item(PopupMenuItem::new(lbl_skip).icon(IconName::Ban).on_click(
+            move |_, _, cx| {
+                let p = p.clone();
+                let av = av.clone();
+                v.update(cx, |this, cx| {
+                    this.skip_version(&p, &av, cx);
+                });
+            },
+        ));
     }
 
     // Ignore application
@@ -115,7 +101,7 @@ fn build_update_row_menu(
         let p = pkg_id.to_string();
         let v = view.clone();
         menu = menu.item(
-            PopupMenuItem::new("Ignore Application")
+            PopupMenuItem::new(lbl_ignore)
                 .icon(IconName::EyeOff)
                 .on_click(move |_, _, cx| {
                     let p = p.clone();
@@ -169,9 +155,9 @@ pub(super) fn render_update_rows(
             let v_chk = view.clone();
 
             let scope_part = match app.install_scope {
-                Some(InstallScope::Machine) => "All Users",
-                Some(InstallScope::User) => "Per-User",
-                None => "Default Scope",
+                Some(InstallScope::Machine) => state.t("upd-scope-all-users"),
+                Some(InstallScope::User) => state.t("upd-scope-user"),
+                None => state.t("upd-scope-default"),
             };
             let source_label = if dual_source {
                 format!("{} → {}", src.display_name(), eff_src.display_name())
@@ -182,14 +168,58 @@ pub(super) fn render_update_rows(
             let app_menu_overflow = app.clone();
             let pkg_menu_overflow = pkg_id.clone();
             let avail_menu_overflow = avail.clone();
-            let avail_disp_overflow = avail_v.clone();
             let view_menu_overflow = view.clone();
 
             let app_menu_ctx = app.clone();
             let pkg_menu_ctx = pkg_id.clone();
             let avail_menu_ctx = avail.clone();
-            let avail_disp_ctx = avail_v.clone();
             let view_menu_ctx = view.clone();
+
+            let lbl_upd_menu = if is_self_altair {
+                state.t("upd-menu-self-update")
+            } else if avail_disp == "?" {
+                state.t("upd-menu-update-now")
+            } else {
+                state.tf(
+                    "upd-menu-update-to",
+                    &[(
+                        "version",
+                        altair_core::FluentValue::from(avail_disp),
+                    )],
+                )
+            };
+            let lbl_notes_menu = if expanded_notes {
+                state.t("upd-menu-hide-notes")
+            } else {
+                state.t("upd-menu-notes")
+            };
+            let lbl_details_menu = state.t("upd-menu-details");
+            let lbl_skip_menu = if avail_disp == "?" {
+                state.t("upd-menu-skip-this")
+            } else {
+                state.tf(
+                    "upd-menu-skip-v",
+                    &[(
+                        "version",
+                        altair_core::FluentValue::from(avail_disp),
+                    )],
+                )
+            };
+            let lbl_ignore_menu = state.t("upd-menu-ignore-app");
+            let menu_lbls_overflow = (
+                lbl_upd_menu.clone(),
+                lbl_notes_menu.clone(),
+                lbl_details_menu.clone(),
+                lbl_skip_menu.clone(),
+                lbl_ignore_menu.clone(),
+            );
+            let menu_lbls_ctx = (
+                lbl_upd_menu,
+                lbl_notes_menu,
+                lbl_details_menu,
+                lbl_skip_menu,
+                lbl_ignore_menu,
+            );
 
             selectable_hover_row(SharedString::from(format!("upd-row-{pkg_id}")), is_selected, cx)
                 .px_4()
@@ -215,9 +245,9 @@ pub(super) fn render_update_rows(
                                         IconName::Square
                                     })
                                     .tooltip(if is_selected {
-                                        "Deselect from batch updates"
+                                        state.t("upd-deselect-hint")
                                     } else {
-                                        "Select for batch update or ignore"
+                                        state.t("upd-select-hint")
                                     })
                                     .on_click(
                                         move |_, _, cx| {
@@ -283,9 +313,22 @@ pub(super) fn render_update_rows(
                                                 ))
                                                 .when_some(host_change, |this, hc| {
                                                     let warn_color = cx.theme().warning;
-                                                    let tip = SharedString::from(format!(
-                                                        "Installer host changed since the installed version.\nOld: {}\nNew: {}\n\nThis is usually harmless (the publisher moved hosting), but can also indicate a hijacked package manifest. Verify the new source before upgrading.",
-                                                        hc.old_host, hc.new_host
+                                                    let tip = SharedString::from(state.tf(
+                                                        "upd-host-changed",
+                                                        &[
+                                                            (
+                                                                "old",
+                                                                altair_core::FluentValue::from(
+                                                                    hc.old_host.clone(),
+                                                                ),
+                                                            ),
+                                                            (
+                                                                "new",
+                                                                altair_core::FluentValue::from(
+                                                                    hc.new_host.clone(),
+                                                                ),
+                                                            ),
+                                                        ],
                                                     ));
                                                     this.child(
                                                         div()
@@ -305,12 +348,12 @@ pub(super) fn render_update_rows(
                                                                 Tooltip::new(tip.clone())
                                                                     .build(window, cx)
                                                             })
-                                                            .child("! Host Changed"),
+                                                            .child(state.t("upd-host-badge")),
                                                     )
                                                 })
                                                 .when(is_running, |this| {
                                                     this.child(badge_pill(
-                                                        "Running",
+                                                        &state.t("upd-running"),
                                                         cx.theme().danger,
                                                         cx.theme().danger.opacity(0.16),
                                                     ))
@@ -319,7 +362,7 @@ pub(super) fn render_update_rows(
                                                     can_elevate && app.likely_requires_admin(),
                                                     |this| {
                                                         this.child(badge_pill(
-                                                            "Needs Admin",
+                                                            &state.t("upd-needs-admin"),
                                                             cx.theme().warning,
                                                             cx.theme().warning.opacity(0.16),
                                                         ))
@@ -327,14 +370,14 @@ pub(super) fn render_update_rows(
                                                 )
                                                 .when(is_self_altair, |this| {
                                                     this.child(badge_pill(
-                                                        "Self-Update Handoff",
+                                                        &state.t("upd-handoff"),
                                                         cx.theme().primary,
                                                         cx.theme().primary.opacity(0.16),
                                                     ))
                                                 })
                                                 .when(app.is_self_updating && !is_self_altair, |this| {
                                                     this.child(badge_pill(
-                                                        "Self-Updater",
+                                                        &state.t("upd-self-updater-badge"),
                                                         cx.theme().warning,
                                                         cx.theme().warning.opacity(0.16),
                                                     ))
@@ -366,8 +409,8 @@ pub(super) fn render_update_rows(
                                                     .outline()
                                                     .small()
                                                     .icon(IconName::ShieldCheck)
-                                                    .label("Retry Admin")
-                                                    .tooltip("Retry failed update with Administrator privileges")
+                                                    .label(state.t("upd-retry-admin"))
+                                                    .tooltip(state.t("upd-retry-admin-hint"))
                                                     .on_click(move |_, window, cx| {
                                                         v_admin.update(cx, |app, cx| {
                                                             app.retry_task_as_admin(
@@ -386,14 +429,14 @@ pub(super) fn render_update_rows(
                                             .small()
                                             .icon(IconName::ArrowUp)
                                             .label(if is_self_altair {
-                                                "Self-Update"
+                                                state.t("upd-self-update")
                                             } else {
-                                                "Update"
+                                                state.t("upd-update")
                                             })
                                             .tooltip(if is_self_altair {
-                                                "Uses Altair's safe verified self-updater (or Scoop detached handoff) instead of an in-process overwrite"
+                                                state.t("upd-self-update-hint")
                                             } else {
-                                                "Move to Activity Queue and apply this update"
+                                                state.t("upd-update-hint")
                                             })
                                             .on_click(move |_, window, cx| {
                                                 let p = pkg1.clone();
@@ -414,11 +457,13 @@ pub(super) fn render_update_rows(
                                                     &app_menu_overflow,
                                                     &pkg_menu_overflow,
                                                     &avail_menu_overflow,
-                                                    &avail_disp_overflow,
                                                     eff_src,
-                                                    is_self_altair,
-                                                    expanded_notes,
                                                     &view_menu_overflow,
+                                                    menu_lbls_overflow.0.clone(),
+                                                    menu_lbls_overflow.1.clone(),
+                                                    menu_lbls_overflow.2.clone(),
+                                                    menu_lbls_overflow.3.clone(),
+                                                    menu_lbls_overflow.4.clone(),
                                                 )
                                             },
                                         )),
@@ -433,11 +478,10 @@ pub(super) fn render_update_rows(
                                     .text_xs()
                                     .text_color(cx.theme().muted_foreground)
                                     .child(if loading_notes {
-                                        "Loading release notes...".to_string()
+                                        state.t("upd-notes-loading")
                                     } else {
                                         notes_text.unwrap_or_else(|| {
-                                            "No changelog notes published for this release."
-                                                .to_string()
+                                            state.t("upd-notes-empty")
                                         })
                                     }),
                             )
@@ -449,11 +493,13 @@ pub(super) fn render_update_rows(
                         &app_menu_ctx,
                         &pkg_menu_ctx,
                         &avail_menu_ctx,
-                        &avail_disp_ctx,
                         eff_src,
-                        is_self_altair,
-                        expanded_notes,
                         &view_menu_ctx,
+                        menu_lbls_ctx.0.clone(),
+                        menu_lbls_ctx.1.clone(),
+                        menu_lbls_ctx.2.clone(),
+                        menu_lbls_ctx.3.clone(),
+                        menu_lbls_ctx.4.clone(),
                     )
                 })
         }))
