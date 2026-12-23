@@ -156,7 +156,13 @@ pub fn render_about(state: &AltairState, view: Entity<AltairApp>, cx: &App) -> A
                                                 .text_xs()
                                                 .font_semibold()
                                                 .text_color(cx.theme().accent)
-                                                .child(format!("Release Notes for {tag}")),
+                                                .child(state.tf(
+                                                    "about-rel-notes-for",
+                                                    &[(
+                                                        "tag",
+                                                        altair_core::FluentValue::from(tag.as_str()),
+                                                    )],
+                                                )),
                                         )
                                         .child(
                                             div()
@@ -178,7 +184,13 @@ pub fn render_about(state: &AltairState, view: Entity<AltairApp>, cx: &App) -> A
                             div()
                                 .text_xs()
                                 .text_color(cx.theme().danger)
-                                .child(format!("Self-update error: {err}")),
+                                .child(state.tf(
+                                                    "about-selfupd-error",
+                                                    &[(
+                                                        "err",
+                                                        altair_core::FluentValue::from(err.as_str()),
+                                                    )],
+                                                )),
                         )
                     },
                 ),
@@ -233,7 +245,7 @@ pub fn render_about(state: &AltairState, view: Entity<AltairApp>, cx: &App) -> A
                                     Button::new("about-spon-gh")
                                         .primary()
                                         .icon(IconName::Heart)
-                                        .label("Sponsor on GitHub (@dcryptoniun)")
+                                        .label(state.t("about-sponsor-gh"))
                                         .on_click(|_, _, cx| {
                                             cx.open_url("https://github.com/sponsors/dcryptoniun")
                                         }),
@@ -243,9 +255,7 @@ pub fn render_about(state: &AltairState, view: Entity<AltairApp>, cx: &App) -> A
                                         .outline()
                                         .icon(IconName::Star)
                                         .label(state.t("tb-star-github"))
-                                        .tooltip(
-                                            "Open dcryptoniun/AltairAppStore on GitHub to star the repo",
-                                        )
+                                        .tooltip(state.t("about-star-gh-hint")),
                                         .on_click(|_, _, cx| {
                                             cx.open_url(
                                                 "https://github.com/dcryptoniun/AltairAppStore",
@@ -268,9 +278,11 @@ pub fn render_about(state: &AltairState, view: Entity<AltairApp>, cx: &App) -> A
                                         .items_center()
                                         .justify_center()
                                         .hover(move |s| s.bg(bmc_hover).shadow_md())
-                                        .tooltip(|window, cx| {
-                                            Tooltip::new("Buy Mayank Meena a Coffee")
-                                                .build(window, cx)
+                                        .tooltip({
+                                            let bmc_tip = state.t("about-buy-coffee-hint");
+                                            move |window, cx| {
+                                                Tooltip::new(bmc_tip.clone()).build(window, cx)
+                                            }
                                         })
                                         .on_click(|_, _, cx| {
                                             cx.open_url("https://buymeacoffee.com/mayankmeena")
@@ -299,7 +311,7 @@ pub fn render_about(state: &AltairState, view: Entity<AltairApp>, cx: &App) -> A
                                         .small()
                                         .icon(IconName::Globe)
                                         .label("gerstudio.com")
-                                        .tooltip("Visit gerstudio.com")
+                                        .tooltip(state.t("about-visit-ger"))
                                         .on_click(|_, _, cx| cx.open_url("https://gerstudio.com")),
                                 ),
                         ),
@@ -320,7 +332,7 @@ pub fn render_about(state: &AltairState, view: Entity<AltairApp>, cx: &App) -> A
                 .child(info_tile(
                     &state.t("about-tile-license"),
                     "MIT OR Apache-2.0",
-                    "Zero Telemetry • Open Source",
+                    &state.t("about-zero-telemetry"),
                     cx,
                 ))
                 .child(
@@ -328,9 +340,11 @@ pub fn render_about(state: &AltairState, view: Entity<AltairApp>, cx: &App) -> A
                         .p_3()
                         .rounded(px(12.0))
                         .cursor_pointer()
-                        .tooltip(|window, cx| {
-                            Tooltip::new("Open https://altair.gerstudio.com in your browser")
-                                .build(window, cx)
+                        .tooltip({
+                            let open_site_tip = state.t("about-open-site-hint");
+                            move |window, cx| {
+                                Tooltip::new(open_site_tip.clone()).build(window, cx)
+                            }
                         })
                         .on_click(|_, _, cx| cx.open_url("https://altair.gerstudio.com"))
                         .child(
@@ -363,7 +377,7 @@ pub fn render_about(state: &AltairState, view: Entity<AltairApp>, cx: &App) -> A
                                     div()
                                         .text_xs()
                                         .text_color(cx.theme().muted_foreground)
-                                        .child("SHA-256 Verified Releases"),
+                                        .child(state.t("about-sha-verified")),
                                 ),
                         ),
                 )
@@ -540,7 +554,15 @@ pub fn render_about(state: &AltairState, view: Entity<AltairApp>, cx: &App) -> A
                                                         .child(state.t("about-changelog-heading")),
                                                 )
                                                 .child(badge_pill(
-                                                    &format!("{} releases", sections.len()),
+                                                    &state.tf(
+                                                        "about-releases-count",
+                                                        &[(
+                                                            "count",
+                                                            altair_core::FluentValue::from(
+                                                                sections.len() as i64,
+                                                            ),
+                                                        )],
+                                                    ),
                                                     primary,
                                                     primary.opacity(0.14),
                                                 )),
@@ -633,7 +655,7 @@ pub fn render_about(state: &AltairState, view: Entity<AltairApp>, cx: &App) -> A
                                                         .outline()
                                                         .xsmall()
                                                         .icon(IconName::ExternalLink)
-                                                        .label("GitHub Release")
+                                                        .label(state.t("about-gh-release"))
                                                         .on_click({
                                                             let ver = sec.version.clone();
                                                             move |_, _, cx| {
@@ -654,7 +676,14 @@ pub fn render_about(state: &AltairState, view: Entity<AltairApp>, cx: &App) -> A
                                                 v_flex()
                                                     .gap_1()
                                                     .child(badge_pill(
-                                                        &grp.title,
+                                                        &match grp.title.as_str() {
+                                                            "Added" => state.t("about-chg-added"),
+                                                            "Fixed" => state.t("about-chg-fixed"),
+                                                            "Removed" => {
+                                                                state.t("about-chg-removed")
+                                                            }
+                                                            other => other.to_string(),
+                                                        },
                                                         grp_color,
                                                         grp_color.opacity(0.14),
                                                     ))

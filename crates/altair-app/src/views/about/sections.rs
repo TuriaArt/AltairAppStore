@@ -22,141 +22,141 @@ struct LibraryCategory {
 const THIRD_PARTY_LIBRARIES: &[LibraryCategory] = &[
     LibraryCategory {
         key: "ui",
-        title: "UI, Graphics & Assets",
+        title: "about-lib-title-1",
         items: &[
             LibraryCredit {
                 name: "gpui-kit",
                 license: "Apache-2.0",
-                purpose: "GPU-accelerated desktop UI framework and theme facade",
+                purpose: "about-lib-purpose-1",
             },
             LibraryCredit {
                 name: "gpui-component / gpui-base",
                 license: "Apache-2.0",
-                purpose: "Buttons, switches, tabs, dropdowns, virtual lists, and scrollbars",
+                purpose: "about-lib-purpose-2",
             },
             LibraryCredit {
                 name: "gpui-kit-assets",
                 license: "Apache-2.0",
-                purpose: "Embedded Lucide vector UI icons",
+                purpose: "about-lib-purpose-3",
             },
             LibraryCredit {
                 name: "image",
                 license: "MIT / Apache-2.0",
-                purpose: "PNG icon & tray badge decoding and compositing",
+                purpose: "about-lib-purpose-4",
             },
             LibraryCredit {
                 name: "raw-window-handle",
                 license: "MIT / Apache-2.0 / Zlib",
-                purpose: "Native Win32 HWND window handle interoperability",
+                purpose: "about-lib-purpose-5",
             },
         ],
     },
     LibraryCategory {
         key: "async-net",
-        title: "Async Runtime & Networking",
+        title: "about-lib-title-2",
         items: &[
             LibraryCredit {
                 name: "tokio",
                 license: "MIT",
-                purpose: "Multi-threaded async runtime, process streaming, and timers",
+                purpose: "about-lib-purpose-6",
             },
             LibraryCredit {
                 name: "reqwest (rustls)",
                 license: "MIT / Apache-2.0",
-                purpose: "HTTPS client for catalog sync, icons, and GitHub Releases",
+                purpose: "about-lib-purpose-7",
             },
         ],
     },
     LibraryCategory {
         key: "storage-crypto",
-        title: "Catalog Storage, Compression & Verification",
+        title: "about-lib-title-3",
         items: &[
             LibraryCredit {
                 name: "rusqlite (SQLite + FTS5)",
                 license: "MIT",
-                purpose: "Embedded local catalog database and full-text search index",
+                purpose: "about-lib-purpose-8",
             },
             LibraryCredit {
                 name: "zstd",
                 license: "BSD-3-Clause",
-                purpose: "High-ratio streaming decompression for catalog.sqlite.zst",
+                purpose: "about-lib-purpose-9",
             },
             LibraryCredit {
                 name: "zip",
                 license: "MIT",
-                purpose: "source2.msix & portable self-update ZIP extraction",
+                purpose: "about-lib-purpose-10",
             },
             LibraryCredit {
                 name: "sha2 & hex",
                 license: "MIT / Apache-2.0",
-                purpose: "Fail-closed SHA-256 checksum verification",
+                purpose: "about-lib-purpose-11",
             },
         ],
     },
     LibraryCategory {
         key: "windows-tools",
-        title: "Windows API & Packaging Ecosystem",
+        title: "about-lib-title-4",
         items: &[
             LibraryCredit {
                 name: "windows",
                 license: "MIT / Apache-2.0",
-                purpose: "Win32 ShellExecute UAC, NLA connectivity, power, and Toast notifications",
+                purpose: "about-lib-purpose-12",
             },
             LibraryCredit {
                 name: "winreg & winresource",
                 license: "MIT",
-                purpose: "Windows ARP Registry scanner, PATH registration, and EXE manifests",
+                purpose: "about-lib-purpose-13",
             },
             LibraryCredit {
                 name: "Inno Setup",
                 license: "Inno Setup License",
-                purpose: "64-bit native Windows installer compiler",
+                purpose: "about-lib-purpose-14",
             },
             LibraryCredit {
                 name: "WinGet / Scoop / Chocolatey",
                 license: "MIT / Apache-2.0",
-                purpose: "Package installation, upgrades, pins, and repository sources",
+                purpose: "about-lib-purpose-15",
             },
         ],
     },
     LibraryCategory {
         key: "core-i18n",
-        title: "Localization, Config & Diagnostics",
+        title: "about-lib-title-5",
         items: &[
             LibraryCredit {
                 name: "fluent-bundle & unic-langid",
                 license: "MIT / Apache-2.0",
-                purpose: "Project Fluent (.ftl) multi-language localization engine",
+                purpose: "about-lib-purpose-16",
             },
             LibraryCredit {
                 name: "serde / serde_json / toml",
                 license: "MIT / Apache-2.0",
-                purpose: "Settings, themes, Starter Pack bundles, and manifest parsing",
+                purpose: "about-lib-purpose-17",
             },
             LibraryCredit {
                 name: "chrono & semver",
                 license: "MIT / Apache-2.0",
-                purpose: "Timestamps, elapsed timers, and semantic version comparisons",
+                purpose: "about-lib-purpose-18",
             },
             LibraryCredit {
                 name: "anyhow & thiserror",
                 license: "MIT / Apache-2.0",
-                purpose: "Structured domain and provider error handling",
+                purpose: "about-lib-purpose-19",
             },
             LibraryCredit {
                 name: "tracing & tracing-subscriber",
                 license: "MIT",
-                purpose: "Diagnostic logging and telemetry-free troubleshooting traces",
+                purpose: "about-lib-purpose-20",
             },
             LibraryCredit {
                 name: "directories",
                 license: "MIT / Apache-2.0",
-                purpose: "Windows KnownFolders & portable data directory resolution",
+                purpose: "about-lib-purpose-21",
             },
             LibraryCredit {
                 name: "rust-embed",
                 license: "MIT",
-                purpose: "Compile-time embedded icons, themes, and localization bundles",
+                purpose: "about-lib-purpose-22",
             },
         ],
     },
@@ -219,7 +219,15 @@ pub(super) fn render_third_party_libraries_section(
                                                         .child(state.t("about-libs-heading")),
                                                 )
                                                 .child(badge_pill(
-                                                    &format!("{total_libs} Crates & SDKs"),
+                                                    &state.tf(
+                                                    "about-crates-sdks",
+                                                    &[(
+                                                        "count",
+                                                        altair_core::FluentValue::from(
+                                                            total_libs as i64,
+                                                        ),
+                                                    )],
+                                                ),
                                                     cx.theme().accent,
                                                     cx.theme().accent.opacity(0.14),
                                                 )),
@@ -265,7 +273,7 @@ pub(super) fn render_third_party_libraries_section(
                                             .text_xs()
                                             .font_semibold()
                                             .text_color(cx.theme().foreground)
-                                            .child(cat.title),
+                                            .child(state.t(cat.title)),
                                     )
                                     .child(div().grid().grid_cols(2).gap_2().children(
                                         cat.items.iter().map(|lib| {
@@ -308,7 +316,7 @@ pub(super) fn render_third_party_libraries_section(
                                                                 .text_color(
                                                                     cx.theme().muted_foreground,
                                                                 )
-                                                                .child(lib.purpose),
+                                                                .child(state.t(lib.purpose)),
                                                         ),
                                                 )
                                         }),
