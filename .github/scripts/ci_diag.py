@@ -16,25 +16,32 @@ def main(path: str) -> int:
     blocks = re.split(r"(?m)^(?=error(?:\[[EW]\d+\])?:)", text)
     emitted = 0
     for block in blocks:
-        head = re.match(r"error(?:\[[EW]\d+\])?: .*", block)
+        head = re.match(r"error(\[[EW]\d+\])?: (.*)", block)
         if not head:
             continue
+        code = (head.group(1) or "error").strip("[]")
+        msg = head.group(2)
         loc = re.search(r"^\s*--> (\S+?):(\d+)", block, re.M)
-        detail = head.group(0)
+        attrs = f"title={code},"
         if loc:
-            detail += f" | {loc.group(1)}:{loc.group(2)}"
-        help_lines = [
-            l.strip() for l in block.split("\n") if l.strip().startswith("help:")
-        ]
-        if help_lines:
-            detail += " | " + help_lines[0][:120]
-        detail = detail.replace("%", "%25").replace("\r", " ")[:400]
-        print(f"::error::{detail}")
+            rel = loc.group(1).replace("\\", "/")
+            rel = re.sub(r"^[A-Za-z]:/", "/", rel)
+            attrs += f"file={rel},line={loc.group(2)}"
+        help_line = next(
+            (l.strip()[:140] for l in block.split("\n") if l.strip().startswith(("help:", "note:"))),
+            "",
+        )
+        detail = f"{code}: {msg}" + (f" | expected vs found: {help_line}" if help_line else "")
+        detail = detail.replace("%", "%25").replace("\r", " ").replace("\n", " ")[:500]
+        print(f"::error {attrs}::{detail}")
         emitted += 1
-        if emitted >= 40:
+        if emitted >= 45:
             break
     if not emitted:
-        print("::warning::ci_diag found no rustc error blocks in the log tail")
+        tail = [l for l in text.splitlines() if l.startswith(("error", "-->"))][-12:]
+        for l in tail:
+            print(f"::error::{l[:400]}")
+            emitted += 1
     return 0
 
 
