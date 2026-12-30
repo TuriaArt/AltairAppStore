@@ -38,10 +38,7 @@ pub(super) fn render_tweaks_tab(
             DebloatRiskFilter::All,
             state.t("debloat-tweak-all-risk-tiers"),
         ),
-        (
-            DebloatRiskFilter::Safe,
-            state.t("debloat-tweak-safe"),
-        ),
+        (DebloatRiskFilter::Safe, state.t("debloat-tweak-safe")),
         (
             DebloatRiskFilter::Moderate,
             state.t("debloat-tweak-moderate"),
