@@ -16,14 +16,15 @@ pub(super) fn render_tweaks_tab(
     privacy_ai_tab: bool,
     cx: &App,
 ) -> Div {
+    let state = &app_root.state;
     let deb = &app_root.state.debloat;
     let Some(scan) = deb.scan.as_ref() else {
         return v_flex().w_full().child(
             EmptyState::new(
                 "deb-tw-empty",
                 IconName::Wrench,
-                "Scan required",
-                "Click Scan System above to read current Windows tweak states.",
+                state.t("debloat-tweak-scan-required"),
+                state.t("debloat-tweak-click-scan-system-above"),
             )
             .tone(EmptyStateTone::Neutral)
             .variant(EmptyStateVariant::Compact)
@@ -33,10 +34,10 @@ pub(super) fn render_tweaks_tab(
     };
 
     let risk_chips = [
-        (DebloatRiskFilter::All, "All Risk Tiers"),
+        (DebloatRiskFilter::All, state.t("debloat-tweak-all-risk-tiers")),
         (DebloatRiskFilter::Safe, "Safe"),
-        (DebloatRiskFilter::Moderate, "Moderate"),
-        (DebloatRiskFilter::Advanced, "Advanced"),
+        (DebloatRiskFilter::Moderate, state.t("debloat-tweak-moderate")),
+        (DebloatRiskFilter::Advanced, state.t("debloat-tweak-advanced")),
     ];
 
     let toolbar = h_flex()
@@ -89,8 +90,8 @@ pub(super) fn render_tweaks_tab(
             EmptyState::new(
                 "deb-tw-none",
                 IconName::Search,
-                "No matching tweaks",
-                "Try clearing your search query or selecting a broader risk filter.",
+                state.t("debloat-tweak-no-matching-tweaks"),
+                state.t("debloat-tweak-try-clearing-your-search"),
             )
             .tone(EmptyStateTone::Neutral)
             .variant(EmptyStateVariant::Compact)
@@ -172,9 +173,9 @@ pub(super) fn render_tweaks_tab(
                                         .when(staged_target.is_some(), |this| {
                                             this.child(badge_pill(
                                                 if effective_checked {
-                                                    "Staged: Enable"
+                                                    state.t("debloat-tweak-staged-enable")
                                                 } else {
-                                                    "Staged: Revert"
+                                                    state.t("debloat-tweak-staged-revert")
                                                 },
                                                 cx.theme().primary,
                                                 cx.theme().primary.opacity(0.16),
@@ -290,7 +291,7 @@ pub(super) fn render_tweaks_tab(
                                         .ghost()
                                         .xsmall()
                                         .icon(IconName::ExternalLink)
-                                        .label("Microsoft Documentation")
+                                        .label(state.t("debloat-tweak-microsoft-documentation"))
                                         .on_click(move |_, _, cx| {
                                             if let Some(safe) =
                                                 crate::media::validate_external_open_url(&url)

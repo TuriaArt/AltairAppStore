@@ -26,7 +26,7 @@ pub(super) fn render_uninstall_quarantine_section(
     let retention = s.uninstall_quarantine_retention_days;
 
     settings_section(
-        state.t("uninst-quarantine-title"),
+        &state.t("uninst-quarantine-title"),
         v_flex()
             .gap_3()
             .child(

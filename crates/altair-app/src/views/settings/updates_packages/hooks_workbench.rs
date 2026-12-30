@@ -11,20 +11,20 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 const HOOK_ENV_VARS: [(&str, &str); 5] = [
-    ("$env:ALTAIR_APP_NAME", state.t("settings-hk-var-app-name")),
+    ("$env:ALTAIR_APP_NAME", "Display name of the target app"),
     (
         "$env:ALTAIR_APP_ID",
-        state.t("settings-hk-var-app-id"),
+        "Package identifier (WinGet/Scoop/Choco/GitHub)",
     ),
     (
         "$env:ALTAIR_SOURCE",
-        state.t("settings-hk-var-source"),
+        "Provider name (winget, scoop, choco, github, etc.)",
     ),
     (
         "$env:ALTAIR_ACTION",
-        state.t("settings-hk-var-action"),
+        "Operation type: install, update, or uninstall",
     ),
-    ("$env:ALTAIR_HOOK_PHASE", state.t("settings-hk-var-phase")),
+    ("$env:ALTAIR_HOOK_PHASE", "Hook phase: pre or post"),
 ];
 
 pub(super) fn render_hooks_workbench_section(

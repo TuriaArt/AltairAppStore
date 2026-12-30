@@ -83,7 +83,7 @@ pub(super) fn render_duplicates_body(
                                         .items_center()
                                         .child(filter_chip_with_hint(
                                             "dup-mode-preserve",
-                                            state.t("lib-dup-preserve"),
+                                            &state.t("lib-dup-preserve"),
                                             preserve,
                                             None,
                                             Some(&state.t("lib-dup-preserve-hint")),
@@ -97,7 +97,7 @@ pub(super) fn render_duplicates_body(
                                         ))
                                         .child(filter_chip_with_hint(
                                             "dup-mode-clean",
-                                            state.t("lib-dup-scan"),
+                                            &state.t("lib-dup-scan"),
                                             !preserve,
                                             None,
                                             Some(&state.t("lib-dup-scan-hint")),
@@ -281,7 +281,7 @@ pub(super) fn render_duplicates_body(
                                                         ))
                                                         .when(is_rec, |row| {
                                                             row.child(badge_pill(
-                                                                state.t("lib-dup-badge-rec"),
+                                                                &state.t("lib-dup-badge-rec"),
                                                                 cx.theme().success,
                                                                 cx.theme().success.opacity(0.18),
                                                             ))

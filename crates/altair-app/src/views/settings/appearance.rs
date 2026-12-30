@@ -287,7 +287,7 @@ pub(super) fn render_appearance_tab(
                                     v.update(cx, |app, cx| {
                                         app.state.settings.card_density = d;
                                         app.state.save_settings();
-                                        app.audit_setting_change(state.t("settings-density-label"), &al);
+                                        app.audit_setting_change("Card Density", &al);
                                         cx.notify();
                                     });
                                 },

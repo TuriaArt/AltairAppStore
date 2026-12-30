@@ -10,6 +10,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 pub(super) fn render_snapshots(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -> Div {
+    let state = &app_root.state;
     let deb = &app_root.state.debloat;
     let v_defaults = view.clone();
     let v_recovery = view.clone();
@@ -34,7 +35,7 @@ pub(super) fn render_snapshots(app_root: &AltairApp, view: Entity<AltairApp>, cx
                         .outline()
                         .small()
                         .icon(IconName::ShieldCheck)
-                        .label("System Restore Points")
+                        .label(state.t("debloat-snap-system-restore-points"))
                         .on_click(move |_, _, cx| {
                             v_recovery.update(cx, |app, cx| app.navigate(Screen::Recovery, cx));
                         }),
@@ -62,8 +63,8 @@ pub(super) fn render_snapshots(app_root: &AltairApp, view: Entity<AltairApp>, cx
                 EmptyState::new(
                     "deb-snap-empty",
                     IconName::RotateCcw,
-                    "No debloat snapshots yet",
-                    "As soon as you apply any preset or tweak, Altair saves a full rollback point right here.",
+                    state.t("debloat-snap-no-debloat-snapshots-yet"),
+                    state.t("debloat-snap-as-soon-as-you"),
                 )
                 .tone(EmptyStateTone::Neutral)
                 .variant(EmptyStateVariant::Compact)
@@ -199,7 +200,7 @@ pub(super) fn render_snapshots(app_root: &AltairApp, view: Entity<AltairApp>, cx
                                                     tracing::warn!("{msg}");
                                                     v_reg.update(cx, |app, cx| {
                                                         app.push_toast(
-                                                            Some("Folder Error"),
+                                                            Some(&app.state.t("debloat-snap-err")),
                                                             msg,
                                                             Some(crate::toasts::ToastLevel::Error),
                                                             cx,
@@ -220,7 +221,7 @@ pub(super) fn render_snapshots(app_root: &AltairApp, view: Entity<AltairApp>, cx
                                 .icon(IconName::RotateCcw)
                                 .loading(busy)
                                 .disabled(busy || deb.rolling_back_id.is_some())
-                                .label("Undo Session")
+                                .label(state.t("debloat-snap-undo-session"))
                                 .on_click(move |_, _, cx| {
                                     let id = sid.clone();
                                     v_rb.update(cx, |app, cx| {
@@ -233,7 +234,7 @@ pub(super) fn render_snapshots(app_root: &AltairApp, view: Entity<AltairApp>, cx
                                 .ghost()
                                 .xsmall()
                                 .icon(IconName::Trash)
-                                .tooltip("Delete snapshot")
+                                .tooltip(state.t("debloat-snap-delete-snapshot"))
                                 .on_click(move |_, _, cx| {
                                     let id = sid_del.clone();
                                     v_del.update(cx, |app, cx| {

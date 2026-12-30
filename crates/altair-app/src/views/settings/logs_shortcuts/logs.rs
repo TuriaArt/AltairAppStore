@@ -325,7 +325,7 @@ pub(in crate::views::settings) fn render_logs_queue_tab(
                                         cx.write_to_clipboard(ClipboardItem::new_string(diag));
                                         app.push_toast(
                                             None,
-                                            state.t("settings-diag-copied"),
+                                            app.state.t("settings-diag-copied"),
                                             Some(ToastLevel::Success),
                                             cx,
                                         );

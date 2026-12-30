@@ -1,7 +1,7 @@
 use super::risk_colors;
 use crate::app::AltairApp;
 use crate::components::badge_pill;
-use crate::state::DebloatUiState;
+use crate::state::{AltairState, DebloatUiState};
 use altair_pm::debloat::{DebloatApplyReport, DebloatExecutionPlan};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -16,6 +16,7 @@ use gpui_kit::*;
 pub(super) fn render_preview_modal(
     plan: &DebloatExecutionPlan,
     deb: &DebloatUiState,
+    state: &AltairState,
     view: Entity<AltairApp>,
     cx: &App,
 ) -> Stateful<Div> {
@@ -121,7 +122,7 @@ pub(super) fn render_preview_modal(
                                             .text_xs()
                                             .font_semibold()
                                             .text_color(rgb(0xD9_77_06))
-                                            .child("Compatibility / Hardware Advisories"),
+                                            .child(state.t("debloat-modal-advisories")),
                                     ),
                             )
                             .child(
@@ -191,7 +192,7 @@ pub(super) fn render_preview_modal(
                                     .text_sm()
                                     .text_color(cx.theme().muted_foreground)
                                     .p_4()
-                                    .child("All selected tweaks already match your system state."),
+                                    .child(state.t("debloat-modal-all-selected-tweaks-already")),
                             )
                         }),
                 )
@@ -241,7 +242,7 @@ pub(super) fn render_preview_modal(
                                 div()
                                     .text_xs()
                                     .text_color(cx.theme().foreground)
-                                    .child("A Windows restart is recommended after applying these changes."),
+                                    .child(state.t("debloat-modal-a-windows-restart-is")),
                             ),
                     )
                 })
@@ -262,7 +263,7 @@ pub(super) fn render_preview_modal(
                                         div()
                                             .text_xs()
                                             .text_color(cx.theme().foreground)
-                                            .child("Create Windows System Restore Point before applying (recommended)"),
+                                            .child(state.t("debloat-modal-create-windows-system-restore")),
                                     ),
                             )
                             .child(
@@ -299,7 +300,7 @@ pub(super) fn render_preview_modal(
                                         div()
                                             .text_xs()
                                             .text_color(cx.theme().foreground)
-                                            .child("Includes Advanced / All-Users changes. I reviewed the impact and snapshot rollback plan."),
+                                            .child(state.t("debloat-modal-includes-advanced-all-users")),
                                     ),
                             )
                             .child(
@@ -355,6 +356,7 @@ pub(super) fn render_preview_modal(
 /// Post-apply verification summary modal showing outcomes, mismatches, backup access, and restart actions.
 pub(super) fn render_result_modal(
     report: &DebloatApplyReport,
+    state: &AltairState,
     view: Entity<AltairApp>,
     cx: &App,
 ) -> Stateful<Div> {
@@ -370,14 +372,14 @@ pub(super) fn render_result_modal(
             Hsla::from(rgb(0x16_A3_4A)),
             Hsla::from(rgb(0x16_A3_4A)).opacity(0.14),
             IconName::CircleCheck,
-            "Debloat Session Complete",
+            state.t("debloat-modal-debloat-session-complete"),
         )
     } else {
         (
             Hsla::from(rgb(0xD9_77_06)),
             Hsla::from(rgb(0xD9_77_06)).opacity(0.14),
             IconName::TriangleAlert,
-            "Debloat Session Completed with Warnings",
+            state.t("debloat-modal-debloat-session-completed-with"),
         )
     };
 
@@ -463,7 +465,7 @@ pub(super) fn render_result_modal(
                             ))
                         })
                         .when(report.reboot_recommended, |this| {
-                            this.child(badge_pill("Reboot recommended", status_fg, status_bg))
+                            this.child(badge_pill(&state.t("debloat-modal-reboot"), status_fg, status_bg))
                         }),
                 )
                 .when_some(report.snapshot_id.as_ref(), |this, sid| {
@@ -505,7 +507,7 @@ pub(super) fn render_result_modal(
                                     .text_xs()
                                     .font_semibold()
                                     .text_color(cx.theme().danger)
-                                    .child("Failed Operations"),
+                                    .child(state.t("debloat-modal-failed-operations")),
                             )
                             .child(
                                 v_flex()
@@ -536,7 +538,7 @@ pub(super) fn render_result_modal(
                                     .text_xs()
                                     .font_semibold()
                                     .text_color(rgb(0xD9_77_06))
-                                    .child("Post-Apply Verification Mismatches"),
+                                    .child(state.t("debloat-modal-mismatches")),
                             )
                             .child(
                                 v_flex()
@@ -558,7 +560,7 @@ pub(super) fn render_result_modal(
                         div()
                             .text_xs()
                             .text_color(cx.theme().muted_foreground)
-                            .child("Some system-level tweaks or optional features require a Windows restart to take full effect."),
+                            .child(state.t("debloat-modal-some-system-level-tweaks")),
                     )
                 })
                 .child(
@@ -594,7 +596,7 @@ pub(super) fn render_result_modal(
                                                             tracing::warn!("{msg}");
                                                             v_reg.update(cx, |app, cx| {
                                                                 app.push_toast(
-                                                                    Some("Folder Error"),
+                                                                    Some(&app.state.t("debloat-modal-err")),
                                                                     msg,
                                                                     Some(crate::toasts::ToastLevel::Error),
                                                                     cx,
@@ -614,7 +616,7 @@ pub(super) fn render_result_modal(
                                             .outline()
                                             .small()
                                             .icon(IconName::RotateCcw)
-                                            .label("Restart Explorer Now")
+                                            .label(state.t("debloat-modal-restart-explorer-now"))
                                             .on_click(move |_, _, cx| {
                                                 v_exp.update(cx, |app, cx| {
                                                     app.restart_explorer_now(cx);

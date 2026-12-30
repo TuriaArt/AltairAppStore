@@ -52,7 +52,7 @@ pub fn render_debloater(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App)
         .scan
         .as_ref()
         .map(|s| s.env.os_summary())
-        .unwrap_or_else(|| "Windows".to_string());
+        .unwrap_or_else(|| state.t("debloat-windows"));
     let mdm_managed = deb
         .scan
         .as_ref()
@@ -107,8 +107,8 @@ pub fn render_debloater(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App)
                                 .outline()
                                 .small()
                                 .icon(IconName::Upload)
-                                .label("Import Profile")
-                                .tooltip("Load altair-debloat-profile.toml from your backup folder into Diff Preview")
+                                .label(state.t("debloat-import-profile"))
+                                .tooltip(state.t("debloat-load-altair-debloat-profile"))
                                 .on_click(move |_, _, cx| {
                                     v_import.update(cx, |app, cx| app.import_debloat_profile(cx));
                                 }),
@@ -118,8 +118,8 @@ pub fn render_debloater(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App)
                                 .outline()
                                 .small()
                                 .icon(IconName::Download)
-                                .label("Export Profile")
-                                .tooltip("Save applied tweaks to a portable .toml profile")
+                                .label(state.t("debloat-export-profile"))
+                                .tooltip(state.t("debloat-save-applied-tweaks-to"))
                                 .on_click(move |_, _, cx| {
                                     v_export.update(cx, |app, cx| app.export_debloat_profile(cx));
                                 }),
@@ -132,7 +132,7 @@ pub fn render_debloater(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App)
                                 .loading(deb.scanning)
                                 .disabled(deb.scanning)
                                 .label(if deb.scan.is_none() {
-                                    "Scan System"
+                                    state.t("debloat-scan-system")
                                 } else {
                                     "Rescan"
                                 })
@@ -158,7 +158,7 @@ pub fn render_debloater(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App)
                         div()
                             .text_xs()
                             .text_color(cx.theme().foreground)
-                            .child("Domain / Intune MDM detected — enterprise policy tweaks are locked to prevent conflicts with IT policies."),
+                            .child(state.t("debloat-domain-intune-mdm-detected")),
                     ),
             )
         })
@@ -218,7 +218,7 @@ pub fn render_debloater(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App)
                                 div()
                                     .text_xs()
                                     .text_color(cx.theme().foreground)
-                                    .child("Restart Windows Explorer to immediately apply taskbar, Start, or context-menu changes."),
+                                    .child(state.t("debloat-restart-windows-explorer-to")),
                             ),
                     )
                     .child(
@@ -241,7 +241,7 @@ pub fn render_debloater(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App)
                                     .primary()
                                     .xsmall()
                                     .icon(IconName::RotateCcw)
-                                    .label("Restart Explorer")
+                                    .label(state.t("debloat-restart-explorer"))
                                     .on_click(move |_, _, cx| {
                                         v_restart.update(cx, |app, cx| app.restart_explorer_now(cx));
                                     }),
@@ -370,7 +370,7 @@ pub fn render_debloater(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App)
                         Button::new("deb-discard")
                             .ghost()
                             .small()
-                            .label("Discard")
+                            .label(state.t("debloat-discard"))
                             .on_click(move |_, _, cx| {
                                 v_discard.update(cx, |app, cx| app.discard_debloat_staged(cx));
                             }),
@@ -408,13 +408,13 @@ pub fn render_debloater(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App)
     if let Some(plan) = deb.preview_plan.as_ref() {
         page = page
             .relative()
-            .child(modals::render_preview_modal(plan, deb, view, cx));
+            .child(modals::render_preview_modal(plan, deb, state, view, cx));
     } else if deb.show_result_modal
         && let Some(report) = deb.last_report.as_ref()
     {
         page = page
             .relative()
-            .child(modals::render_result_modal(report, view, cx));
+            .child(modals::render_result_modal(report, state, view, cx));
     }
     page
 }
