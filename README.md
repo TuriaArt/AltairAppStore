@@ -16,6 +16,20 @@
     <a href="LICENSE-MIT"><img src="https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue" alt="MIT and Apache 2.0 license" /></a>
     <a href="https://rustyard.store/apps/altair/"><img src="https://rustyard.store/badge.svg" alt="Listed on Rustyard" /></a>
   </p>
+  <p>
+    <a href="https://www.producthunt.com/products/altair-app-store?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-altair-app-store" target="_blank" rel="noopener noreferrer"><img alt="Altair App Store - Native Windows App Store in Pure Rust | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1388975&amp;theme=light&amp;t=1798546574707"></a>
+  </p>
+  <p>
+    <a href="README.uk-UA.md">Українська</a> ·
+    <strong>English</strong> ·
+    <a href="README.de-DE.md">Deutsch</a> ·
+    <a href="README.es-ES.md">Español</a> ·
+    <a href="README.fr-FR.md">Français</a> ·
+    <a href="README.hi-IN.md">हिन्दी</a> ·
+    <a href="README.ja-JP.md">日本語</a> ·
+    <a href="README.pt-BR.md">Português (BR)</a> ·
+    <a href="README.zh-CN.md">简体中文</a>
+  </p>
 </div>
 
 ---
@@ -40,16 +54,20 @@
 
 ## Major features
 
-- **Curated Discovery & Multi-Source Search** — Explore collections, categories, and Starter Packs backed by a SHA-256-verified remote catalog ([`dcryptoniun/altair-catalog`](https://github.com/dcryptoniun/altair-catalog)), instant SQLite FTS5 search, optional WinGet `source2.msix` indexing, and live search across WinGet, Microsoft Store, Scoop, Chocolatey, GitHub Releases, and dev-tool registries.
+- **Curated Discovery & Multi-Source Search** — Explore collections, categories, auto-rotating Featured Starter Packs (with pause/play and dot indicators), 4 daily-refreshed **Featured Today** picks, and a SHA-256-verified remote catalog ([`dcryptoniun/altair-catalog`](https://github.com/dcryptoniun/altair-catalog)), instant SQLite FTS5 search, optional WinGet `source2.msix` indexing, and live search across WinGet, Microsoft Store, Scoop, Chocolatey, GitHub Releases, and dev-tool registries.
 - **Rich App Details & Per-App Install Options** — View descriptions, icons, screenshots, release notes, versions, and publisher info. Choose install source, User/Machine scope, architecture (`x64`/`arm64`), install directory, portable mode, and custom args, or batch-install selected apps.
 - **Unified Favorites App List** — Star (`★`) favorite apps across **Discover**, **Browse**, **Library**, and **App Detail** independently of version pins, browse your collapsible **Your Favorites** shelf on Discover, filter with **Favorites First**, install missing favorites in one click, and export favorites as a reusable `.toml` bundle.
-- **Unified Library, Exclusions & Cleanup** — Combines Windows Registry ARP inventory with managed package sources. Features one primary action per row plus overflow & right-click menus, a dedicated **Favorites** tab, **Ignore List** (ignored apps & skipped versions separate from pinned apps), **Duplicate Finder** (preserves shared `%AppData%`), and **Clean Uninstall** leftover inspection.
-- **Safe Updates Center & Smart Guards** — Defaults to **Notify Me** (opt-in **Silent Auto-Update**), previews batch upgrades in **Review Update Plan** (versions, source, scope, UAC, running apps, installer-host changes), skips self-updaters and OS-managed `Microsoft.Edge` updates by default, and respects Gaming/Fullscreen, Metered Network, Battery Saver, and Quiet Hours guards.
+- **Unified Library, Multi-Drive Detection & Cleanup** — Combines Windows Registry ARP inventory with managed package sources, **External Release Sources** (**GitLab**, **Gitea / Forgejo / Codeberg**, **itch.io** browser-only tracking, and **Dolphin Emulator** with direct Windows downloads & data-preserving `.zip` updates), **fair multi-drive auto-detection** (all fixed drives + optional USB/removable drives, multi-drive Scoop roots, `PortableApps`, loose portable `.exe`s, and `altair-portable.json` receipts with per-root scan status & overlap detection), **Custom Scan Folders** & **Pinned App Folders** (native folder picker, per-folder depth, drive filter chips, exclusions, provenance/confidence badges with safe hide-only controls for heuristic folders), **post-update location verification** & **manifest-backed pre-update backups**, one primary action per row plus overflow & right-click menus, a dedicated **Favorites** tab, **Ignore List** (ignored apps & skipped versions separate from pinned apps), **Duplicate Finder** (preserves shared `%AppData%`), and **Clean Uninstall** leftover inspection.
+- **Safe Updates Center, Location Preservation & Smart Guards** — Defaults to **Notify Me** (opt-in **Silent Auto-Update**), **preserves custom install locations on updates** across WinGet (`--location`), Clean Upgrades, UAC elevated upgrades, and in-place GitHub Portable updates (with configurable data-preservation patterns, pre-update safety snapshots, location locking, and global default install root), previews batch upgrades in **Review Update Plan** (versions, source, scope, preserved/locked target folder, UAC, running apps, installer-host changes), skips self-updaters and OS-managed `Microsoft.Edge` updates by default, and respects Gaming/Fullscreen, Metered Network, Battery Saver, and Quiet Hours guards.
 - **Activity Queue & Live Terminal** — Active updates move cleanly off **Updates** into **Activity Queue**, grouped into *Active & Queued*, *Needs Attention*, and *Completed* with **Cancel All**, individual **Cancel**, concurrency (`1`–`5`), pause/resume, retry/admin-retry/clean-upgrade, queue-safe self-update restarts, and a smart auto-scrolling terminal output drawer.
 - **Package Source Health, Hooks Workbench & Settings Search** — Auto-refreshes Scoop buckets on online checks, includes a collapsible health summary and **Advanced Runtime Paths** drawer, per-provider retry, WinGet source repair, WinGet pin sync, custom tool-path overrides, a live **Settings Search** bar, and a **PowerShell Hooks Workbench** (env-var reference chips, operation scopes, fail-fast abort, timeout, and dry-run test preview).
 - **Windows Startup Manager** — Inspect, toggle, pin, and remove Registry Run keys (including `WOW6432Node`), Startup folders, logon/boot Scheduled Tasks, and MSIX startup tasks, with missing-target cleanup.
+- **True App Storage Footprint Tracker** — Directly inside **Library**, tracks every installed app's real disk usage partitioned across **App Binaries**, **User Data**, and **Cache & Temp** (zero double-counting via parent-child subtraction) using a shared `app_paths` resolver (WinGet/Win32, Scoop skipping `current` junctions, Chocolatey, GitHub Portable, and AppX/MSIX) and a non-blocking Win32 `FindFirstFileExW` background worker pool (`THREAD_MODE_BACKGROUND_BEGIN`, reparse/cloud-placeholder guards, graceful `WindowsApps` partial-access reporting). Persists cached sizes in SQLite (`app_footprint_cache`, 24h TTL + `~EstimatedSize` fallback for instant first paint), adds **Summary Strip** (`apps · total · cleanable cache` + **Rescan Sizes** + **Open Cleaner**), `Size ↓` / `Size ↑` / `Cache ↓` sorting, `Large Cache` filtering (`> 250 MB` or `> 30%`), amber bloat pills, and a clickable **Storage Breakdown** drawer with a 3-segment stacked bar, confidence pills, excluded *"Possibly related"* paths, **Open in Explorer**, scoped **Clean Cache** (auto-refreshes & writes a receipt), and **Deep Uninstall** integration.
+- **Storage & Maintenance Cleaner** — Dedicated, manual-only, preview-first **Storage Cleaner** sidebar screen spanning **Tier 1 (Package & App Store):** Altair cache/logs, WinGet temp, Scoop/Chocolatey caches, and orphaned app leftovers; **Tier 2 (Safe Windows Junk):** User Temp (`>24h`), System Temp (`UAC`), Crash Dumps & WER (`Partial UAC`), Thumbnail & GPU Shader caches, Windows Update & Delivery Optimization (`wuauserv` pause/restart under `UAC`), and Recycle Bin; and **Tier 3 (Opt-In Power-User & Dev Caches):** Browser HTTP/GPU caches (never touching cookies/logins, auto-skipped while running), dev package caches (`cargo`, `npm`, `pnpm`, `yarn`, `pip`, `NuGet`, `Gradle`), and app media caches (`Discord`, `Slack`, `VS Code`, `Spotify`, `Steam`). Every category has clear descriptions, trust/elevation badges (`Recommended`, `Safe to Clean`, `Review First`, `Opt-In`, `Admin / UAC`, `Partial UAC`, `Running`), expandable per-item size previews with individual checkboxes, locked-file skipping, shared protected-path allowlist re-validation inside `altair-elevator.exe`, explicit exclusions (no registry cleaner, `Prefetch`, RAM booster, cookies, or `Downloads`), and local JSON **History & Receipts**.
+- **Windows Debloater & Privacy Optimizer** — Dedicated **Debloater** sidebar screen (5 tabs: *Overview & Presets*, *Bloatware Apps*, *Privacy & AI*, *System & UI*, *Snapshots & Rollback*) powered by declarative, schema-validated TOML rules (`assets/debloat/*.toml`). Includes live search across apps, tweaks, registry keys, services, and tasks; 3-tier safety badges (`Safe`/`Moderate`/`Advanced`); 3-way AppX classification with clickable Store/WinGet reinstall actions (including from Snapshots); immutable protected-component locks; Win10/11 build & MDM detection; post-update drift detection; Pre-Apply Diff Preview (with compatibility warnings, skipped items, and reboot advisory); post-apply verification & Result Summary modal; fail-closed JSON + double-clickable UTF-16LE `.reg` snapshots (covering registry, services, scheduled tasks, and optional features + Restore Point sequence tracking); single-UAC `altair-elevator.exe` execution; **Import / Export Profile** `.toml`; and 1-click rollback.
+- **Restore Points & Recovery Manager** — Dedicated **Recovery** sidebar screen and Command Palette action to list, create, and delete Windows System Restore Points (`srclient.dll` + `Get-ComputerRestorePoint` via `altair-elevator.exe`), launch Microsoft's official System Restore wizard (`rstrui.exe`) and System Protection settings (`SystemPropertiesProtection.exe`), and jump straight to Uninstall Quarantine backups or Program Files orphan audits.
 - **Backups, Settings Sync & Packs** — Export/import installed apps (`.toml`, UniGetUI `.ubundle`/`.json`, WinGet JSON, PowerShell `.ps1`), schedule local backups with optional GitHub Secret Gist sync, and **back up, export, or import app settings** (`.toml`, auto-backing up before import and excluding Credential Manager tokens).
-- **Native Customization & Localization** — 6 built-in themes plus custom `.toml` imports, Mica/Acrylic/Solid backdrops, Windows accent sync, 90%–115% scaling, Command Palette (`Ctrl+K`), rebindable shortcuts, Reduced Motion support, and 8 languages (`en-US`, `de-DE`, `es-ES`, `fr-FR`, `hi-IN`, `ja-JP`, `pt-BR`, `zh-CN`).
+- **Native Customization & Localization** — 14 built-in themes (incl. **Glass**, **Milk**, **Chai**, **Coffee**, **Retro**, **CRT**, **Cyberpunk**, and **Hacker**) plus custom `.toml` preset imports/exports; presets apply their recommended accent & backdrop locked, while edits auto-fork to a device-local **Custom** theme (with **Save to Themes**, **Export .toml**, and **Reset**); Mica/Acrylic/Solid backdrops, Windows accent sync, 90%–115% scaling, unified `Compact` / `Comfortable` / `Spacious` density across **Library**, **Updates**, **Queue**, and **Startup**, grouped sidebar (**Store**, **Manage**, **System**, **App**), Command Palette (`Ctrl+K`) quick actions, rebindable shortcuts (incl. `Alt+Left` back navigation), hold-`Ctrl` (or custom key) on-screen shortcut overlay, cross-repo **Community Contributors** on **About** (crew ranks, stamps, and maintainer badges across app, catalog & website), optional solo-dev support reminder (every 15 days, permanently hideable in Settings), Reduced Motion support, and 9 languages (`en-US`, `de-DE`, `es-ES`, `fr-FR`, `hi-IN`, `ja-JP`, `pt-BR`, `uk-UA`, `zh-CN`).
 - **Least-Privilege Elevation & Local-First Security** — Runs unprivileged as standard user; only Machine-scope ops route through the allowlisted `altair-elevator.exe` helper via UAC. Scoop user-scope installs never elevate. SHA-256 verification fails closed on catalog and self-updates, and tokens live in Windows Credential Manager.
 
 ## Download and install
@@ -80,12 +98,27 @@ The Windows CLI (`altair.com` / `altair.exe`) supports scripting and scheduled b
 
 ```powershell
 altair ui                                       # Launch or focus the GUI
+altair --version                                # Print Altair version
+altair doctor [--json]                          # Inspect paths, elevation, catalog & provider health
 altair sync                                     # Sync remote catalog & Scoop buckets
-altair check                                    # Check pending updates across enabled sources
+altair check [--source <p>] [--json]            # Check pending updates across enabled sources
+altair list [--updates] [--source <p>] [--json] # Unified local inventory or pending updates
+altair search <query> [--source <p>] [--limit <n>] [--json] # Search local catalog (offline)
+altair clean scan [--age-hours <n>] [--json]    # Read-only preview of reclaimable junk & caches
+altair clean receipts [--limit <n>] [--json]    # View saved local Storage Cleaner receipts
+altair favorites [--json] [--export f.toml] [--force] # View or export unified favorites
+altair release-check --source <gitlab|gitea|itchio|dolphin> --id <target> [--json] # Check external release hosts
 altair update --all                             # Run all actionable updates headlessly
 altair update --id Git.Git                      # Update a specific WinGet package
 altair update --id npm:@typescript/native-preview
 altair export --format toml --out apps.toml     # Export (toml | winget-json | ps1)
+altair debloat status [--json]                  # Cleanliness score, OS build & bloat count
+altair debloat presets                          # List curated debloat presets
+altair debloat plan --preset safe-recommended   # Dry-run diff preview (or --profile file.toml)
+altair debloat apply --preset safe-recommended  # Snapshot, apply & verify (--no-restore-point, --yes)
+altair debloat import profile.toml [--apply]    # Validate/preview (or apply) saved profile
+altair debloat undo --latest                    # Roll back most recent snapshot (single UAC)
+altair debloat export profile.toml              # Export applied tweaks profile
 ```
 
 Exit codes: `0` success / up to date · `1` failed · `2` invalid args/ID · `3` provider unavailable · `4` partial batch failure.  
@@ -114,8 +147,24 @@ If your app is listed in [`dcryptoniun/altair-catalog`](https://github.com/dcryp
   <a href="https://altair.gerstudio.com/docs#badges"><img src="https://altair.gerstudio.com/badges/install-rose.svg" alt="Install with Altair (rose)" height="20" /></a>
 </p>
 
+<p>
+  <a href="https://altair.gerstudio.com/docs#badges"><img src="https://altair.gerstudio.com/badges/install-sky-md.svg" alt="Install with Altair (medium, sky)" height="36" /></a>
+  <a href="https://altair.gerstudio.com/docs#badges"><img src="https://altair.gerstudio.com/badges/install-indigo-md.svg" alt="Install with Altair (medium, indigo)" height="36" /></a>
+  <a href="https://altair.gerstudio.com/docs#badges"><img src="https://altair.gerstudio.com/badges/install-emerald-md.svg" alt="Install with Altair (medium, emerald)" height="36" /></a>
+</p>
+<p>
+  <a href="https://altair.gerstudio.com/docs#badges"><img src="https://altair.gerstudio.com/badges/listed-sky-lg.svg" alt="Listed on Altair App Store (large, sky)" height="54" /></a>
+  <a href="https://altair.gerstudio.com/docs#badges"><img src="https://altair.gerstudio.com/badges/install-indigo-lg.svg" alt="Install with Altair App Store (large, indigo)" height="54" /></a>
+</p>
+
 ```markdown
-<!-- Listed on Altair (default sky blue) -->
+<!-- Large button badge (54px) -->
+[![Install with Altair](https://altair.gerstudio.com/badges/install-indigo-lg.svg)](https://altair.gerstudio.com/apps/<slug>?launch=1)
+
+<!-- Medium button badge (36px) -->
+[![Listed on Altair](https://altair.gerstudio.com/badges/listed-sky-md.svg)](https://altair.gerstudio.com/apps/<slug>?launch=1)
+
+<!-- Listed on Altair (default sky blue, compact 20px) -->
 [![Listed on Altair](https://altair.gerstudio.com/badge.svg)](https://altair.gerstudio.com/apps/<slug>?launch=1)
 
 <!-- Install with Altair (pick any color: sky | indigo | emerald | slate | violet | amber | rose) -->
@@ -123,7 +172,8 @@ If your app is listed in [`dcryptoniun/altair-catalog`](https://github.com/dcryp
 ```
 
 - Linking with `?launch=1` stays HTTPS-safe on GitHub/GitLab/PyPI, attempts to open your app directly in Altair (`altair://app/<slug>` on v0.6.3+), and falls back cleanly to your app's web page if Altair is not installed.
-- Static SVG URLs: `/badge.svg` (default sky blue), `/badges/listed-<color>.svg` (`102×20`), and `/badges/install-<color>.svg` (`114×20`).
+- Static SVG URLs: `/badge.svg` (default sky compact, `102×20`), `/badges/listed-<color>.svg` (`102×20`), `/badges/install-<color>.svg` (`114×20`), `/badges/listed-<color>-md.svg` (`152×36`), `/badges/install-<color>-md.svg` (`164×36`), `/badges/listed-<color>-lg.svg` (`220×54`), and `/badges/install-<color>-lg.svg` (`236×54`).
+- External app submission PRs in [`dcryptoniun/altair-catalog`](https://github.com/dcryptoniun/altair-catalog) also receive an optional collapsible README badge snippet automatically after merge.
 - Not listed yet? [Submit a PR](https://github.com/dcryptoniun/altair-catalog/blob/main/CONTRIBUTING.md) or [suggest your app](https://github.com/dcryptoniun/altair-catalog/issues/new/choose) in [`dcryptoniun/altair-catalog`](https://github.com/dcryptoniun/altair-catalog).
 
 ## Building from source

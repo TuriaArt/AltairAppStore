@@ -1,8 +1,13 @@
 mod actions;
-mod chrome;
+mod banners;
+pub(crate) mod chrome;
+mod keybindings;
+mod modals;
 mod queue_runner;
 pub(crate) mod sync_tasks;
 mod tray_bridge;
+
+use banners::show_fatal_startup_error;
 
 use crate::components::{
     altair_logo, animate_enter, animate_fade, animate_pop_in, badge_pill, dev_build_badge,
@@ -67,7 +72,6 @@ pub struct AltairApp {
     pub state: AltairState,
     pub search_input: Entity<InputState>,
     pub palette_input: Entity<InputState>,
-    pub palette_query: String,
     pub pack_name_input: Entity<InputState>,
     pub pack_desc_input: Entity<InputState>,
     pub pack_search_input: Entity<InputState>,
@@ -79,13 +83,25 @@ pub struct AltairApp {
     pub pre_hook_input: Entity<InputState>,
     pub post_hook_input: Entity<InputState>,
     pub accent_hex_input: Entity<InputState>,
+    pub custom_theme_name_input: Entity<InputState>,
     pub catalog_url_input: Entity<InputState>,
     pub audit_search_input: Entity<InputState>,
     pub settings_search_input: Entity<InputState>,
+    pub debloat_search_input: Entity<InputState>,
     pub github_pat_input: Entity<InputState>,
     pub backup_gist_pat_input: Entity<InputState>,
     pub dev_tool_exact_input: Entity<InputState>,
     pub backup_prefix_input: Entity<InputState>,
+    pub restore_point_desc_input: Entity<InputState>,
+    pub custom_install_dir_input: Entity<InputState>,
+    pub portable_root_input: Entity<InputState>,
+    pub custom_scan_folder_input: Entity<InputState>,
+    pub custom_scan_label_input: Entity<InputState>,
+    pub scan_exclude_input: Entity<InputState>,
+    pub preserve_pattern_input: Entity<InputState>,
+    pub external_target_input: Entity<InputState>,
+    pub external_name_input: Entity<InputState>,
+    pub external_asset_input: Entity<InputState>,
     pub browse_scroll_handle: gpui_kit::component::VirtualListScrollHandle,
     pub last_browse_scroll_seq: std::cell::Cell<u64>,
     pub library_scroll_handle: gpui_kit::component::VirtualListScrollHandle,
@@ -104,6 +120,7 @@ pub struct AltairApp {
     toast_timer_running: bool,
     banner_dismiss_task: Option<Task<()>>,
     queue_cleanup_timer_running: bool,
+    spotlight_timer_running: bool,
     bounds_save_seq: u64,
     focus_handle: FocusHandle,
     _subscriptions: Vec<Subscription>,
@@ -151,7 +168,17 @@ impl AltairApp {
         initial_target: Option<NotificationTarget>,
         cx: &mut Context<Self>,
     ) -> Self {
-        let mut state = AltairState::bootstrap().expect("Failed to initialize Altair state");
+        let mut state = match AltairState::bootstrap() {
+            Ok(state) => state,
+            Err(err) => {
+                let msg = format!(
+                    "Altair could not start because its local data or settings could not be initialized.\n\nError: {err}\n\nIf you are running the portable version, make sure the folder is writable and not blocked by Windows/antivirus."
+                );
+                tracing::error!("Fatal startup error: {err}");
+                show_fatal_startup_error(&msg);
+                std::process::exit(1);
+            }
+        };
         let initial_app_target = match initial_target {
             Some(NotificationTarget::Updates) => {
                 state.screen = Screen::Updates;
@@ -208,6 +235,56 @@ impl AltairApp {
         let detail_github_repo_input = cx.new(|cx| {
             InputState::new(window, cx).placeholder("owner/repo or https://github.com/owner/repo")
         });
+        let init_custom_dir = state
+            .settings
+            .custom_install_dir
+            .clone()
+            .unwrap_or_default();
+        let init_portable_root = state
+            .settings
+            .portable_custom_root
+            .clone()
+            .unwrap_or_default();
+        let custom_install_dir_input = cx.new(|cx| {
+            let mut st =
+                InputState::new(window, cx).placeholder(r"e.g. D:\Apps (default installer root)");
+            if !init_custom_dir.is_empty() {
+                st.set_value(init_custom_dir, window, cx);
+            }
+            st
+        });
+        let portable_root_input = cx.new(|cx| {
+            let mut st = InputState::new(window, cx).placeholder(
+                r"e.g. D:\Portable (overrides %LOCALAPPDATA%\Programs\AltairPortable)",
+            );
+            if !init_portable_root.is_empty() {
+                st.set_value(init_portable_root, window, cx);
+            }
+            st
+        });
+        let custom_scan_folder_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(r"Add folder to scan (e.g. E:\MyApps or D:\Games)...")
+        });
+        let custom_scan_label_input = cx.new(|cx| {
+            InputState::new(window, cx).placeholder("Optional label (e.g. Portable SSD)")
+        });
+        let scan_exclude_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("Folder name or glob to skip (e.g. SteamLibrary)")
+        });
+        let preserve_pattern_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("Data path or glob to keep (e.g. user.db, saves)")
+        });
+        let external_target_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("group/project, codeberg.org/o/r, creator.itch.io/app, or 'beta'")
+        });
+        let external_name_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Optional display name"));
+        let external_asset_input = cx
+            .new(|cx| InputState::new(window, cx).placeholder("Optional asset filter (e.g. x64)"));
         let init_proxy = state.settings.proxy_url.clone().unwrap_or_default();
         let init_pre = state.settings.pre_install_hook.clone().unwrap_or_default();
         let init_post = state.settings.post_install_hook.clone().unwrap_or_default();
@@ -248,6 +325,9 @@ impl AltairApp {
             }
             st
         });
+        let custom_theme_name_input = cx.new(|cx| {
+            InputState::new(window, cx).placeholder("Name for saved theme (e.g. My Glass)")
+        });
         let catalog_url_input = cx.new(|cx| {
             let mut st = InputState::new(window, cx)
                 .placeholder("Optional custom catalog manifest URL (https://.../catalog.json)");
@@ -262,6 +342,10 @@ impl AltairApp {
         let settings_search_input = cx.new(|cx| {
             InputState::new(window, cx).placeholder("Search settings, providers, or options...")
         });
+        let debloat_search_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("Search tweaks, apps, registry keys, or services...")
+        });
         let github_pat_input = cx.new(|cx| {
             InputState::new(window, cx)
                 .masked(true)
@@ -269,6 +353,7 @@ impl AltairApp {
         });
         let backup_gist_pat_input = cx.new(|cx| {
             InputState::new(window, cx)
+                .masked(true)
                 .placeholder("Paste GitHub Gist PAT with `gist` scope (ghp_... or github_pat_...)")
         });
         let dev_tool_exact_input = cx.new(|cx| {
@@ -288,6 +373,10 @@ impl AltairApp {
             }
             st
         });
+        let restore_point_desc_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("Description (e.g., Altair — Before driver or app changes)")
+        });
 
         let mut subscriptions = Vec::new();
         subscriptions.push(cx.subscribe_in(
@@ -306,6 +395,16 @@ impl AltairApp {
             |this, state_entity, event, _, cx| {
                 if let InputEvent::Change = event {
                     this.state.settings_search_query = state_entity.read(cx).value().to_string();
+                    cx.notify();
+                }
+            },
+        ));
+        subscriptions.push(cx.subscribe_in(
+            &debloat_search_input,
+            window,
+            |this, state_entity, event, _, cx| {
+                if let InputEvent::Change = event {
+                    this.state.debloat.search_query = state_entity.read(cx).value().to_string();
                     cx.notify();
                 }
             },
@@ -421,10 +520,9 @@ impl AltairApp {
         subscriptions.push(cx.subscribe_in(
             &palette_input,
             window,
-            |this, state_entity, event, _, cx| match event {
+            |this, state_entity, event, window, cx| match event {
                 InputEvent::Change => {
                     let q = state_entity.read(cx).value().to_string();
-                    this.palette_query = q.clone();
                     this.trigger_live_winget_search(&q, 350, cx);
                     cx.notify();
                 }
@@ -432,7 +530,7 @@ impl AltairApp {
                     let q = state_entity.read(cx).value().trim().to_string();
                     if let Some(first) = this.state.matching_palette_apps(&q).first().copied() {
                         let slug = first.slug.clone();
-                        this.state.command_palette_open = false;
+                        this.close_command_palette(window, cx);
                         this.open_app_detail(&slug, cx);
                     } else if q.len() >= 2 {
                         this.trigger_live_winget_search(&q, 0, cx);
@@ -543,7 +641,6 @@ impl AltairApp {
             state,
             search_input,
             palette_input,
-            palette_query: String::new(),
             pack_name_input,
             pack_desc_input,
             pack_search_input,
@@ -555,13 +652,25 @@ impl AltairApp {
             pre_hook_input,
             post_hook_input,
             accent_hex_input,
+            custom_theme_name_input,
             catalog_url_input,
             audit_search_input,
             settings_search_input,
+            debloat_search_input,
             github_pat_input,
             backup_gist_pat_input,
             dev_tool_exact_input,
             backup_prefix_input,
+            restore_point_desc_input,
+            custom_install_dir_input,
+            portable_root_input,
+            custom_scan_folder_input,
+            custom_scan_label_input,
+            scan_exclude_input,
+            preserve_pattern_input,
+            external_target_input,
+            external_name_input,
+            external_asset_input,
             browse_scroll_handle: gpui_kit::component::VirtualListScrollHandle::new(),
             last_browse_scroll_seq: std::cell::Cell::new(0),
             library_scroll_handle: gpui_kit::component::VirtualListScrollHandle::new(),
@@ -580,6 +689,7 @@ impl AltairApp {
             toast_timer_running: false,
             banner_dismiss_task: None,
             queue_cleanup_timer_running: false,
+            spotlight_timer_running: false,
             bounds_save_seq: 0,
             focus_handle: cx.focus_handle(),
             _subscriptions: subscriptions,
@@ -624,6 +734,7 @@ impl AltairApp {
         }
         app.start_auto_update_scheduler(cx);
         app.start_queue_auto_clear_loop(cx);
+        app.start_spotlight_rotation_loop(cx);
         if let Some((id, source)) = initial_app_target {
             app.open_deeplink_app(&id, source.as_deref(), Some(window), cx);
         }
@@ -635,197 +746,30 @@ impl Render for AltairApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let view = cx.entity();
         let banner = self.state.status_banner.clone();
-        let missing_winget = self
-            .state
-            .pm_dependencies
-            .iter()
-            .find(|d| d.kind == PackageManagerKind::Winget && !d.installed)
-            .map(|_| self.state.installing_pm_dep == Some(PackageManagerKind::Winget));
+        let settings_save_error_banner = self.render_settings_save_error_banner(&view, cx);
+        let missing_dep_banners = self.render_missing_dependency_banners(&view, cx);
         let self_update_banner = self.render_self_update_banner(&view, cx);
         let cleanup_banner = self.render_cleanup_banner(&view, cx);
+        let donation_banner = self.render_donation_banner(&view, cx);
+        let shortcut_overlay = self.render_shortcut_overlay(cx);
 
-        div()
+        let root = div()
             .track_focus(&self.focus_handle)
             .size_full()
             .flex()
             .flex_col()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
-            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
-                let ctrl = ev.keystroke.modifiers.control;
-                let shift = ev.keystroke.modifiers.shift;
-                let alt = ev.keystroke.modifiers.alt;
-                let platform = ev.keystroke.modifiers.platform;
-                let function = ev.keystroke.modifiers.function;
-                let key = ev.keystroke.key.as_str();
-
-                if let Some((urls, idx)) = this.state.lightbox_media.clone() {
-                    if key.eq_ignore_ascii_case("escape") {
-                        this.state.lightbox_media = None;
-                        cx.notify();
-                        return;
-                    } else if key.eq_ignore_ascii_case("left") && !urls.is_empty() {
-                        let prev = if idx == 0 { urls.len() - 1 } else { idx - 1 };
-                        this.state.lightbox_media = Some((urls, prev));
-                        cx.notify();
-                        return;
-                    } else if key.eq_ignore_ascii_case("right") && !urls.is_empty() {
-                        let next = (idx + 1) % urls.len();
-                        this.state.lightbox_media = Some((urls, next));
-                        cx.notify();
-                        return;
-                    }
-                }
-
-                if let Some(target) = this.state.capturing_shortcut {
-                    if key.eq_ignore_ascii_case("escape") {
-                        this.state.capturing_shortcut = None;
-                        cx.notify();
-                        return;
-                    }
-                    if platform
-                        || function
-                        || matches!(
-                            key.to_ascii_lowercase().as_str(),
-                            "control"
-                                | "shift"
-                                | "alt"
-                                | "platform"
-                                | "meta"
-                                | "win"
-                                | "super"
-                                | "printscreen"
-                                | "snapshot"
-                        )
-                    {
-                        return;
-                    }
-                    let mut parts = Vec::new();
-                    if ctrl {
-                        parts.push("ctrl");
-                    }
-                    if shift {
-                        parts.push("shift");
-                    }
-                    if alt {
-                        parts.push("alt");
-                    }
-                    parts.push(key);
-                    let binding = parts.join("+").to_ascii_lowercase();
-                    match target {
-                        ShortcutAction::CommandPalette => {
-                            this.state.settings.shortcuts.command_palette = binding;
-                        }
-                        ShortcutAction::ToggleSidebar => {
-                            this.state.settings.shortcuts.toggle_sidebar = binding;
-                        }
-                        ShortcutAction::Refresh => {
-                            this.state.settings.shortcuts.refresh = binding;
-                        }
-                        ShortcutAction::FocusSearch => {
-                            this.state.settings.shortcuts.focus_search = binding;
-                        }
-                    }
-                    this.state.capturing_shortcut = None;
-                    this.state.save_settings();
-                    cx.notify();
-                    return;
-                }
-
-                let shortcuts = &this.state.settings.shortcuts;
-                if KeyboardShortcuts::matches_unreserved(
-                    &shortcuts.command_palette,
-                    ctrl,
-                    shift,
-                    alt,
-                    platform,
-                    function,
-                    key,
-                ) {
-                    this.state.command_palette_open = !this.state.command_palette_open;
-                    if this.state.command_palette_open {
-                        this.palette_input.focus_handle(cx).focus(window, cx);
-                    }
-                    cx.notify();
-                } else if KeyboardShortcuts::matches_unreserved(
-                    &shortcuts.toggle_sidebar,
-                    ctrl,
-                    shift,
-                    alt,
-                    platform,
-                    function,
-                    key,
-                ) {
-                    this.toggle_sidebar(cx);
-                } else if KeyboardShortcuts::matches_unreserved(
-                    &shortcuts.refresh,
-                    ctrl,
-                    shift,
-                    alt,
-                    platform,
-                    function,
-                    key,
-                ) || (!ctrl
-                    && !shift
-                    && !alt
-                    && !platform
-                    && !function
-                    && key.eq_ignore_ascii_case("f5"))
-                {
-                    this.refresh_installed_inventory(true, cx);
-                } else if KeyboardShortcuts::matches_unreserved(
-                    &shortcuts.focus_search,
-                    ctrl,
-                    shift,
-                    alt,
-                    platform,
-                    function,
-                    key,
-                ) {
-                    this.search_input.focus_handle(cx).focus(window, cx);
-                } else if ctrl && !shift && !alt && !platform && !function {
-                    match key {
-                        "1" => this.navigate(Screen::Discover, cx),
-                        "2" => this.navigate(Screen::Browse, cx),
-                        "3" => this.navigate(Screen::Packs, cx),
-                        "4" => this.navigate(Screen::Library, cx),
-                        "5" => this.navigate(Screen::Startup, cx),
-                        "6" => this.navigate(Screen::Updates, cx),
-                        "7" => this.navigate(Screen::Queue, cx),
-                        "8" => this.navigate(Screen::Settings, cx),
-                        "9" => this.navigate(Screen::Support, cx),
-                        "0" => this.navigate(Screen::About, cx),
-                        "l" => this.navigate(Screen::Logs, cx),
-                        _ => {}
-                    }
-                } else if key.eq_ignore_ascii_case("escape") && this.state.pending_update_plan.is_some()
-                {
-                    this.state.pending_update_plan = None;
-                    cx.notify();
-                } else if key.eq_ignore_ascii_case("escape")
-                    && this.state.running_conflict_prompt.is_some()
-                {
-                    this.resolve_running_app_prompt(false, false, cx);
-                } else if key.eq_ignore_ascii_case("escape")
-                    && this.state.confirm_delete_startup.is_some()
-                {
-                    this.state.confirm_delete_startup = None;
-                    cx.notify();
-                } else if key.eq_ignore_ascii_case("escape")
-                    && this.state.confirm_delete_startup_batch.is_some()
-                {
-                    this.state.confirm_delete_startup_batch = None;
-                    cx.notify();
-                } else if key.eq_ignore_ascii_case("escape") && this.state.command_palette_open {
-                    this.state.command_palette_open = false;
-                    cx.notify();
-                } else if key.eq_ignore_ascii_case("escape")
-                    && matches!(this.state.screen, Screen::AppDetail(_))
-                {
-                    this.go_back(cx);
-                }
+            .on_modifiers_changed(cx.listener(|this, ev: &ModifiersChangedEvent, _window, cx| {
+                this.handle_modifiers_changed(ev, cx);
             }))
-            .child(self.render_titlebar(cx))
+            .on_key_up(cx.listener(|this, ev: &KeyUpEvent, _window, cx| {
+                this.handle_key_up(ev, cx);
+            }))
+            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
+                this.handle_key_down(ev, window, cx);
+            }))
+            .child(self.render_titlebar(window.viewport_size().width.as_f32(), cx))
             .child(
                 h_flex()
                     .flex_1()
@@ -850,70 +794,13 @@ impl Render for AltairApp {
                                     .when_some(cleanup_banner, |this, el| {
                                         this.child(div().flex_shrink_0().child(el))
                                     })
-                                    .when_some(missing_winget, |this, installing| {
-                                        let v_inst_wg = view.clone();
-                                        let v_open_deps = view.clone();
-                                        this.child(
-                                            h_flex()
-                                                .flex_shrink_0()
-                                                .justify_between()
-                                                .items_center()
-                                                .flex_wrap()
-                                                .gap_2()
-                                                .px_4()
-                                                .py_2p5()
-                                                .rounded(px(10.0))
-                                                .bg(cx.theme().danger.opacity(0.14))
-                                                .border_1()
-                                                .border_color(cx.theme().danger.opacity(0.45))
-                                                .child(
-                                                    div()
-                                                        .text_xs()
-                                                        .font_semibold()
-                                                        .text_color(cx.theme().foreground)
-                                                        .child("WinGet (Microsoft App Installer) was not found on this system — installs and updates require WinGet."),
-                                                )
-                                                .child(
-                                                    h_flex()
-                                                        .gap_2()
-                                                        .child(
-                                                            Button::new("dep-open-settings")
-                                                                .outline()
-                                                                .xsmall()
-                                                                .label("View Dependencies")
-                                                                .tooltip("Open Settings → Packages & Dependencies")
-                                                                .on_click(move |_, _, cx| {
-                                                                    v_open_deps.update(cx, |app, cx| {
-                                                                        app.state.settings_tab = crate::state::SettingsTab::PackagesHooks;
-                                                                        app.navigate(Screen::Settings, cx);
-                                                                    });
-                                                                }),
-                                                        )
-                                                        .child(
-                                                            Button::new("dep-install-winget")
-                                                                .primary()
-                                                                .xsmall()
-                                                                .loading(installing)
-                                                                .icon(IconName::Download)
-                                                                .label(if installing {
-                                                                    "Installing WinGet..."
-                                                                } else {
-                                                                    "Install WinGet"
-                                                                })
-                                                                .tooltip("Download and install Microsoft App Installer (WinGet)")
-                                                                .on_click(move |_, _, cx| {
-                                                                    v_inst_wg.update(cx, |app, cx| {
-                                                                        app.install_or_update_pm_dependency(
-                                                                            PackageManagerKind::Winget,
-                                                                            false,
-                                                                            cx,
-                                                                        );
-                                                                    });
-                                                                }),
-                                                        ),
-                                                ),
-                                        )
+                                    .when_some(donation_banner, |this, el| {
+                                        this.child(div().flex_shrink_0().child(el))
                                     })
+                                    .when_some(settings_save_error_banner, |this, el| {
+                                        this.child(el)
+                                    })
+                                    .children(missing_dep_banners)
                                     .when_some(banner, |this, banner_state| {
                                         let v_dismiss = view.clone();
                                         let v_hover = view.clone();
@@ -1099,21 +986,34 @@ impl Render for AltairApp {
                                     .child({
                                         let reduced = self.state.effective_reduced_motion();
                                         let anim_gen = self.state.screen_anim_gen;
+                                        let sidebar_w = if self.state.settings.sidebar_collapsed {
+                                            48.0
+                                        } else {
+                                            220.0
+                                        };
+                                        let content_w = (window.viewport_size().width.as_f32()
+                                            - sidebar_w
+                                            - 64.0)
+                                            .max(320.0);
                                         let (anim_id, content) = match &self.state.screen {
-                                            Screen::Discover => (
-                                                format!("scr-discover-{anim_gen}"),
-                                                views::discover::render_discover(
-                                                    &self.state,
-                                                    view.clone(),
-                                                    cx,
+                                            Screen::Discover => {
+                                                (
+                                                    format!("scr-discover-{anim_gen}"),
+                                                    views::discover::render_discover(
+                                                        &self.state,
+                                                        view.clone(),
+                                                        content_w,
+                                                        cx,
+                                                    )
+                                                    .into_any_element(),
                                                 )
-                                                .into_any_element(),
-                                            ),
+                                            }
                                             Screen::Browse => (
                                                 format!("scr-browse-{anim_gen}"),
                                                 views::browse::render_browse(
                                                     self,
                                                     view.clone(),
+                                                    content_w,
                                                     cx,
                                                 )
                                                 .into_any_element(),
@@ -1146,6 +1046,33 @@ impl Render for AltairApp {
                                                 format!("scr-startup-{anim_gen}"),
                                                 views::startup::render_startup_section(
                                                     &self.state,
+                                                    view.clone(),
+                                                    cx,
+                                                )
+                                                .into_any_element(),
+                                            ),
+                                            Screen::Cleaner => (
+                                                format!("scr-cleaner-{anim_gen}"),
+                                                views::cleaner::render_cleaner(
+                                                    self,
+                                                    view.clone(),
+                                                    cx,
+                                                )
+                                                .into_any_element(),
+                                            ),
+                                            Screen::Debloater => (
+                                                format!("scr-debloater-{anim_gen}"),
+                                                views::debloater::render_debloater(
+                                                    self,
+                                                    view.clone(),
+                                                    cx,
+                                                )
+                                                .into_any_element(),
+                                            ),
+                                            Screen::Recovery => (
+                                                format!("scr-recovery-{anim_gen}"),
+                                                views::recovery::render_recovery(
+                                                    self,
                                                     view.clone(),
                                                     cx,
                                                 )
@@ -1258,7 +1185,8 @@ impl Render for AltairApp {
                                     cx,
                                 ),
                                 |this, toast_layer| this.child(toast_layer),
-                            ),
+                            )
+                            .when_some(shortcut_overlay, |this, hud| this.child(hud)),
                     ),
             )
             // Global Ctrl+K Command Palette overlay
@@ -1267,847 +1195,12 @@ impl Render for AltairApp {
                 let overlay = views::palette::render_command_palette(
                     &self.state,
                     &self.palette_input,
-                    &self.palette_query,
                     view.clone(),
                     cx,
                 );
                 this.child(animate_fade("cmd-palette-anim", reduced, overlay))
             })
-            // Running-App Conflict Modal before manual Update/Uninstall
-            .when_some(self.state.running_conflict_prompt.as_ref(), |this, prompt| {
-                let proc_list = if prompt.process_names.is_empty() {
-                    prompt.app_name.clone()
-                } else {
-                    prompt.process_names.join(", ")
-                };
-                let app_name = prompt.app_name.clone();
-                let verb = prompt.kind.label().to_lowercase();
-                let v_cancel = view.clone();
-                let v_anyway = view.clone();
-                let v_close_go = view.clone();
-                this.child(
-                    div()
-                        .id("running-conflict-backdrop")
-                        .absolute()
-                        .inset_0()
-                        .bg(rgba(0x0000_00B8))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .p_6()
-                        .on_click(move |_, _, cx| {
-                            v_cancel.update(cx, |app, cx| {
-                                app.resolve_running_app_prompt(false, false, cx);
-                            });
-                        })
-                        .child(animate_pop_in(
-                            "running-conflict-anim",
-                            self.state.effective_reduced_motion(),
-                            v_flex()
-                                .id("running-conflict-card")
-                                .w(px(480.0))
-                                .max_w_full()
-                                .p_5()
-                                .gap_3()
-                                .rounded(px(14.0))
-                                .bg(cx.theme().popover)
-                                .border_1()
-                                .border_color(cx.theme().warning.opacity(0.6))
-                                .on_click(|_, _, cx| cx.stop_propagation())
-                                .child(
-                                    h_flex()
-                                        .gap_2()
-                                        .items_center()
-                                        .child(Icon::new(IconName::TriangleAlert).small())
-                                        .child(
-                                            div()
-                                                .text_base()
-                                                .font_bold()
-                                                .text_color(cx.theme().foreground)
-                                                .child(format!("{app_name} is Currently Running")),
-                                        ),
-                                )
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(cx.theme().muted_foreground)
-                                        .child(format!(
-                                            "Active process detected ({proc_list}). Some installers hang or fail while the app is open. Would you like Altair to close it before continuing the {verb}?"
-                                        )),
-                                )
-                                .child(
-                                    h_flex()
-                                        .justify_end()
-                                        .gap_2()
-                                        .pt_1()
-                                        .child({
-                                            let v = view.clone();
-                                            Button::new("rcp-cancel")
-                                                .ghost()
-                                                .small()
-                                                .label("Cancel")
-                                                .on_click(move |_, _, cx| {
-                                                    v.update(cx, |app, cx| {
-                                                        app.resolve_running_app_prompt(
-                                                            false, false, cx,
-                                                        );
-                                                    });
-                                                })
-                                        })
-                                        .child(
-                                            Button::new("rcp-anyway")
-                                                .outline()
-                                                .small()
-                                                .label("Continue Anyway")
-                                                .on_click(move |_, _, cx| {
-                                                    v_anyway.update(cx, |app, cx| {
-                                                        app.resolve_running_app_prompt(
-                                                            false, true, cx,
-                                                        );
-                                                    });
-                                                }),
-                                        )
-                                        .child(
-                                            Button::new("rcp-close-update")
-                                                .primary()
-                                                .small()
-                                                .label("Close App & Continue")
-                                                .on_click(move |_, _, cx| {
-                                                    v_close_go.update(cx, |app, cx| {
-                                                        app.resolve_running_app_prompt(
-                                                            true, true, cx,
-                                                        );
-                                                    });
-                                                }),
-                                        ),
-                                ),
-                        )),
-                )
-            })
-            // Startup Entry Delete Confirmation Modal
-            .when_some(self.state.confirm_delete_startup.clone(), |this, entry| {
-                let name = entry.name.clone();
-                let loc = entry.location.display_label().to_string();
-                let cmd = entry.command.clone();
-                let needs_uac = entry.requires_admin() && !altair_pm::is_running_elevated();
-                let is_folder = matches!(
-                    entry.location,
-                    altair_pm::StartupLocation::UserStartupFolder
-                        | altair_pm::StartupLocation::CommonStartupFolder
-                );
-                let v_cancel = view.clone();
-                let v_cancel_btn = view.clone();
-                let v_confirm = view.clone();
-                this.child(
-                    div()
-                        .id("startup-del-backdrop")
-                        .absolute()
-                        .inset_0()
-                        .bg(rgba(0x0000_00B8))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .p_6()
-                        .on_click(move |_, _, cx| {
-                            v_cancel.update(cx, |app, cx| {
-                                app.state.confirm_delete_startup = None;
-                                cx.notify();
-                            });
-                        })
-                        .child(animate_pop_in(
-                            "startup-del-anim",
-                            self.state.effective_reduced_motion(),
-                            v_flex()
-                                .id("startup-del-card")
-                                .w(px(480.0))
-                                .max_w_full()
-                                .p_5()
-                                .gap_3()
-                                .rounded(px(14.0))
-                                .bg(cx.theme().popover)
-                                .border_1()
-                                .border_color(cx.theme().danger.opacity(0.6))
-                                .on_click(|_, _, cx| cx.stop_propagation())
-                                .child(
-                                    h_flex()
-                                        .gap_2()
-                                        .items_center()
-                                        .child(Icon::new(IconName::Trash).small())
-                                        .child(
-                                            div()
-                                                .text_base()
-                                                .font_bold()
-                                                .text_color(cx.theme().foreground)
-                                                .child(format!("Remove Startup Entry '{name}'?")),
-                                        ),
-                                )
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(cx.theme().muted_foreground)
-                                        .child(if is_folder {
-                                            format!(
-                                                "Moves shortcut from {loc} to the Windows Recycle Bin and clears StartupApproved state."
-                                            )
-                                        } else {
-                                            format!(
-                                                "Permanently removes this startup registration from {loc}. This only stops auto-start; the application itself stays installed."
-                                            )
-                                        }),
-                                )
-                                .when(needs_uac, |b| {
-                                    b.child(
-                                        div()
-                                            .text_xs()
-                                            .text_color(cx.theme().warning)
-                                            .child("Machine-scope item — Altair will prompt once for Administrator approval (UAC)."),
-                                    )
-                                })
-                                .child(
-                                    div()
-                                        .p_2()
-                                        .rounded(px(8.0))
-                                        .bg(cx.theme().secondary)
-                                        .text_xs()
-                                        .text_color(cx.theme().muted_foreground)
-                                        .child(cmd),
-                                )
-                                .child(
-                                    h_flex()
-                                        .justify_end()
-                                        .gap_2()
-                                        .pt_1()
-                                        .child(
-                                            Button::new("st-del-cancel")
-                                                .ghost()
-                                                .small()
-                                                .label("Cancel")
-                                                .on_click(move |_, _, cx| {
-                                                    v_cancel_btn.update(cx, |app, cx| {
-                                                        app.state.confirm_delete_startup = None;
-                                                        cx.notify();
-                                                    });
-                                                }),
-                                        )
-                                        .child(
-                                            Button::new("st-del-confirm")
-                                                .danger()
-                                                .small()
-                                                .icon(IconName::Trash)
-                                                .label("Remove Entry")
-                                                .on_click(move |_, _, cx| {
-                                                    v_confirm.update(cx, |app, cx| {
-                                                        app.confirm_delete_startup_entry(cx);
-                                                    });
-                                                }),
-                                        ),
-                                ),
-                        )),
-                )
-            })
-            // Batch Startup Cleanup Confirmation Modal
-            .when_some(self.state.confirm_delete_startup_batch.as_ref(), |this, (title, entries)| {
-                let title_str = title.clone();
-                let total_cnt = entries.len();
-                let uac_cnt = entries
-                    .iter()
-                    .filter(|e| e.requires_admin() && !altair_pm::is_running_elevated())
-                    .count();
-                let preview_rows: Vec<(String, String, String)> = entries
-                    .iter()
-                    .take(8)
-                    .map(|e| {
-                        (
-                            e.name.clone(),
-                            e.location.short_badge().to_string(),
-                            e.command.clone(),
-                        )
-                    })
-                    .collect();
-                let extra_cnt = total_cnt.saturating_sub(preview_rows.len());
-                let v_cancel = view.clone();
-                let v_cancel_btn = view.clone();
-                let v_confirm = view.clone();
-                this.child(
-                    div()
-                        .id("startup-batch-del-backdrop")
-                        .absolute()
-                        .inset_0()
-                        .bg(rgba(0x0000_00B8))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .p_6()
-                        .on_click(move |_, _, cx| {
-                            v_cancel.update(cx, |app, cx| {
-                                app.state.confirm_delete_startup_batch = None;
-                                cx.notify();
-                            });
-                        })
-                        .child(animate_pop_in(
-                            "startup-batch-del-anim",
-                            self.state.effective_reduced_motion(),
-                            v_flex()
-                                .id("startup-batch-del-card")
-                                .w(px(560.0))
-                                .max_w_full()
-                                .p_5()
-                                .gap_3()
-                                .rounded(px(14.0))
-                                .bg(cx.theme().popover)
-                                .border_1()
-                                .border_color(cx.theme().danger.opacity(0.6))
-                                .on_click(|_, _, cx| cx.stop_propagation())
-                                .child(
-                                    h_flex()
-                                        .gap_2()
-                                        .items_center()
-                                        .child(Icon::new(IconName::Trash).small())
-                                        .child(
-                                            div()
-                                                .text_base()
-                                                .font_bold()
-                                                .text_color(cx.theme().foreground)
-                                                .child(title_str),
-                                        ),
-                                )
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(cx.theme().muted_foreground)
-                                        .child("Startup folder shortcuts move safely to the Windows Recycle Bin, and orphaned Registry / Task Scheduler registrations plus StartupApproved markers are removed cleanly. Installed apps and Protected OS/MSIX tasks are untouched."),
-                                )
-                                .when(uac_cnt > 0, |b| {
-                                    b.child(
-                                        div()
-                                            .text_xs()
-                                            .text_color(cx.theme().warning)
-                                            .child(format!(
-                                                "{uac_cnt} entry/entries are Machine-scope (HKLM / System Tasks) — Altair will request one batched UAC prompt."
-                                            )),
-                                    )
-                                })
-                                .child(
-                                    v_flex()
-                                        .gap_1p5()
-                                        .p_2p5()
-                                        .rounded(px(8.0))
-                                        .bg(cx.theme().secondary)
-                                        .children(preview_rows.into_iter().map(|(nm, loc, cmd)| {
-                                            v_flex()
-                                                .gap_0p5()
-                                                .child(
-                                                    h_flex()
-                                                        .gap_1p5()
-                                                        .items_center()
-                                                        .child(
-                                                            div()
-                                                                .text_xs()
-                                                                .font_semibold()
-                                                                .text_color(cx.theme().foreground)
-                                                                .child(nm),
-                                                        )
-                                                        .child(crate::components::badge_pill(
-                                                            &loc,
-                                                            cx.theme().muted_foreground,
-                                                            cx.theme().popover,
-                                                        )),
-                                                )
-                                                .child(
-                                                    div()
-                                                        .text_xs()
-                                                        .text_color(cx.theme().muted_foreground)
-                                                        .truncate()
-                                                        .child(cmd),
-                                                )
-                                        }))
-                                        .when(extra_cnt > 0, |b| {
-                                            b.child(
-                                                div()
-                                                    .text_xs()
-                                                    .text_color(cx.theme().muted_foreground)
-                                                    .child(format!("...and {extra_cnt} more entry/entries")),
-                                            )
-                                        }),
-                                )
-                                .child(
-                                    h_flex()
-                                        .justify_end()
-                                        .gap_2()
-                                        .pt_1()
-                                        .child(
-                                            Button::new("st-batch-del-cancel")
-                                                .outline()
-                                                .small()
-                                                .label("Cancel")
-                                                .on_click(move |_, _, cx| {
-                                                    v_cancel_btn.update(cx, |app, cx| {
-                                                        app.state.confirm_delete_startup_batch = None;
-                                                        cx.notify();
-                                                    });
-                                                }),
-                                        )
-                                        .child(
-                                            Button::new("st-batch-del-confirm")
-                                                .danger()
-                                                .small()
-                                                .icon(IconName::Trash)
-                                                .label(format!("Remove {total_cnt} Entry(s)"))
-                                                .on_click(move |_, _, cx| {
-                                                    v_confirm.update(cx, |app, cx| {
-                                                        app.confirm_delete_startup_batch_entries(cx);
-                                                    });
-                                                }),
-                                        ),
-                                ),
-                        )),
-                )
-            })
-            // Bulk Update Plan Preview Modal (P1-3.6)
-            .when_some(self.state.pending_update_plan.as_ref(), |this, plan| {
-                let selected_count = plan.iter().filter(|e| e.selected).count();
-                let uac_count = plan.iter().filter(|e| e.selected && e.expects_uac).count();
-                let running_count = plan.iter().filter(|e| e.selected && e.is_running).count();
-                let host_count = plan
-                    .iter()
-                    .filter(|e| e.selected && e.host_change.is_some())
-                    .count();
-                let v_cancel = view.clone();
-                let v_all = view.clone();
-                let v_skip_run = view.clone();
-                let v_close_run = view.clone();
-                let v_confirm = view.clone();
-                let reduced = self.state.effective_reduced_motion();
-
-                this.child(
-                    div()
-                        .id("update-plan-backdrop")
-                        .absolute()
-                        .inset_0()
-                        .bg(rgba(0x0000_00B8))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .p_6()
-                        .on_click(move |_, _, cx| {
-                            v_cancel.update(cx, |app, cx| {
-                                app.state.pending_update_plan = None;
-                                cx.notify();
-                            });
-                        })
-                        .child(animate_pop_in(
-                            "update-plan-anim",
-                            reduced,
-                            v_flex()
-                                .id("update-plan-card")
-                                .w(px(680.0))
-                                .max_w_full()
-                                .max_h(px(620.0))
-                                .p_5()
-                                .gap_3()
-                                .rounded(px(14.0))
-                                .bg(cx.theme().popover)
-                                .border_1()
-                                .border_color(cx.theme().border)
-                                .on_click(|_, _, cx| cx.stop_propagation())
-                                .child(
-                                    h_flex()
-                                        .justify_between()
-                                        .items_center()
-                                        .gap_2()
-                                        .child(
-                                            h_flex()
-                                                .gap_2()
-                                                .items_center()
-                                                .child(Icon::new(IconName::ArrowUp).small())
-                                                .child(
-                                                    div()
-                                                        .text_base()
-                                                        .font_bold()
-                                                        .text_color(cx.theme().foreground)
-                                                        .child(format!(
-                                                            "Review Update Plan ({selected_count} of {})",
-                                                            plan.len()
-                                                        )),
-                                                ),
-                                        )
-                                        .child(
-                                            h_flex()
-                                                .gap_1p5()
-                                                .child(badge_pill(
-                                                    &if uac_count > 0 {
-                                                        format!("{uac_count} UAC Admin")
-                                                    } else {
-                                                        "No UAC Required".to_string()
-                                                    },
-                                                    if uac_count > 0 {
-                                                        cx.theme().warning
-                                                    } else {
-                                                        cx.theme().success
-                                                    },
-                                                    cx.theme().secondary,
-                                                ))
-                                                .when(running_count > 0, |b| {
-                                                    b.child(badge_pill(
-                                                        &format!("{running_count} Running"),
-                                                        cx.theme().warning,
-                                                        cx.theme().warning.opacity(0.16),
-                                                    ))
-                                                })
-                                                .when(host_count > 0, |b| {
-                                                    b.child(badge_pill(
-                                                        &format!("{host_count} Host Changed"),
-                                                        cx.theme().danger,
-                                                        cx.theme().danger.opacity(0.16),
-                                                    ))
-                                                }),
-                                        ),
-                                )
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(cx.theme().muted_foreground)
-                                        .child("Review scopes, UAC expectations, running apps, and installer host changes before queueing. Deselect any app you want to skip."),
-                                )
-                                .child(
-                                    v_flex()
-                                        .flex_1()
-                                        .min_h(px(120.0))
-                                        .max_h(px(360.0))
-                                        .overflow_y_scrollbar()
-                                        .gap_1p5()
-                                        .children(plan.iter().enumerate().map(|(idx, entry)| {
-                                            let v_chk = view.clone();
-                                            let scope_lbl = match entry.scope {
-                                                Some(InstallScope::Machine) => "Machine",
-                                                Some(InstallScope::User) => "User",
-                                                None => "Default",
-                                            };
-                                            let row_hover_border = cx.theme().primary.opacity(0.45);
-                                            div()
-                                                .id(SharedString::from(format!("upd-plan-row-{idx}")))
-                                                .p_2p5()
-                                                .rounded(px(8.0))
-                                                .bg(cx.theme().secondary.opacity(if entry.selected { 1.0 } else { 0.45 }))
-                                                .border_1()
-                                                .border_color(if entry.special_note.is_some() || entry.host_change.is_some() {
-                                                    cx.theme().warning.opacity(0.45)
-                                                } else {
-                                                    cx.theme().border
-                                                })
-                                                .hover(move |s| s.border_color(row_hover_border))
-                                                .child(
-                                                    h_flex()
-                                                        .gap_2p5()
-                                                        .items_start()
-                                                        .child(
-                                                            Checkbox::new(SharedString::from(format!(
-                                                                "upd-plan-chk-{idx}"
-                                                            )))
-                                                            .checked(entry.selected)
-                                                            .on_click(move |val, _, cx| {
-                                                                let checked = *val;
-                                                                v_chk.update(cx, |app, cx| {
-                                                                    if let Some(list) = app.state.pending_update_plan.as_mut()
-                                                                        && let Some(row) = list.get_mut(idx)
-                                                                    {
-                                                                        row.selected = checked;
-                                                                    }
-                                                                    cx.notify();
-                                                                });
-                                                            }),
-                                                        )
-                                                        .child(
-                                                            v_flex()
-                                                                .flex_1()
-                                                                .min_w_0()
-                                                                .gap_1()
-                                                                .child(
-                                                                    h_flex()
-                                                                        .gap_1p5()
-                                                                        .items_center()
-                                                                        .flex_wrap()
-                                                                        .child(
-                                                                            div()
-                                                                                .text_xs()
-                                                                                .font_semibold()
-                                                                                .text_color(cx.theme().foreground)
-                                                                                .child(entry.app_name.clone()),
-                                                                        )
-                                                                        .child(badge_pill(
-                                                                            &format!(
-                                                                                "{} -> {}",
-                                                                                entry.installed_version,
-                                                                                entry.available_version
-                                                                            ),
-                                                                            cx.theme().primary,
-                                                                            cx.theme().primary.opacity(0.14),
-                                                                        ))
-                                                                        .child(badge_pill(
-                                                                            entry.source.display_name(),
-                                                                            cx.theme().muted_foreground,
-                                                                            cx.theme().popover,
-                                                                        ))
-                                                                        .when(entry.update_source != entry.source, |b| {
-                                                                            b.child(badge_pill(
-                                                                                &format!("Update via {}", entry.update_source.display_name()),
-                                                                                cx.theme().primary,
-                                                                                cx.theme().primary.opacity(0.14),
-                                                                            ))
-                                                                        })
-                                                                        .child(badge_pill(
-                                                                            scope_lbl,
-                                                                            cx.theme().muted_foreground,
-                                                                            cx.theme().popover,
-                                                                        ))
-                                                                        .when(entry.expects_uac, |b| {
-                                                                            b.child(badge_pill(
-                                                                                "UAC Admin",
-                                                                                cx.theme().warning,
-                                                                                cx.theme().warning.opacity(0.16),
-                                                                            ))
-                                                                        })
-                                                                        .when(entry.is_running, |b| {
-                                                                            b.child(badge_pill(
-                                                                                "Running",
-                                                                                cx.theme().warning,
-                                                                                cx.theme().warning.opacity(0.16),
-                                                                            ))
-                                                                        })
-                                                                        .when_some(entry.host_change.as_ref(), |b, hc| {
-                                                                            b.child(badge_pill(
-                                                                                &format!("Host: {} -> {}", hc.old_host, hc.new_host),
-                                                                                cx.theme().danger,
-                                                                                cx.theme().danger.opacity(0.16),
-                                                                            ))
-                                                                        }),
-                                                                )
-                                                                .when_some(entry.special_note.as_ref(), |b, note| {
-                                                                    b.child(
-                                                                        div()
-                                                                            .text_xs()
-                                                                            .text_color(cx.theme().warning)
-                                                                            .child(note.clone()),
-                                                                    )
-                                                                }),
-                                                        ),
-                                                )
-                                        })),
-                                )
-                                .child(
-                                    h_flex()
-                                        .justify_between()
-                                        .items_center()
-                                        .flex_wrap()
-                                        .gap_2()
-                                        .pt_1()
-                                        .child(
-                                            h_flex()
-                                                .gap_1p5()
-                                                .child(
-                                                    Button::new("upd-plan-sel-all")
-                                                        .ghost()
-                                                        .xsmall()
-                                                        .label("Select All")
-                                                        .on_click(move |_, _, cx| {
-                                                            v_all.update(cx, |app, cx| {
-                                                                if let Some(list) = app.state.pending_update_plan.as_mut() {
-                                                                    for row in list {
-                                                                        row.selected = true;
-                                                                    }
-                                                                }
-                                                                cx.notify();
-                                                            });
-                                                        }),
-                                                )
-                                                .when(running_count > 0, |b| {
-                                                    b.child(
-                                                        Button::new("upd-plan-skip-run")
-                                                            .ghost()
-                                                            .xsmall()
-                                                            .label("Skip Running")
-                                                            .on_click(move |_, _, cx| {
-                                                                v_skip_run.update(cx, |app, cx| {
-                                                                    if let Some(list) = app.state.pending_update_plan.as_mut() {
-                                                                        for row in list {
-                                                                            if row.is_running {
-                                                                                row.selected = false;
-                                                                            }
-                                                                        }
-                                                                    }
-                                                                    cx.notify();
-                                                                });
-                                                            }),
-                                                    )
-                                                }),
-                                        )
-                                        .child(
-                                            h_flex()
-                                                .gap_2()
-                                                .child({
-                                                    let v_close = view.clone();
-                                                    Button::new("upd-plan-cancel")
-                                                        .ghost()
-                                                        .small()
-                                                        .label("Cancel")
-                                                        .on_click(move |_, _, cx| {
-                                                            v_close.update(cx, |app, cx| {
-                                                                app.state.pending_update_plan = None;
-                                                                cx.notify();
-                                                            });
-                                                        })
-                                                })
-                                                .when(running_count > 0, |b| {
-                                                    b.child(
-                                                        Button::new("upd-plan-close-run")
-                                                            .danger()
-                                                            .small()
-                                                            .disabled(selected_count == 0)
-                                                            .icon(IconName::Power)
-                                                            .label(format!(
-                                                                "Close Running & Confirm ({selected_count})"
-                                                            ))
-                                                            .on_click(move |_, _, cx| {
-                                                                v_close_run.update(cx, |app, cx| {
-                                                                    app.confirm_update_plan_closing_running(cx);
-                                                                });
-                                                            }),
-                                                    )
-                                                })
-                                                .child(
-                                                    Button::new("upd-plan-confirm")
-                                                        .primary()
-                                                        .small()
-                                                        .disabled(selected_count == 0)
-                                                        .icon(IconName::ArrowUp)
-                                                        .label(format!("Confirm & Queue ({selected_count})"))
-                                                        .on_click(move |_, window, cx| {
-                                                            v_confirm.update(cx, |app, cx| {
-                                                                app.confirm_update_plan(window, cx);
-                                                            });
-                                                        }),
-                                                ),
-                                        ),
-                                ),
-                        )),
-                )
-            })
-            // Global Screenshot Lightbox Modal
-            .when_some(self.state.lightbox_media.as_ref(), |this, (urls, idx)| {
-                let total = urls.len().max(1);
-                let safe_idx = (*idx).min(total - 1);
-                let current_src = urls.get(safe_idx).cloned();
-                let v_prev = view.clone();
-                let v_next = view.clone();
-                let v_close = view;
-                this.child(
-                    div()
-                        .id("lightbox-backdrop")
-                        .absolute()
-                        .inset_0()
-                        .bg(rgba(0x0000_00D8))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .p_8()
-                        .on_click(move |_, _, cx| {
-                            v_close.update(cx, |app, cx| {
-                                app.state.lightbox_media = None;
-                                cx.notify();
-                                app.sync_tray_status();
-                            });
-                        })
-                        .child(animate_pop_in(
-                            "lightbox-card-anim",
-                            self.state.effective_reduced_motion(),
-                            v_flex()
-                                .id("lightbox-card")
-                                .w(px(900.0))
-                                .max_w_full()
-                                .p_4()
-                                .gap_3()
-                                .rounded(px(14.0))
-                                .bg(cx.theme().popover)
-                                .border_1()
-                                .border_color(cx.theme().border)
-                                .on_click(|_, _, cx| cx.stop_propagation())
-                                .child(
-                                    h_flex()
-                                        .justify_between()
-                                        .items_center()
-                                        .child(
-                                            div()
-                                                .text_xs()
-                                                .font_semibold()
-                                                .text_color(cx.theme().muted_foreground)
-                                                .child(format!(
-                                                    "Screenshot {} / {}  (Left/Right to navigate, Esc to close)",
-                                                    safe_idx + 1,
-                                                    total
-                                                )),
-                                        )
-                                        .child(
-                                            h_flex()
-                                                .gap_1p5()
-                                                .child(
-                                                    Button::new("lb-prev")
-                                                        .outline()
-                                                        .xsmall()
-                                                        .label("Prev")
-                                                        .on_click(move |_, _, cx| {
-                                                            v_prev.update(cx, |app, cx| {
-                                                                if let Some((u, i)) =
-                                                                    &mut app.state.lightbox_media
-                                                                    && !u.is_empty()
-                                                                {
-                                                                    *i = if *i == 0 {
-                                                                        u.len() - 1
-                                                                    } else {
-                                                                        *i - 1
-                                                                    };
-                                                                }
-                                                                cx.notify();
-                                                            });
-                                                        }),
-                                                )
-                                                .child(
-                                                    Button::new("lb-next")
-                                                        .outline()
-                                                        .xsmall()
-                                                        .label("Next")
-                                                        .on_click(move |_, _, cx| {
-                                                            v_next.update(cx, |app, cx| {
-                                                                if let Some((u, i)) =
-                                                                    &mut app.state.lightbox_media
-                                                                    && !u.is_empty()
-                                                                {
-                                                                    *i = (*i + 1) % u.len();
-                                                                }
-                                                                cx.notify();
-                                                            });
-                                                        }),
-                                                ),
-                                        ),
-                                )
-                                .when_some(current_src, |this, media_src| {
-                                    let img_el = match media_src {
-                                        MediaSource::File(p) => img(p).w_full().max_h(px(540.0)),
-                                        MediaSource::Url(u) => img(u).w_full().max_h(px(540.0)),
-                                    };
-                                    this.child(
-                                        div()
-                                            .max_h(px(540.0))
-                                            .rounded(px(10.0))
-                                            .overflow_hidden()
-                                            .bg(rgba(0x0000_00FF))
-                                            .flex()
-                                            .items_center()
-                                            .justify_center()
-                                            .child(img_el),
-                                    )
-                                }),
-                        )),
-                )
-            })
+;
+        self.attach_global_modals(root, view, cx)
     }
 }

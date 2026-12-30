@@ -85,6 +85,13 @@ fn maps_common_winget_hresult_codes_and_parses_pins() {
     assert!(msg.to_ascii_lowercase().contains("hash mismatch"));
     let net = format_winget_error_message(1, Some("Installer failed: 0x80072EE7"), None);
     assert!(net.to_ascii_lowercase().contains("dns failure"));
+    let src_missing = format_winget_error_message(-1978335217, None, None); // 0x8A15000F
+    assert!(
+        src_missing
+            .to_ascii_lowercase()
+            .contains("source data is missing")
+    );
+    assert!(src_missing.contains("0x8A15000F"));
 
     let pin_table = "\
 Name           Id                 Version Pin type Source
@@ -304,6 +311,13 @@ fn os_managed_edge_updates_and_clean_upgrade_are_skipped_by_default() {
         catalog_slug: None,
         install_location: None,
         uninstall_command: None,
+        quiet_uninstall_command: None,
+        registry_key_path: None,
+        bundle_provider_key: None,
+        windows_installer: false,
+        no_remove: false,
+        is_update: false,
+        is_64bit: None,
         install_scope: None,
         is_pinned: false,
         is_ignored: false,

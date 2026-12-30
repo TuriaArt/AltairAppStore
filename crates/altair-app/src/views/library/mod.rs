@@ -1,11 +1,12 @@
 use crate::app::AltairApp;
 use crate::components::{
-    EmptyState, EmptyStateTone, EmptyStateVariant, active_task_pill, animate_pop_in,
-    attach_smooth_scroll, badge_pill, filter_chip_with_hint, loading_banner, sticky_page,
-    sticky_page_viewport,
+    EmptyState, EmptyStateTone, EmptyStateVariant, animate_pop_in, attach_smooth_scroll,
+    badge_pill, filter_chip_with_hint, loading_banner, sticky_page, sticky_page_viewport,
 };
-use crate::state::{AltairState, LibraryFilter, SourceScopeFilter};
-use altair_core::{CardDensity, InstallScope, InstalledApp, PackageSourceKind, QueueTaskStatus};
+use crate::state::{AltairState, LibraryFilter, LibrarySort, SourceScopeFilter};
+use altair_core::{
+    CardDensity, FootprintSummary, InstalledApp, PackageSourceKind, QueueTaskStatus, format_bytes,
+};
 use altair_pm::LeftoverSafety;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -18,18 +19,46 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::rc::Rc;
 
+mod deep_cleanup;
+mod duplicates;
+mod external_releases;
+mod folders;
+mod footprint_drawer;
 mod ignore_list;
+mod orphans;
 mod row;
+use deep_cleanup::render_deep_cleanup_panel;
+use duplicates::render_duplicates_body;
+use external_releases::render_external_releases_panel;
+use folders::render_library_folders_panel;
+use footprint_drawer::render_footprint_drawer;
 use ignore_list::render_ignore_list_body;
+use orphans::render_program_files_orphans_panel;
 use row::{LibraryRowProps, render_library_row};
 
-/// Screen 4: Library (Installed Apps, Adoption, Pinning, Ignore List, and Clean Uninstall Preview).
 pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -> impl IntoElement {
     let state = &app_root.state;
     let filtered = filtered_installed(state);
     let dup_group_count = state.duplicate_groups.len();
     let exclusion_count = state.suppressed_updates_count();
     let is_ignore_view = state.library_filter == LibraryFilter::Ignored;
+    let mut fp_summary = FootprintSummary::default();
+    for app in &state.installed {
+        fp_summary.app_count += 1;
+        let key = app.effective_package_id().to_ascii_lowercase();
+        if let Some(fp) = state.footprint_cache.get(&key) {
+            fp_summary.scanned_count += 1;
+            fp_summary.total_bytes = fp_summary.total_bytes.saturating_add(fp.total_bytes());
+            fp_summary.cache_bytes = fp_summary.cache_bytes.saturating_add(fp.cache_bytes);
+            if fp.has_large_cache() {
+                fp_summary.large_cache_count += 1;
+            }
+        } else if let Some(kb) = app.estimated_size_kb {
+            fp_summary.total_bytes = fp_summary
+                .total_bytes
+                .saturating_add(kb.saturating_mul(1024));
+        }
+    }
     let v_rescan = view.clone();
     let v_export = view.clone();
     let v_export_wg = view.clone();
@@ -142,6 +171,60 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                     });
                                 }),
                         )
+                        .child({
+                            let v_fld = view.clone();
+                            let open = state.library_folders_panel_open;
+                            Button::new("lib-folders-btn")
+                                .outline()
+                                .small()
+                                .icon(IconName::FolderOpen)
+                                .label(if open {
+                                    "Hide Folders"
+                                } else {
+                                    "Folders & Drives"
+                                })
+                                .tooltip("Manage multi-drive scanning, add custom scan folders, or pin a standalone portable app folder")
+                                .on_click(move |_, _, cx| {
+                                    v_fld.update(cx, |app, cx| {
+                                        app.state.library_folders_panel_open =
+                                            !app.state.library_folders_panel_open;
+                                        cx.notify();
+                                    });
+                                })
+                        })
+                        .child({
+                            let v_ext = view.clone();
+                            let open = state.library_external_panel_open;
+                            let upd_count = state
+                                .settings
+                                .tracked_external_apps
+                                .iter()
+                                .filter(|e| e.has_update())
+                                .count();
+                            let total = state.settings.tracked_external_apps.len();
+                            let lbl = if open {
+                                "Hide External".to_string()
+                            } else if upd_count > 0 {
+                                format!("External Sources ({upd_count}↑)")
+                            } else if total > 0 {
+                                format!("External Sources ({total})")
+                            } else {
+                                "External Sources".to_string()
+                            };
+                            Button::new("lib-external-btn")
+                                .outline()
+                                .small()
+                                .icon(IconName::Globe)
+                                .label(lbl)
+                                .tooltip("Track & update releases from GitLab, Gitea / Codeberg, itch.io, and Dolphin Emulator")
+                                .on_click(move |_, _, cx| {
+                                    v_ext.update(cx, |app, cx| {
+                                        app.state.library_external_panel_open =
+                                            !app.state.library_external_panel_open;
+                                        cx.notify();
+                                    });
+                                })
+                        })
                         .child(
                             Button::new("lib-rescan")
                                 .primary()
@@ -255,8 +338,51 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                             view.clone(),
                             cx,
                         ))
+                        .child(lib_filter_chip(
+                            &if fp_summary.large_cache_count > 0 {
+                                format!(
+                                    "{} ({})",
+                                    state.t("footprint-filter-large-cache"),
+                                    fp_summary.large_cache_count
+                                )
+                            } else {
+                                state.t("footprint-filter-large-cache")
+                            },
+                            "Show apps whose rebuildable cache exceeds 250 MB or 30% of total footprint",
+                            LibraryFilter::LargeCache,
+                            state,
+                            view.clone(),
+                            cx,
+                        ))
                         .when(!is_ignore_view && state.library_filter != LibraryFilter::Duplicates, |this| {
                             this.child(div().w(px(1.0)).h(px(18.0)).bg(cx.theme().border))
+                                .children(
+                                    [
+                                        (LibrarySort::NameAsc, state.t("footprint-sort-name")),
+                                        (LibrarySort::SizeDesc, state.t("footprint-sort-size-desc")),
+                                        (LibrarySort::SizeAsc, state.t("footprint-sort-size-asc")),
+                                        (LibrarySort::CacheDesc, state.t("footprint-sort-cache-desc")),
+                                    ]
+                                    .into_iter()
+                                    .map(|(sort_mode, lbl)| {
+                                        let v_sort = view.clone();
+                                        filter_chip_with_hint(
+                                            &format!("lib-sort-{sort_mode:?}"),
+                                            &lbl,
+                                            state.library_sort == sort_mode,
+                                            None,
+                                            Some("Sort Library apps"),
+                                            cx,
+                                            move |_, cx| {
+                                                v_sort.update(cx, |app, cx| {
+                                                    app.state.library_sort = sort_mode;
+                                                    cx.notify();
+                                                });
+                                            },
+                                        )
+                                    }),
+                                )
+                                .child(div().w(px(1.0)).h(px(18.0)).bg(cx.theme().border))
                                 .children(
                                     [
                                         (
@@ -294,7 +420,72 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                         )
                                     }),
                                 )
-                        }),
+                        })
+                        .when(
+                            !is_ignore_view && state.library_filter != LibraryFilter::Duplicates,
+                            |this| {
+                                let mut drives: Vec<String> = state
+                                    .installed
+                                    .iter()
+                                    .filter_map(InstalledApp::drive_letter)
+                                    .collect();
+                                drives.sort();
+                                drives.dedup();
+                                if drives.len() <= 1 {
+                                    return this;
+                                }
+                                let v_all_drv = view.clone();
+                                this.child(div().w(px(1.0)).h(px(18.0)).bg(cx.theme().border))
+                                    .child(filter_chip_with_hint(
+                                        "lib-drv-all",
+                                        "All Drives",
+                                        state.library_drive_filter.is_none(),
+                                        None,
+                                        Some("Show apps from every detected drive"),
+                                        cx,
+                                        move |_, cx| {
+                                            v_all_drv.update(cx, |app, cx| {
+                                                app.state.library_drive_filter = None;
+                                                cx.notify();
+                                            });
+                                        },
+                                    ))
+                                    .children(drives.into_iter().map(|drv| {
+                                        let active = state
+                                            .library_drive_filter
+                                            .as_deref()
+                                            .is_some_and(|d| d.eq_ignore_ascii_case(&drv));
+                                        let drv_click = drv.clone();
+                                        let v_drv = view.clone();
+                                        filter_chip_with_hint(
+                                            &format!("lib-drv-{drv}"),
+                                            &drv,
+                                            active,
+                                            None,
+                                            Some("Filter Library apps installed on this drive"),
+                                            cx,
+                                            move |_, cx| {
+                                                let d = drv_click.clone();
+                                                v_drv.update(cx, |app, cx| {
+                                                    if app
+                                                        .state
+                                                        .library_drive_filter
+                                                        .as_deref()
+                                                        .is_some_and(|cur| {
+                                                            cur.eq_ignore_ascii_case(&d)
+                                                        })
+                                                    {
+                                                        app.state.library_drive_filter = None;
+                                                    } else {
+                                                        app.state.library_drive_filter = Some(d);
+                                                    }
+                                                    cx.notify();
+                                                });
+                                            },
+                                        )
+                                    }))
+                            },
+                        ),
                 )
                 .when(!is_ignore_view && !state.selected_library_ids.is_empty(), |this| {
                     let count = state.selected_library_ids.len();
@@ -393,6 +584,20 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                         });
                                     }),
                             )
+                            .child({
+                                let v_deep_sel = view.clone();
+                                Button::new("lib-sel-deep-uninst")
+                                    .danger()
+                                    .small()
+                                    .icon(IconName::TriangleAlert)
+                                    .label(format!("Deep Uninstall ({count})"))
+                                    .tooltip("Open pre-uninstall wizard with Restore Point, dry-run, and deep leftover options")
+                                    .on_click(move |_, _, cx| {
+                                        v_deep_sel.update(cx, |app, cx| {
+                                            app.open_deep_uninstall_for_selected(cx)
+                                        });
+                                    })
+                            })
                             .child(
                                 Button::new("lib-sel-clear")
                                     .outline()
@@ -770,6 +975,7 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                             v_reset.update(cx, |app, cx| {
                                 app.state.library_filter = LibraryFilter::All;
                                 app.state.library_scope_filter = SourceScopeFilter::All;
+                                app.state.library_drive_filter = None;
                                 cx.notify();
                             });
                         })
@@ -876,6 +1082,26 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                 let is_running = state.is_installed_app_running(app);
                                 let is_fav = state.is_installed_app_favorited(app);
                                 let linked_gh = state.custom_or_catalog_github_repo(app);
+                                let is_pinned_custom = state.settings.custom_apps.iter().any(|c| {
+                                    c.id.eq_ignore_ascii_case(&app.id)
+                                        || app.install_location.as_deref().is_some_and(|loc| {
+                                            c.install_location
+                                                .trim()
+                                                .trim_end_matches(['\\', '/'])
+                                                .eq_ignore_ascii_case(
+                                                    loc.trim().trim_end_matches(['\\', '/']),
+                                                )
+                                        })
+                                });
+                                let is_location_locked = state
+                                    .settings
+                                    .package_options_for(key)
+                                    .or_else(|| {
+                                        app.catalog_slug
+                                            .as_deref()
+                                            .and_then(|s| state.settings.package_options_for(s))
+                                    })
+                                    .is_some_and(|o| o.lock_location);
 
                                 let row_el = div()
                                     .id(SharedString::from(format!("lib-vrow-{row_idx}")))
@@ -892,6 +1118,11 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                             is_running,
                                             unmanaged_tip: unmanaged_tip.as_str(),
                                             linked_github_repo: linked_gh.as_deref(),
+                                            is_pinned_custom,
+                                            is_location_locked,
+                                            footprint: state
+                                                .footprint_cache
+                                                .get(&key.to_ascii_lowercase()),
                                             density,
                                             view: view_ent.clone(),
                                             state,
@@ -1196,10 +1427,136 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
         None
     };
 
+    let v_fp_rescan = view.clone();
+    let v_open_cleaner = view.clone();
+    let footprint_summary_strip = h_flex()
+        .justify_between()
+        .items_center()
+        .flex_wrap()
+        .gap_2()
+        .px_3p5()
+        .py_2()
+        .rounded(px(10.0))
+        .bg(cx.theme().secondary.opacity(0.45))
+        .border_1()
+        .border_color(cx.theme().border)
+        .child(
+            h_flex()
+                .gap_2()
+                .items_center()
+                .flex_wrap()
+                .child(
+                    div()
+                        .text_xs()
+                        .font_medium()
+                        .text_color(cx.theme().foreground)
+                        .child(state.tf(
+                            "footprint-summary-strip",
+                            &[
+                                (
+                                    "apps",
+                                    altair_core::FluentValue::from(fp_summary.app_count as i64),
+                                ),
+                                (
+                                    "total",
+                                    altair_core::FluentValue::from(format_bytes(
+                                        fp_summary.total_bytes,
+                                    )),
+                                ),
+                                (
+                                    "cache",
+                                    altair_core::FluentValue::from(format_bytes(
+                                        fp_summary.cache_bytes,
+                                    )),
+                                ),
+                            ],
+                        )),
+                )
+                .when(state.footprint_scanning, |r| {
+                    let (done, total) = state.footprint_progress;
+                    r.child(badge_pill(
+                        &state.tf(
+                            "footprint-scanning-progress",
+                            &[
+                                ("done", altair_core::FluentValue::from(done as i64)),
+                                ("total", altair_core::FluentValue::from(total as i64)),
+                            ],
+                        ),
+                        cx.theme().primary,
+                        cx.theme().primary.opacity(0.14),
+                    ))
+                }),
+        )
+        .child(
+            h_flex()
+                .gap_1p5()
+                .items_center()
+                .child(
+                    Button::new("lib-fp-rescan")
+                        .outline()
+                        .xsmall()
+                        .disabled(state.footprint_scanning)
+                        .icon(IconName::RefreshCw)
+                        .label(state.t("footprint-rescan-all"))
+                        .tooltip("Force a full background rescan of every installed app's 3-bucket disk footprint")
+                        .on_click(move |_, _, cx| {
+                            v_fp_rescan.update(cx, |app, cx| {
+                                let keys: Vec<String> = app
+                                    .state
+                                    .installed
+                                    .iter()
+                                    .take(40)
+                                    .map(|a| a.effective_package_id().to_string())
+                                    .collect();
+                                app.start_footprint_scan(true, keys, cx);
+                            });
+                        }),
+                )
+                .child(
+                    Button::new("lib-fp-open-cleaner")
+                        .ghost()
+                        .xsmall()
+                        .icon(IconName::Trash)
+                        .label(state.t("footprint-open-cleaner"))
+                        .on_click(move |_, _, cx| {
+                            v_open_cleaner.update(cx, |app, cx| {
+                                app.navigate(crate::state::Screen::Cleaner, cx);
+                            });
+                        }),
+                ),
+        );
+
+    let footprint_drawer = render_footprint_drawer(state, view.clone(), cx);
+    let deep_cleanup_panel = render_deep_cleanup_panel(state, view.clone(), cx);
+    let folders_panel = render_library_folders_panel(state, view.clone(), cx);
+    let external_panel = render_external_releases_panel(app_root, state, view.clone(), cx);
+    let orphans_panel = render_program_files_orphans_panel(state, view.clone(), cx);
+
     let body = v_flex()
         .size_full()
         .min_h_0()
         .gap_3()
+        .child(
+            div()
+                .flex_shrink_0()
+                .w_full()
+                .child(footprint_summary_strip),
+        )
+        .when_some(footprint_drawer, |this, el| {
+            this.child(div().flex_shrink_0().w_full().child(el))
+        })
+        .when_some(folders_panel, |this, el| {
+            this.child(div().flex_shrink_0().w_full().child(el))
+        })
+        .when_some(external_panel, |this, el| {
+            this.child(div().flex_shrink_0().w_full().child(el))
+        })
+        .when_some(deep_cleanup_panel, |this, el| {
+            this.child(div().flex_shrink_0().w_full().child(el))
+        })
+        .when_some(orphans_panel, |this, el| {
+            this.child(div().flex_shrink_0().w_full().child(el))
+        })
         .when_some(cleanup_panel, |this, el| {
             this.child(div().flex_shrink_0().w_full().child(el))
         })
@@ -1211,373 +1568,6 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
     sticky_page_viewport(header, body, cx)
 }
 
-fn render_duplicates_body(
-    state: &AltairState,
-    view: Entity<AltairApp>,
-    cleanup_panel: Option<AnyElement>,
-    cx: &App,
-) -> Div {
-    let trimmed = state.search_text.trim();
-    let needle = trimmed.as_bytes();
-    let matching_groups: Vec<&altair_pm::DuplicateAppGroup> = state
-        .duplicate_groups
-        .iter()
-        .filter(|g| {
-            trimmed.is_empty()
-                || contains_ascii_icase(&g.display_name, needle)
-                || g.member_indices.iter().any(|&idx| {
-                    state.installed.get(idx).is_some_and(|a| {
-                        contains_ascii_icase(&a.name, needle) || contains_ascii_icase(&a.id, needle)
-                    })
-                })
-        })
-        .collect();
-    let preserve = state.duplicate_preserve_appdata;
-    let v_keep_data = view.clone();
-    let v_scan_leftovers = view.clone();
-
-    v_flex()
-        .gap_4()
-        .w_full()
-        .when_some(cleanup_panel, |this, el| this.child(el))
-        .child(
-            div()
-                .p_4()
-                .rounded(px(12.0))
-                .bg(cx.theme().popover)
-                .border_1()
-                .border_color(cx.theme().border)
-                .child(
-                    v_flex()
-                        .gap_2p5()
-                        .child(
-                            h_flex()
-                                .justify_between()
-                                .items_center()
-                                .flex_wrap()
-                                .gap_2()
-                                .child(
-                                    v_flex()
-                                        .gap_0p5()
-                                        .child(
-                                            div()
-                                                .text_sm()
-                                                .font_semibold()
-                                                .text_color(cx.theme().foreground)
-                                                .child(state.t("lib-dup-advisor")),
-                                        )
-                                        .child(
-                                            div()
-                                                .text_xs()
-                                                .text_color(cx.theme().muted_foreground)
-                                                .child(state.t("lib-dup-advisor-desc")),
-                                        ),
-                                )
-                                .child(
-                                    h_flex()
-                                        .gap_1p5()
-                                        .flex_wrap()
-                                        .items_center()
-                                        .child(filter_chip_with_hint(
-                                            "dup-mode-preserve",
-                                            &state.t("lib-dup-preserve"),
-                                            preserve,
-                                            None,
-                                            Some(&state.t("lib-dup-preserve-hint")),
-                                            cx,
-                                            move |_, cx| {
-                                                v_keep_data.update(cx, |app, cx| {
-                                                    app.state.duplicate_preserve_appdata = true;
-                                                    cx.notify();
-                                                });
-                                            },
-                                        ))
-                                        .child(filter_chip_with_hint(
-                                            "dup-mode-clean",
-                                            &state.t("lib-dup-scan"),
-                                            !preserve,
-                                            None,
-                                            Some(&state.t("lib-dup-scan-hint")),
-                                            cx,
-                                            move |_, cx| {
-                                                v_scan_leftovers.update(cx, |app, cx| {
-                                                    app.state.duplicate_preserve_appdata = false;
-                                                    cx.notify();
-                                                });
-                                            },
-                                        )),
-                                ),
-                        ),
-                ),
-        )
-        .when(matching_groups.is_empty(), |this| {
-            this.child(
-                EmptyState::new(
-                    "dup-empty-card",
-                    if state.duplicate_groups.is_empty() {
-                        IconName::CopyCheck
-                    } else {
-                        IconName::FunnelX
-                    },
-                    if state.duplicate_groups.is_empty() {
-                        state.t("empty-duplicates-title")
-                    } else {
-                        state.t("empty-filtered-title")
-                    },
-                    if state.duplicate_groups.is_empty() {
-                        state.t("empty-duplicates-desc")
-                    } else {
-                        state.t("empty-duplicates-filtered-desc")
-                    },
-                )
-                .variant(EmptyStateVariant::Compact)
-                .tone(if state.duplicate_groups.is_empty() {
-                    EmptyStateTone::Success
-                } else {
-                    EmptyStateTone::Neutral
-                })
-                .reduced_motion(state.effective_reduced_motion())
-                .render(cx),
-            )
-        })
-        .children(matching_groups.into_iter().enumerate().map(|(g_idx, group)| {
-            let group_key = group.group_key.clone();
-            let v_dismiss = view.clone();
-            let gk_dismiss = group_key.clone();
-            let group_has_active = group.member_indices.iter().any(|&idx| {
-                state
-                    .installed
-                    .get(idx)
-                    .is_some_and(|m| state.active_task_for_installed(m).is_some())
-            });
-            div()
-                .p_4()
-                .rounded(px(12.0))
-                .bg(cx.theme().popover)
-                .border_1()
-                .border_color(cx.theme().border)
-                .child(
-                    v_flex()
-                        .gap_3()
-                        .child(
-                            h_flex()
-                                .justify_between()
-                                .items_center()
-                                .flex_wrap()
-                                .gap_2()
-                                .child(
-                                    h_flex()
-                                        .gap_2()
-                                        .items_center()
-                                        .flex_wrap()
-                                        .child(
-                                            div()
-                                                .text_sm()
-                                                .font_bold()
-                                                .text_color(cx.theme().foreground)
-                                                .child(format!(
-                                                    "{} ({} copies)",
-                                                    group.display_name,
-                                                    group.member_indices.len()
-                                                )),
-                                        )
-                                        .children(group.reasons.iter().map(|r| {
-                                            badge_pill(
-                                                r.label(),
-                                                cx.theme().warning,
-                                                cx.theme().warning.opacity(0.16),
-                                            )
-                                        })),
-                                )
-                                .child(
-                                    Button::new(SharedString::from(format!("dup-dismiss-{g_idx}")))
-                                        .outline()
-                                        .small()
-                                        .label(state.t("lib-not-dupes"))
-                                        .tooltip(state.t("lib-not-dupes-hint"))
-                                        .on_click(move |_, _, cx| {
-                                            v_dismiss.update(cx, |app, cx| {
-                                                app.dismiss_duplicate_group(&gk_dismiss, cx);
-                                            });
-                                        }),
-                                ),
-                        )
-                        .children(group.member_indices.iter().enumerate().map(|(pos, &inst_idx)| {
-                            let app = &state.installed[inst_idx];
-                            let is_rec = pos == group.recommended_member_pos;
-                            let scope_label = match app.install_scope {
-                                Some(InstallScope::User) => "Per-User",
-                                Some(InstallScope::Machine) => "All Users (Admin)",
-                                None => "Scope Unspecified",
-                            };
-                            let trimmed_ver = app.installed_version.trim();
-                            let ver_label = if trimmed_ver.is_empty() {
-                                "Unknown version".to_string()
-                            } else if trimmed_ver.starts_with(['<', '>', 'v', 'V', '~', '=']) {
-                                trimmed_ver.to_string()
-                            } else {
-                                format!("v{trimmed_ver}")
-                            };
-                            let path_detail = app
-                                .install_location
-                                .as_deref()
-                                .filter(|p| !p.trim().is_empty())
-                                .map(|p| format!("{} • {p}", app.effective_package_id()))
-                                .unwrap_or_else(|| app.effective_package_id().to_string());
-                            let gk_keep = group_key.clone();
-                            let v_keep = view.clone();
-                            let v_rem = view.clone();
-                            let v_det = view.clone();
-                            let app_for_det = app.clone();
-                            let active_task = state.active_task_for_installed(app);
-
-                            div()
-                                .p_3()
-                                .rounded(px(10.0))
-                                .bg(if is_rec {
-                                    cx.theme().success.opacity(0.07)
-                                } else {
-                                    cx.theme().secondary.opacity(0.65)
-                                })
-                                .border_1()
-                                .border_color(if is_rec {
-                                    cx.theme().success.opacity(0.45)
-                                } else {
-                                    cx.theme().border
-                                })
-                                .child(
-                                    h_flex()
-                                        .justify_between()
-                                        .items_center()
-                                        .flex_wrap()
-                                        .gap_2p5()
-                                        .child(
-                                            v_flex()
-                                                .flex_1()
-                                                .min_w(px(240.0))
-                                                .gap_1()
-                                                .child(
-                                                    h_flex()
-                                                        .gap_1p5()
-                                                        .items_center()
-                                                        .flex_wrap()
-                                                        .child(badge_pill(
-                                                            app.source.display_name(),
-                                                            cx.theme().primary,
-                                                            cx.theme().primary.opacity(0.14),
-                                                        ))
-                                                        .child(badge_pill(
-                                                            &ver_label,
-                                                            cx.theme().accent,
-                                                            cx.theme().accent.opacity(0.14),
-                                                        ))
-                                                        .child(badge_pill(
-                                                            scope_label,
-                                                            cx.theme().muted_foreground,
-                                                            cx.theme().popover,
-                                                        ))
-                                                        .when(is_rec, |row| {
-                                                            row.child(badge_pill(
-                                                                &state.t("lib-dup-badge-rec"),
-                                                                cx.theme().success,
-                                                                cx.theme().success.opacity(0.18),
-                                                            ))
-                                                        }),
-                                                )
-                                                .child(
-                                                    div()
-                                                        .text_xs()
-                                                        .text_color(cx.theme().muted_foreground)
-                                                        .child(path_detail),
-                                                ),
-                                        )
-                                        .child(
-                                            h_flex()
-                                                .gap_1p5()
-                                                .flex_wrap()
-                                                .items_center()
-                                                .when_some(active_task, |row, task| {
-                                                    row.child(active_task_pill(task, cx))
-                                                })
-                                                .child(
-                                                    Button::new(SharedString::from(format!(
-                                                        "dup-det-{g_idx}-{pos}"
-                                                    )))
-                                                    .outline()
-                                                    .small()
-                                                    .label(state.t("discover-details"))
-                                                    .tooltip(state.t("lib-dup-details-hint"))
-                                                    .on_click(move |_, _, cx| {
-                                                        let inst = app_for_det.clone();
-                                                        v_det.update(cx, |this, cx| {
-                                                            let slug = this
-                                                                .state
-                                                                .register_installed_detail_app(&inst);
-                                                            this.open_app_detail(&slug, cx);
-                                                        });
-                                                    }),
-                                                )
-                                                .child(
-                                                    Button::new(SharedString::from(format!(
-                                                        "dup-rem-{g_idx}-{pos}"
-                                                    )))
-                                                    .danger()
-                                                    .outline()
-                                                    .small()
-                                                    .disabled(group_has_active)
-                                                    .icon(IconName::Trash)
-                                                    .label(if active_task.is_some() {
-                                                        state.t("lib-dup-queued")
-                                                    } else {
-                                                        state.t("lib-dup-remove-copy")
-                                                    })
-                                                    .tooltip(if group_has_active {
-                                                        state.t("lib-dup-tip-active")
-                                                    } else {
-                                                        state.t("lib-dup-tip-remove")
-                                                    })
-                                                    .on_click(move |_, window, cx| {
-                                                        v_rem.update(cx, |app, cx| {
-                                                            app.uninstall_duplicate_copy(
-                                                                inst_idx, window, cx,
-                                                            );
-                                                        });
-                                                    }),
-                                                )
-                                                .child({
-                                                    let btn = Button::new(SharedString::from(
-                                                        format!("dup-keep-{g_idx}-{pos}"),
-                                                    ))
-                                                    .small()
-                                                    .disabled(group_has_active)
-                                                    .icon(IconName::Check)
-                                                    .label(if group_has_active {
-                                                        state.t("lib-dup-in-queue")
-                                                    } else {
-                                                        state.t("lib-dup-keep-others")
-                                                    })
-                                                    .tooltip(if group_has_active {
-                                                        state.t("lib-dup-tip-active")
-                                                    } else if preserve {
-                                                        state.t("lib-dup-tip-keep-safe")
-                                                    } else {
-                                                        state.t("lib-dup-tip-keep-review")
-                                                    })
-                                                    .on_click(move |_, window, cx| {
-                                                        v_keep.update(cx, |app, cx| {
-                                                            app.resolve_duplicate_keep_copy(
-                                                                &gk_keep, inst_idx, window, cx,
-                                                            );
-                                                        });
-                                                    });
-                                                    if is_rec { btn.primary() } else { btn.outline() }
-                                                }),
-                                        ),
-                                )
-                        })),
-                )
-        }))
-}
 
 fn lib_filter_chip(
     label: &str,
@@ -1605,7 +1595,7 @@ fn lib_filter_chip(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn contains_ascii_icase(haystack: &str, needle: &[u8]) -> bool {
+pub(super) fn contains_ascii_icase(haystack: &str, needle: &[u8]) -> bool {
     if needle.is_empty() {
         return true;
     }
@@ -1629,7 +1619,7 @@ fn filtered_installed(state: &AltairState) -> Vec<&InstalledApp> {
                 .flat_map(|g| g.member_indices.iter().copied())
                 .collect()
         });
-    state
+    let mut list: Vec<&InstalledApp> = state
         .installed
         .iter()
         .enumerate()
@@ -1644,6 +1634,14 @@ fn filtered_installed(state: &AltairState) -> Vec<&InstalledApp> {
             if !state.library_scope_filter.matches(app.source) {
                 return false;
             }
+            if let Some(drv) = state.library_drive_filter.as_deref()
+                && app
+                    .drive_letter()
+                    .as_deref()
+                    .is_none_or(|a| !a.eq_ignore_ascii_case(drv))
+            {
+                return false;
+            }
             match state.library_filter {
                 LibraryFilter::All => true,
                 LibraryFilter::Favorites => state.is_installed_app_favorited(app),
@@ -1653,8 +1651,36 @@ fn filtered_installed(state: &AltairState) -> Vec<&InstalledApp> {
                 LibraryFilter::Ignored => app.is_ignored,
                 LibraryFilter::SelfUpdating => app.is_self_updating,
                 LibraryFilter::Duplicates => dup_indices.as_ref().is_some_and(|s| s.contains(idx)),
+                LibraryFilter::LargeCache => state
+                    .footprint_cache
+                    .get(&app.effective_package_id().to_ascii_lowercase())
+                    .is_some_and(|fp| fp.has_large_cache()),
             }
         })
         .map(|(_, app)| app)
-        .collect()
+        .collect();
+
+    let eff_total = |a: &InstalledApp| -> u64 {
+        state
+            .footprint_cache
+            .get(&a.effective_package_id().to_ascii_lowercase())
+            .map(|fp| fp.total_bytes())
+            .or_else(|| a.estimated_size_kb.map(|kb| kb.saturating_mul(1024)))
+            .unwrap_or(0)
+    };
+    let eff_cache = |a: &InstalledApp| -> u64 {
+        state
+            .footprint_cache
+            .get(&a.effective_package_id().to_ascii_lowercase())
+            .map(|fp| fp.cache_bytes)
+            .unwrap_or(0)
+    };
+
+    match state.library_sort {
+        LibrarySort::NameAsc => {}
+        LibrarySort::SizeDesc => list.sort_by_key(|a| std::cmp::Reverse(eff_total(a))),
+        LibrarySort::SizeAsc => list.sort_by_key(|a| eff_total(a)),
+        LibrarySort::CacheDesc => list.sort_by_key(|a| std::cmp::Reverse(eff_cache(a))),
+    }
+    list
 }

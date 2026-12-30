@@ -28,6 +28,7 @@ jobs:
   governance-and-checks:
     name: PR Governance, Changelog & Version Guard
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       pull-requests: read
@@ -36,6 +37,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Run release helper & security script unit tests
         run: |
@@ -88,14 +90,17 @@ jobs:
 
   windows-check:
     name: Windows Build, Clippy & Tests
-    if: github.event_name != 'pull_request' || (github.event.action != 'labeled' && github.event.action != 'unlabeled')
+    if: github.event_name == 'pull_request' && github.event.action != 'labeled' && github.event.action != 'unlabeled'
     runs-on: windows-latest
+    timeout-minutes: 45
     defaults:
       run:
         shell: pwsh
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Verify release helper & note extraction on Windows
         run: |
@@ -104,15 +109,19 @@ jobs:
             python .github/scripts/release_helper.py test
             python .github/scripts/release_helper.py check
             python .github/scripts/release_helper.py notes --if-present --out dist_notes_ci.md
+            python .github/scripts/release_helper.py notes --compact --if-present --out dist_notes_compact_ci.md
           } finally {
-            Remove-Item dist_notes_ci.md -ErrorAction SilentlyContinue
+            Remove-Item dist_notes_ci.md, dist_notes_compact_ci.md -ErrorAction SilentlyContinue
           }
 
       - name: Read pinned Rust toolchain from rust-toolchain.toml
         id: toolchain
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          $channel = python -c "import tomllib; from pathlib import Path; p = Path('rust-toolchain.toml'); print(tomllib.loads(p.read_text(encoding='utf-8')).get('toolchain', {}).get('channel', '1.100.1') if p.exists() else '1.100.1')"
+          $channel = (python -c "import tomllib; from pathlib import Path; p = Path('rust-toolchain.toml'); print(tomllib.loads(p.read_text(encoding='utf-8')).get('toolchain', {}).get('channel', '1.100.1') if p.exists() else '1.100.1')").Trim()
+          if ($channel -notmatch '^[0-9A-Za-z._-]+$') {
+            throw "Invalid Rust toolchain channel: $channel"
+          }
           "channel=$channel" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
 
       - name: Install pinned Rust toolchain
@@ -166,17 +175,20 @@ jobs:
 
   security-audit:
     name: RustSec Cargo Audit
-    if: github.event_name != 'pull_request' || (github.event.action != 'labeled' && github.event.action != 'unlabeled')
+    if: github.event_name == 'pull_request' && github.event.action != 'labeled' && github.event.action != 'unlabeled'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
-
-      - name: Install cargo-audit
-        uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2
         with:
-          tool: cargo-audit
+          persist-credentials: false
+
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2
+        with:
+          tool: cargo-deny
           fallback: none
 
-      - name: Audit Cargo.lock for known RustSec advisories
-        run: cargo-audit audit
+      - name: Audit Windows dependencies for RustSec advisories
+        run: cargo-deny check advisories

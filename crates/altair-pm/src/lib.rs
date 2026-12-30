@@ -1,15 +1,23 @@
 //! Package manager providers (`WinGet`, `Scoop`, `GitHub Releases`), Registry ARP scanner, and cleanup assistant.
 
+pub mod app_paths;
 pub mod choco;
+pub mod cleaner;
 pub mod cleanup;
 pub mod cli_path;
+pub mod debloat;
 pub mod deps;
+pub mod drive_scanner;
 pub mod duplicates;
 pub mod elevated;
 pub mod export;
+pub mod external_releases;
+pub mod footprint;
 pub mod github;
 pub mod guards;
+pub mod location_verify;
 pub mod msstore;
+pub mod portable_backup;
 pub mod powershell;
 pub mod process;
 pub mod provider;
@@ -22,11 +30,21 @@ pub mod self_update;
 pub mod shortcuts_guard;
 pub mod startup;
 pub mod tool_paths;
+pub mod uninstaller;
 pub mod update_merge;
 pub mod windows_startup;
 pub mod winget;
 
+pub use app_paths::{
+    AppPathResolution, KNOWN_CACHE_SUBDIRS, ResolvedAppPath, is_shared_root_name,
+    normalize_match_key, resolve_app_paths, subtract_nested_sizes,
+};
 pub use choco::{ChocoProvider, parse_choco_outdated_output};
+pub use cleaner::{
+    CleanerEnv, CleanerExecutionOutcome, CleanerTargetRoot, MAX_CLEANER_RECEIPTS,
+    cleaner_receipts_dir, clear_cleaner_receipts, execute_cleaner_plan, format_receipt_summary,
+    load_cleaner_receipts, scan_all_cleaner_targets, scan_single_category,
+};
 pub use cleanup::{
     InstalledComponentRef, LeftoverConfidence, LeftoverEntry, LeftoverSafety, LeftoverScanRoot,
     normalize_verbatim_path, revalidate_and_remove_leftover, scan_leftovers,
@@ -41,12 +59,36 @@ pub use deps::{
     PackageManagerKind, PackageManagerStatus, check_package_manager_dependencies,
     install_or_update_package_manager, parse_pm_version_output,
 };
+pub use drive_scanner::{
+    DetectedDrive, DriveScanResult, DriveScanSummary, PortableExtractReport, ResolvedScanRoot,
+    RootScanReport, RootScanStatus, ScanPolicy, WELL_KNOWN_APP_DIRS,
+    backup_portable_dir_before_update, detect_overlapping_custom_root,
+    discover_multi_drive_scoop_roots, is_non_default_install_location, list_available_drives,
+    match_data_preserve_pattern, read_folder_metadata_hint, resolve_orphan_scan_roots,
+    resolve_portable_roots, resolve_scan_roots, scan_custom_and_drive_apps,
+    scan_custom_and_drive_apps_with_report, scan_roots_for_apps, scan_roots_for_apps_with_report,
+    validate_custom_folder_path,
+};
 pub use duplicates::{DuplicateAppGroup, DuplicateReason, find_duplicate_app_groups};
 pub use elevated::{
-    ElevatedBatchEvent, ElevatedCommandSpec, ElevatedStartupOp, ElevatedStartupSpec,
-    run_elevated_batch, run_elevated_executable, run_elevated_startup_ops,
+    ElevatedBatchEvent, ElevatedCleanerOp, ElevatedCleanupOp, ElevatedCommandSpec,
+    ElevatedDebloatOp, ElevatedStartupOp, ElevatedStartupSpec, find_elevator_executable,
+    missing_elevator_message, run_elevated_batch, run_elevated_cleaner_ops,
+    run_elevated_debloat_ops, run_elevated_executable, run_elevated_startup_ops,
 };
 pub use export::{export_powershell_bootstrap, export_winget_import_json};
+pub use external_releases::{
+    ExternalDownloadMode, ExternalReleaseAsset, ExternalReleaseInfo, ExternalReleaseSource,
+    download_external_release_asset, fetch_external_release, is_windows_asset_name,
+    parse_dolphin_feed_json, parse_gitea_release_json, parse_gitlab_release_json,
+    parse_itchio_page_html, pick_preferred_windows_asset, resolve_dolphin_feed_url,
+    resolve_gitea_api_url, resolve_gitlab_api_url, resolve_itchio_page_url,
+    sanitize_download_filename, validate_external_https_url,
+};
+pub use footprint::{
+    DirSizeResult, FOOTPRINT_WORKER_THREADS, clean_app_cache_paths, compute_app_footprint,
+    measure_dir_logical_size, scan_footprints_batch,
+};
 pub use github::{
     ExeInstallerFlavor, GitHubAssetKind, GitHubCheckOutcome, GitHubClientConfig,
     GitHubRateLimitStatus, GitHubReleaseAsset, GitHubReleaseInfo, GitHubRepoSearchHit,
@@ -56,17 +98,19 @@ pub use github::{
     classify_github_asset, clear_github_release_cache, create_start_menu_shortcut,
     default_portable_root, detect_exe_installer_flavor, download_github_release_asset,
     download_github_release_asset_with_progress, evaluate_github_release_for_installed,
-    extract_github_portable_zip, extract_sha256_from_release_body, fetch_github_releases,
-    fetch_github_releases_with_config, fetch_latest_release, fetch_latest_release_with_config,
-    fetch_release_by_tag, fetch_release_by_tag_with_config, fetch_trusted_release_bytes,
-    find_checksum_asset, find_primary_portable_exe, github_asset_pattern_matches,
-    is_version_newer_loose, last_github_rate_limit_status, list_compatible_windows_assets,
+    extract_github_portable_zip, extract_github_portable_zip_preserving,
+    extract_sha256_from_release_body, fetch_github_releases, fetch_github_releases_with_config,
+    fetch_latest_release, fetch_latest_release_with_config, fetch_release_by_tag,
+    fetch_release_by_tag_with_config, fetch_trusted_release_bytes, find_checksum_asset,
+    find_primary_portable_exe, github_asset_pattern_matches, is_version_newer_loose,
+    last_github_rate_limit_status, list_compatible_windows_assets,
     list_compatible_windows_assets_with_hints, parse_winget_installer_sha256, pick_windows_asset,
     pick_windows_asset_with_hints, pick_windows_asset_with_options,
     probe_github_rate_limit_with_config, record_github_headers_from_response,
     reset_github_rate_limit_status, resolve_release_asset_sha256, sanitize_portable_folder_name,
-    scan_portable_github_apps, search_github_repositories, search_github_repositories_with_config,
-    uninstall_github_portable_app, upload_backup_gist, upload_backup_gist_with_config,
+    scan_portable_github_apps, scan_portable_github_apps_in_roots, search_github_repositories,
+    search_github_repositories_with_config, uninstall_github_portable_app,
+    uninstall_github_portable_app_in_roots, upload_backup_gist, upload_backup_gist_with_config,
     write_portable_receipt,
 };
 pub use guards::{
@@ -75,9 +119,19 @@ pub use guards::{
     evaluate_guards_with_signals, is_app_running, is_in_quiet_hours, is_internet_available,
     matched_running_processes, running_process_names,
 };
+pub use location_verify::{
+    LocationVerificationOutcome, LocationVerificationStatus, expand_env_vars_with,
+    normalize_location_for_compare, verify_post_update_location,
+};
 pub use msstore::{
     MsStoreProvider, is_msix_package_id, is_msstore_framework_id, parse_msstore_list_table,
     parse_msstore_upgrade_table,
+};
+pub use portable_backup::{
+    BACKUP_MANIFEST_FILENAME, BACKUP_MANIFEST_SCHEMA_VERSION, BackupManifest, BackupPolicy,
+    BackupReport, RestoreReport, backup_portable_dir_with_report,
+    load_and_validate_backup_manifest, restore_portable_backup_dir,
+    validate_manifest_relative_path,
 };
 pub use powershell::{find_pwsh7_path, is_pwsh7_executable, resolve_powershell_exe};
 pub use process::{
@@ -128,8 +182,8 @@ pub use startup::{
 };
 pub use tool_paths::{
     ToolId, get_tool_custom_paths, read_fresh_windows_env, resolve_choco_program,
-    resolve_scoop_roots, resolve_tool_candidates, resolve_winget_program, set_tool_custom_paths,
-    system_locale_tag,
+    resolve_elevated_choco_program, resolve_elevated_winget_program, resolve_scoop_roots,
+    resolve_tool_candidates, resolve_winget_program, set_tool_custom_paths, system_locale_tag,
 };
 pub use update_merge::{
     GitHubCheckTarget, MergedInventorySnapshot, ProviderScanPartition,
@@ -913,6 +967,13 @@ mod tests {
             catalog_slug: None,
             install_location: None,
             uninstall_command: None,
+            quiet_uninstall_command: None,
+            registry_key_path: None,
+            bundle_provider_key: None,
+            windows_installer: false,
+            no_remove: false,
+            is_update: false,
+            is_64bit: None,
             install_scope: None,
             is_pinned: false,
             is_ignored: false,
@@ -932,6 +993,13 @@ mod tests {
             catalog_slug: None,
             install_location: Some(r"C:\Program Files\VideoLAN\VLC".to_string()),
             uninstall_command: Some(r"C:\Program Files\VideoLAN\VLC\uninstall.exe".to_string()),
+            quiet_uninstall_command: None,
+            registry_key_path: None,
+            bundle_provider_key: None,
+            windows_installer: false,
+            no_remove: false,
+            is_update: false,
+            is_64bit: None,
             install_scope: Some(InstallScope::Machine),
             is_pinned: false,
             is_ignored: false,
@@ -1031,6 +1099,13 @@ mod tests {
             catalog_slug: None,
             install_location: None,
             uninstall_command: None,
+            quiet_uninstall_command: None,
+            registry_key_path: None,
+            bundle_provider_key: None,
+            windows_installer: false,
+            no_remove: false,
+            is_update: false,
+            is_64bit: None,
             install_scope: Some(InstallScope::User),
             is_pinned: false,
             is_ignored: false,
@@ -1050,6 +1125,13 @@ mod tests {
             catalog_slug: None,
             install_location: None,
             uninstall_command: None,
+            quiet_uninstall_command: None,
+            registry_key_path: None,
+            bundle_provider_key: None,
+            windows_installer: false,
+            no_remove: false,
+            is_update: false,
+            is_64bit: None,
             install_scope: Some(InstallScope::Machine),
             is_pinned: false,
             is_ignored: false,
@@ -1136,6 +1218,13 @@ mod tests {
             catalog_slug: None,
             install_location: None,
             uninstall_command: None,
+            quiet_uninstall_command: None,
+            registry_key_path: None,
+            bundle_provider_key: None,
+            windows_installer: false,
+            no_remove: false,
+            is_update: false,
+            is_64bit: None,
             install_scope: Some(InstallScope::User),
             is_pinned: false,
             is_ignored: false,
@@ -1155,6 +1244,13 @@ mod tests {
             catalog_slug: None,
             install_location: None,
             uninstall_command: None,
+            quiet_uninstall_command: None,
+            registry_key_path: None,
+            bundle_provider_key: None,
+            windows_installer: false,
+            no_remove: false,
+            is_update: false,
+            is_64bit: None,
             install_scope: Some(InstallScope::Machine),
             is_pinned: false,
             is_ignored: false,
@@ -1195,6 +1291,13 @@ mod tests {
             catalog_slug: None,
             install_location: None,
             uninstall_command: None,
+            quiet_uninstall_command: None,
+            registry_key_path: None,
+            bundle_provider_key: None,
+            windows_installer: false,
+            no_remove: false,
+            is_update: false,
+            is_64bit: None,
             install_scope: None,
             is_pinned: false,
             is_ignored: false,
@@ -1261,6 +1364,13 @@ mod tests {
             catalog_slug: None,
             install_location: None,
             uninstall_command: None,
+            quiet_uninstall_command: None,
+            registry_key_path: None,
+            bundle_provider_key: None,
+            windows_installer: false,
+            no_remove: false,
+            is_update: false,
+            is_64bit: None,
             install_scope: Some(InstallScope::User),
             is_pinned: false,
             is_ignored: false,
@@ -1335,6 +1445,13 @@ mod tests {
             uninstall_command: Some(
                 r#""C:\Users\0xM\AppData\Local\Programs\Microsoft VS Code\unins000.exe""#.into(),
             ),
+            quiet_uninstall_command: None,
+            registry_key_path: None,
+            bundle_provider_key: None,
+            windows_installer: false,
+            no_remove: false,
+            is_update: false,
+            is_64bit: None,
             install_scope: Some(InstallScope::User),
             is_pinned: false,
             is_ignored: false,
@@ -1470,6 +1587,13 @@ mod tests {
                 uninstall_command: Some(
                     r"C:\Users\0xM\AppData\Local\Discord\Update.exe --uninstall".into(),
                 ),
+                quiet_uninstall_command: None,
+                registry_key_path: None,
+                bundle_provider_key: None,
+                windows_installer: false,
+                no_remove: false,
+                is_update: false,
+                is_64bit: None,
                 install_scope: Some(InstallScope::User),
                 is_pinned: false,
                 is_ignored: false,
@@ -1489,6 +1613,13 @@ mod tests {
                 catalog_slug: None,
                 install_location: Some(r"C:\Program Files\Alt Tool".into()),
                 uninstall_command: Some(r"C:\Program Files\Alt Tool\uninstall.exe".into()),
+                quiet_uninstall_command: None,
+                registry_key_path: None,
+                bundle_provider_key: None,
+                windows_installer: false,
+                no_remove: false,
+                is_update: false,
+                is_64bit: None,
                 install_scope: Some(InstallScope::Machine),
                 is_pinned: false,
                 is_ignored: false,

@@ -12,15 +12,18 @@ jobs:
   rustsec-audit:
     name: Scheduled RustSec Cargo Audit
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
-
-      - name: Install cargo-audit
-        uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2
         with:
-          tool: cargo-audit
+          persist-credentials: false
+
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2
+        with:
+          tool: cargo-deny
           fallback: none
 
-      - name: Audit Cargo.lock for RustSec advisories
-        run: cargo-audit audit
+      - name: Audit Windows dependencies for RustSec advisories
+        run: cargo-deny check advisories

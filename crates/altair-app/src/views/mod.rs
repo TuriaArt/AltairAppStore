@@ -1,6 +1,8 @@
 pub mod about;
 pub mod browse;
 pub mod changelog;
+pub mod cleaner;
+pub mod debloater;
 pub mod detail;
 pub mod discover;
 pub mod library;
@@ -8,6 +10,7 @@ pub mod logs;
 pub mod packs;
 pub mod palette;
 pub mod queue;
+pub mod recovery;
 pub mod settings;
 pub mod startup;
 pub mod support;

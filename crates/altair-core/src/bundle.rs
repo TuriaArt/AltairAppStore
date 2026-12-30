@@ -1,4 +1,4 @@
-use crate::error::Result;
+use crate::error::{AltairError, Result};
 use crate::models::{CatalogApp, InstalledApp, PackageSourceKind};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -103,7 +103,10 @@ impl BundleAppEntry {
     }
 }
 
-use crate::settings::{AltairSettings, FavoriteAppEntry, PackageInstallOptions};
+use crate::settings::{
+    AltairSettings, CustomAppEntry, CustomScanFolder, DriveScanMode, FavoriteAppEntry,
+    PackageInstallOptions,
+};
 use std::collections::BTreeMap;
 
 /// Optional user preferences snapshot bundled into automated/manual `.toml` backups.
@@ -116,6 +119,20 @@ pub struct BackupPreferencesSnapshot {
     pub custom_github_repos: BTreeMap<String, String>,
     pub package_options: BTreeMap<String, PackageInstallOptions>,
     pub favorite_apps: Vec<FavoriteAppEntry>,
+    #[serde(default)]
+    pub custom_scan_folders: Vec<CustomScanFolder>,
+    #[serde(default)]
+    pub custom_apps: Vec<CustomAppEntry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub portable_custom_root: Option<String>,
+    #[serde(default)]
+    pub drive_scan_mode: Option<DriveScanMode>,
+    #[serde(default)]
+    pub scanned_drives: Vec<String>,
+    #[serde(default)]
+    pub excluded_drives: Vec<String>,
+    #[serde(default)]
+    pub scan_exclude_patterns: Vec<String>,
 }
 
 /// Exportable & importable `.toml` software bundle and user pack format.
@@ -207,7 +224,7 @@ impl AltairBundle {
         }
     }
 
-    /// Attaches pinned, ignored, skipped, custom-GitHub, favorites, and per-app overrides into the snapshot.
+    /// Attaches pinned, ignored, skipped, custom-GitHub, favorites, storage/drive rules, and per-app overrides into the snapshot.
     pub fn with_preferences_snapshot(mut self, settings: &AltairSettings) -> Self {
         self.preferences = Some(BackupPreferencesSnapshot {
             pinned_packages: settings.pinned_packages.clone(),
@@ -216,6 +233,13 @@ impl AltairBundle {
             custom_github_repos: settings.custom_github_repos.clone(),
             package_options: settings.package_options.clone(),
             favorite_apps: settings.favorite_apps.clone(),
+            custom_scan_folders: settings.custom_scan_folders.clone(),
+            custom_apps: settings.custom_apps.clone(),
+            portable_custom_root: settings.portable_custom_root.clone(),
+            drive_scan_mode: Some(settings.drive_scan_mode),
+            scanned_drives: settings.scanned_drives.clone(),
+            excluded_drives: settings.excluded_drives.clone(),
+            scan_exclude_patterns: settings.scan_exclude_patterns.clone(),
         });
         self
     }
@@ -510,20 +534,42 @@ impl AltairBundle {
         Ok(bundle)
     }
 
-    /// Writes the bundle to disk atomically via temp file + rename.
+    /// Writes the bundle to disk atomically via unique temp file, `sync_all`, and atomic replace.
     pub fn save_to_file(&self, path: &Path) -> Result<()> {
+        use std::io::Write as _;
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
         let toml = self.to_toml()?;
-        let tmp = path.with_extension("toml.tmp");
-        fs::write(&tmp, toml)?;
-        fs::rename(&tmp, path)?;
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let tmp = path.with_extension(format!("toml.tmp.{}.{nonce}", std::process::id()));
+        let mut f = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp)?;
+        f.write_all(toml.as_bytes())?;
+        f.sync_all()?;
+        drop(f);
+        if let Err(err) = crate::audit::atomic_replace_file(&tmp, path) {
+            let _ = fs::remove_file(&tmp);
+            return Err(err);
+        }
         Ok(())
     }
 
-    /// Reads a `.toml`, `.ubundle`, or `.json` bundle from disk.
+    /// Reads a `.toml`, `.ubundle`, or `.json` bundle from disk (capped at 10 MiB).
     pub fn load_from_file(path: &Path) -> Result<Self> {
+        const MAX_BUNDLE_BYTES: u64 = 10 * 1024 * 1024;
+        let meta = fs::symlink_metadata(path)?;
+        if meta.len() > MAX_BUNDLE_BYTES {
+            return Err(AltairError::Config(format!(
+                "Bundle file exceeds 10 MiB safety limit ({} bytes)",
+                meta.len()
+            )));
+        }
         let raw = fs::read_to_string(path)?;
         let stem = path.file_stem().and_then(|s| s.to_str());
         let ext = path

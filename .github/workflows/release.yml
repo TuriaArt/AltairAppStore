@@ -32,6 +32,7 @@ jobs:
   detect-version-change:
     name: Check App Version Change & Maintainer Auth
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       should_release: ${{ steps.eval.outputs.should_release }}
       version: ${{ steps.eval.outputs.version }}
@@ -45,6 +46,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Evaluate version change, tag existence, and maintainer authorization
         id: eval
@@ -69,6 +71,10 @@ jobs:
           fi
 
           RUST_TOOLCHAIN=$(python3 -c "import tomllib; from pathlib import Path; p = Path('rust-toolchain.toml'); print(tomllib.loads(p.read_text(encoding='utf-8')).get('toolchain', {}).get('channel', '1.100.1') if p.exists() else '1.100.1')")
+          if [[ ! "$RUST_TOOLCHAIN" =~ ^[0-9A-Za-z._-]+$ ]]; then
+            echo "::error::Invalid RUST_TOOLCHAIN channel in rust-toolchain.toml: ${RUST_TOOLCHAIN}"
+            exit 1
+          fi
 
           VERSION_CHANGED="false"
           if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$FORCE_RELEASE" = "true" ]; then
@@ -137,6 +143,7 @@ jobs:
     needs: detect-version-change
     if: needs.detect-version-change.outputs.should_release == 'true'
     runs-on: windows-latest
+    timeout-minutes: 60
     permissions:
       contents: write
     outputs:
@@ -149,6 +156,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Install pinned Rust toolchain
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
@@ -168,7 +176,7 @@ jobs:
       - name: Extract release notes from CHANGELOG.md
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          python .github/scripts/release_helper.py notes --out dist_notes.md
+          python .github/scripts/release_helper.py notes --compact --repo "${{ github.repository }}" --out dist_notes.md
 
       - name: Run fmt, clippy, and tests before releasing
         run: |
@@ -335,7 +343,7 @@ jobs:
 
       - name: Create Draft GitHub Release (published only after security scans pass)
         id: create_release
-        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3
         with:
           tag_name: ${{ needs.detect-version-change.outputs.tag }}
           name: Altair App Store ${{ needs.detect-version-change.outputs.tag }}
@@ -353,6 +361,7 @@ jobs:
     needs: [detect-version-change, build-and-publish-release]
     if: ${{ !cancelled() && needs.detect-version-change.result == 'success' && ((needs.detect-version-change.outputs.should_release == 'true' && needs.build-and-publish-release.result == 'success') || (needs.detect-version-change.outputs.rescan_tag != '' && github.event_name == 'workflow_dispatch')) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: write
       pull-requests: write
@@ -361,6 +370,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Download built release artifacts
         if: needs.build-and-publish-release.result == 'success'
@@ -414,6 +425,9 @@ jobs:
           if ! ls /var/lib/clamav/*.c[vl]d >/dev/null 2>&1; then
             echo "::error::No ClamAV signature database files found in /var/lib/clamav."
             exit 1
+          fi
+          if find /var/lib/clamav -name '*.c[vl]d' -mtime +7 | grep -q .; then
+            echo "::warning::ClamAV signature database is older than 7 days (non-blocking warning)."
           fi
 
           # Persist updated signatures into user-writable cache directory
@@ -483,30 +497,36 @@ jobs:
             echo "WEBSITE_SYNC_TOKEN secret is not configured; skipping repository_dispatch."
             exit 0
           fi
+          PAYLOAD=$(python3 -c 'import json, os; print(json.dumps({"event_type": "altair-release", "client_payload": {"tag": os.environ["TAG"]}}))')
           curl --fail-with-body -sS -X POST \
             -H "Accept: application/vnd.github+json" \
             -H "X-GitHub-Api-Version: 2022-11-28" \
             -H "Authorization: Bearer $WEBSITE_SYNC_TOKEN" \
             https://api.github.com/repos/dcryptoniun/altair-website/dispatches \
-            -d "{\"event_type\":\"altair-release\",\"client_payload\":{\"tag\":\"$TAG\"}}"
+            -d "$PAYLOAD"
 
       - name: Trigger Vercel website rebuild (new releases only)
         if: needs.build-and-publish-release.result == 'success'
         env:
           VERCEL_WEBSITE_DEPLOY_HOOK: ${{ secrets.VERCEL_WEBSITE_DEPLOY_HOOK }}
+          SCAN_TAG: ${{ needs.detect-version-change.outputs.scan_tag }}
         run: |
           set -euo pipefail
           if [ -z "$VERCEL_WEBSITE_DEPLOY_HOOK" ]; then
             echo "VERCEL_WEBSITE_DEPLOY_HOOK secret is not configured; skipping."
           else
             curl --fail-with-body -sS -X POST "$VERCEL_WEBSITE_DEPLOY_HOOK" > /dev/null
-            echo "Triggered Vercel website rebuild for ${{ needs.detect-version-change.outputs.scan_tag }}"
+            echo "Triggered Vercel website rebuild for $SCAN_TAG"
           fi
 
-      - name: Open WinGet & Scoop manifest sync PR (new stable releases only)
+      - name: Open WinGet, Scoop & Chocolatey manifest sync PR (new stable releases only)
         if: needs.build-and-publish-release.result == 'success' && needs.detect-version-change.outputs.is_prerelease != 'true'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Prefer optional PACKAGING_PR_TOKEN (fine-grained PAT or GitHub App token) so the
+          # opened PR triggers required CI checks and can enable auto-merge. Falls back to
+          # GITHUB_TOKEN when not configured.
+          GH_TOKEN: ${{ secrets.PACKAGING_PR_TOKEN || secrets.GITHUB_TOKEN }}
+          USING_CUSTOM_TOKEN: ${{ secrets.PACKAGING_PR_TOKEN != '' && 'true' || 'false' }}
           VERSION: ${{ needs.detect-version-change.outputs.version }}
           TAG: ${{ needs.detect-version-change.outputs.scan_tag }}
           REPO: ${{ github.repository }}
@@ -516,7 +536,7 @@ jobs:
             --version "$VERSION" \
             --sums release-artifacts/SHA256SUMS.txt
 
-          if git diff --quiet -- packaging/winget packaging/scoop; then
+          if git diff --quiet -- packaging/winget packaging/scoop packaging/chocolatey; then
             echo "Packaging manifests already match ${TAG}; skipping PR."
             exit 0
           fi
@@ -525,20 +545,40 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B "$BRANCH"
-          git add packaging/winget packaging/scoop
-          git commit -m "chore(packaging): update WinGet & Scoop manifests for ${TAG}"
-          git push --force origin "$BRANCH"
+          git add packaging/winget packaging/scoop packaging/chocolatey
+          git commit -m "chore(packaging): update WinGet, Scoop & Chocolatey manifests for ${TAG}"
+
+          # Pass credentials ephemerally via env config so persist-credentials: false stays intact
+          # and the token never appears on disk or in process argv.
+          AUTH_HEADER=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::${AUTH_HEADER}"
+          GIT_CONFIG_COUNT=1 \
+            GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+            GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${AUTH_HEADER}" \
+            git push --force origin "$BRANCH"
 
           OPEN_PRS=$(gh pr list --repo "$REPO" --head "$BRANCH" --base main --state open --json number --jq 'length')
           if [ "$OPEN_PRS" = "0" ]; then
-            gh pr create \
+            PR_URL=$(gh pr create \
               --repo "$REPO" \
               --base main \
               --head "$BRANCH" \
-              --title "chore(packaging): update WinGet & Scoop manifests for ${TAG}" \
-              --body "Automated post-release sync of WinGet (\`packaging/winget/\`) and Scoop (\`packaging/scoop/altair.json\`) manifests with verified SHA-256 digests from [${TAG}](https://github.com/${REPO}/releases/tag/${TAG})."
+              --title "chore(packaging): update WinGet, Scoop & Chocolatey manifests for ${TAG}" \
+              --body "Automated post-release sync of WinGet (\`packaging/winget/\`), Scoop (\`packaging/scoop/altair.json\`), and Chocolatey (\`packaging/chocolatey/altair-app-store/\`) manifests with verified SHA-256 digests from [${TAG}](https://github.com/${REPO}/releases/tag/${TAG}).")
+            echo "Created packaging sync PR: ${PR_URL}"
           else
-            echo "Updated existing open packaging sync PR for ${BRANCH}."
+            PR_URL=$(gh pr list --repo "$REPO" --head "$BRANCH" --base main --state open --json url --jq '.[0].url')
+            echo "Updated existing open packaging sync PR for ${BRANCH}: ${PR_URL}"
+          fi
+
+          if [ "$USING_CUSTOM_TOKEN" = "true" ]; then
+            if gh pr merge "$PR_URL" --auto --squash --delete-branch; then
+              echo "Enabled auto-merge on ${PR_URL}."
+            else
+              echo "::warning::Could not enable auto-merge on ${PR_URL} (check branch ruleset or review requirements)."
+            fi
+          else
+            echo "PACKAGING_PR_TOKEN is not configured; PR opened with GITHUB_TOKEN (auto-merge skipped because GITHUB_TOKEN PRs do not trigger CI checks)."
           fi
 
       # Temporarily disabled while the initial Mayank.Altair submission PR in microsoft/winget-pkgs is pending review.
@@ -569,7 +609,7 @@ jobs:
           fork-user: dcryptoniun
 
       - name: Dispatch dcryptoniun/scoop-bucket excavator sync (new stable releases only)
-        if: needs.build-and-publish-release.result == 'success' && needs.detect-version-change.outputs.is_prerelease != 'true'
+        if: ${{ !cancelled() && needs.build-and-publish-release.result == 'success' && needs.detect-version-change.outputs.is_prerelease != 'true' }}
         env:
           SCOOP_BUCKET_TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
           TAG: ${{ needs.detect-version-change.outputs.scan_tag }}
@@ -579,9 +619,10 @@ jobs:
             echo "SCOOP_BUCKET_TOKEN secret is not configured; skipping scoop-bucket dispatch."
             exit 0
           fi
+          PAYLOAD=$(python3 -c 'import json, os; print(json.dumps({"event_type": "altair-release", "client_payload": {"tag": os.environ["TAG"]}}))')
           curl --fail-with-body -sS -X POST \
             -H "Accept: application/vnd.github+json" \
             -H "X-GitHub-Api-Version: 2022-11-28" \
             -H "Authorization: Bearer $SCOOP_BUCKET_TOKEN" \
             https://api.github.com/repos/dcryptoniun/scoop-bucket/dispatches \
-            -d "{\"event_type\":\"altair-release\",\"client_payload\":{\"tag\":\"$TAG\"}}"
+            -d "$PAYLOAD"

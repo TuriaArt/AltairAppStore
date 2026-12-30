@@ -3,7 +3,11 @@
 pub mod audit;
 pub mod backup;
 pub mod bundle;
+pub mod cleaner;
+pub mod contributors;
+pub mod debloat;
 pub mod error;
+pub mod footprint;
 pub mod i18n;
 pub mod identity;
 pub mod models;
@@ -24,34 +28,59 @@ pub use bundle::{
     AltairBundle, BackupPreferencesSnapshot, BundleAppEntry, BundleMeta, delete_custom_pack,
     load_custom_packs, sanitize_pack_slug, save_custom_pack,
 };
+pub use cleaner::{
+    CleanerBadge, CleanerCategoryId, CleanerCategoryScan, CleanerItem, CleanerReceipt,
+    CleanerReceiptEntry, CleanerScanReport, CleanerTier, DEFAULT_CLEANER_AGE_HOURS,
+    MAX_CLEANER_PREVIEW_ITEMS, format_bytes,
+};
+pub use contributors::{
+    ContributorStampMeta, GitHubContributor, is_bot_contributor, is_maintainer_login,
+    merge_repo_contributors, parse_contributors_feed_json, parse_contributors_json,
+    rank_display_label, repo_badge_label, stamp_meta,
+};
+pub use debloat::{
+    AppClassification, BloatAppRule, DebloatPreset, DebloatProfile, DebloatTweakDef,
+    HardwareWarningTag, RegHive, RegUndoSpec, RegValue, RiskLevel, ServiceStartMode, TweakAction,
+    TweakCategory, TweakScope, TweakState, load_embedded_bloat_rules, load_embedded_presets,
+    load_embedded_tweaks, validate_debloat_catalog,
+};
 pub use error::{AltairError, Result};
+pub use footprint::{
+    AppFootprint, AttributedPath, FOOTPRINT_CACHE_TTL_SECS, FootprintBucket, FootprintConfidence,
+    FootprintSummary, LARGE_CACHE_BYTES_THRESHOLD, LARGE_CACHE_PERCENT_THRESHOLD,
+};
 pub use i18n::{
     FluentValue, LocaleInfo, Localizer, available_locales, resolve_effective_locale_tag,
 };
 pub use identity::{
-    VersionComparison, compare_versions_clean, installed_aliases, is_placeholder_version,
-    namespaced_package_id, normalize_display_version, normalize_version_clean,
-    prefer_higher_version, split_namespaced_id, versions_match_clean,
+    ALTAIR_WEB_BASE_URL, VersionComparison, build_smart_share_url, compare_versions_clean,
+    installed_aliases, is_placeholder_version, namespaced_package_id, normalize_display_version,
+    normalize_version_clean, prefer_higher_version, split_namespaced_id, url_encode_query,
+    versions_match_clean,
 };
 pub use models::{
-    AppMedia, BadgeKind, CatalogApp, CatalogQuery, CatalogSort, GitHubAssetHints, InstalledApp,
-    InstallerTech, PackageSourceKind, PackageSources, ProviderCapabilities, QueueTask,
-    QueueTaskKind, QueueTaskStatus, StarterPack, is_altair_package_id, is_altair_target,
+    AppMedia, BadgeKind, CatalogApp, CatalogQuery, CatalogSort, DetectionConfidence,
+    DetectionOrigin, GitHubAssetHints, InstalledApp, InstallerTech, PackageSourceKind,
+    PackageSources, ProviderCapabilities, QueueTask, QueueTaskKind, QueueTaskStatus, StarterPack,
+    is_altair_package_id, is_altair_target,
 };
 pub use settings::{
     AltairSettings, AppPaths, BackdropMode, BackupFormat, BackupSchedule, CardDensity,
-    FavoriteAppEntry, InstallScope, KeyboardShortcuts, NotificationPlacement,
-    PackageInstallOptions, QueueAutoClearScope, SearchBarWidth, SelfUpdateMode, TargetArch,
-    ToolCustomPaths, UpdateMode, UpdateSchedule, WindowModeState, WindowPlacementState,
-    build_channel_label, is_debug_build,
+    CustomAppEntry, CustomScanFolder, DriveScanMode, FavoriteAppEntry, InstallScope,
+    KeyboardShortcuts, NotificationPlacement, PackageInstallOptions, PortableUpdateBackupMode,
+    QueueAutoClearScope, SearchBarWidth, SelfUpdateMode, TargetArch, ToolCustomPaths,
+    TrackedExternalApp, UpdateMode, UpdateSchedule, WindowModeState, WindowPlacementState,
+    build_channel_label, default_portable_preserve_patterns, is_debug_build, is_dir_writable,
+    strip_verbatim_prefix,
 };
 pub use taxonomy::{
     CatalogTaxonomy, CategoryLocaleText, CategoryMeta, CollectionLocaleText,
     DiscoverCollectionMeta, StarterPackI18nMap, StarterPackLocaleText,
 };
 pub use theme::{
-    AltairThemeColors, AltairThemeDef, ThemePolarity, contrast_foreground_hex, normalize_hex_color,
-    parse_hex_rgba, parse_hex_u32_rgba,
+    AltairThemeColors, AltairThemeDef, CUSTOM_LOCAL_THEME_NAME, ThemePolarity,
+    contrast_foreground_hex, is_custom_local_theme, normalize_hex_color, parse_hex_rgba,
+    parse_hex_u32_rgba,
 };
 
 #[cfg(test)]
@@ -79,6 +108,13 @@ mod tests {
             catalog_slug: None,
             install_location: None,
             uninstall_command: None,
+            quiet_uninstall_command: None,
+            registry_key_path: None,
+            bundle_provider_key: None,
+            windows_installer: false,
+            no_remove: false,
+            is_update: false,
+            is_64bit: None,
             install_scope: None,
             is_pinned: false,
             is_ignored: false,
@@ -118,6 +154,13 @@ mod tests {
             catalog_slug: Some("vlc".into()),
             install_location: None,
             uninstall_command: None,
+            quiet_uninstall_command: None,
+            registry_key_path: None,
+            bundle_provider_key: None,
+            windows_installer: false,
+            no_remove: false,
+            is_update: false,
+            is_64bit: None,
             install_scope: None,
             is_pinned: true,
             is_ignored: false,

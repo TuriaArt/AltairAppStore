@@ -162,6 +162,265 @@ const THIRD_PARTY_LIBRARIES: &[LibraryCategory] = &[
     },
 ];
 
+pub(super) fn render_contributors_section(
+    state: &AltairState,
+    view: Entity<AltairApp>,
+    border: Hsla,
+    cx: &App,
+) -> Div {
+    let primary = cx.theme().primary;
+    let contributors = &state.github_contributors;
+    let count = contributors.len();
+    let v_refresh = view;
+    div()
+        .p_4()
+        .rounded(px(14.0))
+        .bg(cx.theme().popover)
+        .border_1()
+        .border_color(border)
+        .child(
+            v_flex()
+                .gap_3()
+                .child(
+                    h_flex()
+                        .justify_between()
+                        .items_center()
+                        .flex_wrap()
+                        .gap_2()
+                        .child(
+                            v_flex()
+                                .gap_1()
+                                .child(
+                                    h_flex()
+                                        .gap_2()
+                                        .items_center()
+                                        .child(
+                                            Icon::new(IconName::Heart)
+                                                .small()
+                                                .text_color(cx.theme().accent),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_base()
+                                                .font_semibold()
+                                                .text_color(cx.theme().foreground)
+                                                .child(state.t("about-contributors-heading")),
+                                        )
+                                        .when(count > 0, |row| {
+                                            row.child(badge_pill(
+                                                &count.to_string(),
+                                                primary,
+                                                primary.opacity(0.14),
+                                            ))
+                                        }),
+                                )
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(cx.theme().muted_foreground)
+                                        .child(state.t("about-contributors-subtitle")),
+                                ),
+                        )
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .items_center()
+                                .child(
+                                    Button::new("about-contributors-refresh")
+                                        .outline()
+                                        .xsmall()
+                                        .icon(IconName::RefreshCw)
+                                        .loading(state.loading_contributors)
+                                        .label(state.t("action-refresh"))
+                                        .on_click(move |_, _, cx| {
+                                            v_refresh.update(cx, |app, cx| {
+                                                app.refresh_github_contributors(true, cx);
+                                            });
+                                        }),
+                                )
+                                .child(
+                                    Button::new("about-contributors-cta")
+                                        .outline()
+                                        .xsmall()
+                                        .icon(IconName::Github)
+                                        .label(state.t("about-contributors-cta"))
+                                        .tooltip("https://github.com/dcryptoniun/AltairAppStore/blob/main/CONTRIBUTING.md#contributor-ranks--stamps")
+                                        .on_click(|_, _, cx| {
+                                            cx.open_url(
+                                                "https://github.com/dcryptoniun/AltairAppStore/blob/main/CONTRIBUTING.md#contributor-ranks--stamps",
+                                            );
+                                        }),
+                                ),
+                        ),
+                )
+                .child(if contributors.is_empty() && state.loading_contributors {
+                    div()
+                        .p_3()
+                        .rounded(px(10.0))
+                        .bg(cx.theme().secondary)
+                        .border_1()
+                        .border_color(border.opacity(0.6))
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(state.t("about-contributors-loading"))
+                } else if contributors.is_empty() {
+                    let msg = if state.contributors_error.is_some() {
+                        state.t("about-contributors-offline")
+                    } else {
+                        state.t("about-contributors-empty")
+                    };
+                    div()
+                        .p_3()
+                        .rounded(px(10.0))
+                        .bg(cx.theme().secondary)
+                        .border_1()
+                        .border_color(border.opacity(0.6))
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(msg)
+                } else {
+                    div().grid().grid_cols(2).gap_2().children(
+                        contributors.iter().enumerate().map(|(idx, person)| {
+                            let url = person.html_url.clone();
+                            let commits_lbl = state.tf(
+                                "about-contributors-commits",
+                                &[("count", altair_core::FluentValue::from(person.contributions as i64))],
+                            );
+                            let prs_lbl = if person.merged_prs > 0 {
+                                Some(state.tf(
+                                    "about-contributors-prs",
+                                    &[("count", altair_core::FluentValue::from(person.merged_prs as i64))],
+                                ))
+                            } else {
+                                None
+                            };
+                            let count_badge = prs_lbl.unwrap_or(commits_lbl);
+                            let maintainer_lbl = state.t("about-contributors-maintainer");
+                            let rank_lbl = person
+                                .rank
+                                .as_deref()
+                                .and_then(altair_core::rank_display_label);
+                            let accent = cx.theme().accent;
+                            let success = cx.theme().success;
+                            let mut stamps_tip = String::new();
+                            for sid in &person.stamps {
+                                if let Some(meta) = altair_core::stamp_meta(sid) {
+                                    if !stamps_tip.is_empty() {
+                                        stamps_tip.push_str(" • ");
+                                    }
+                                    stamps_tip.push_str(meta.label);
+                                    stamps_tip.push_str(": ");
+                                    stamps_tip.push_str(meta.tooltip);
+                                }
+                            }
+                            let card = div()
+                                .id(SharedString::from(format!("about-contrib-{idx}")))
+                                .p_2p5()
+                                .rounded(px(8.0))
+                                .bg(cx.theme().secondary)
+                                .border_1()
+                                .border_color(if person.is_maintainer {
+                                    primary.opacity(0.45)
+                                } else {
+                                    border.opacity(0.6)
+                                })
+                                .cursor_pointer()
+                                .hover(move |s| s.border_color(primary.opacity(0.65)))
+                                .on_click(move |_, _, cx| cx.open_url(&url));
+                            let card = if !stamps_tip.is_empty() {
+                                card.tooltip(move |window, cx| {
+                                    gpui_kit::component::tooltip::Tooltip::new(stamps_tip.clone())
+                                        .build(window, cx)
+                                })
+                            } else {
+                                card
+                            };
+                            card.child(
+                                v_flex()
+                                    .gap_1p5()
+                                    .child(
+                                        h_flex()
+                                            .justify_between()
+                                            .items_center()
+                                            .flex_wrap()
+                                            .gap_1p5()
+                                            .child(
+                                                h_flex()
+                                                    .gap_1p5()
+                                                    .items_center()
+                                                    .flex_wrap()
+                                                    .child(
+                                                        Icon::new(IconName::Github)
+                                                            .xsmall()
+                                                            .text_color(primary),
+                                                    )
+                                                    .child(
+                                                        div()
+                                                            .text_xs()
+                                                            .font_semibold()
+                                                            .text_color(cx.theme().foreground)
+                                                            .child(format!("@{}", person.login)),
+                                                    )
+                                                    .when(person.is_maintainer, |r| {
+                                                        r.child(badge_pill(
+                                                            &maintainer_lbl,
+                                                            primary,
+                                                            primary.opacity(0.16),
+                                                        ))
+                                                    })
+                                                    .when_some(rank_lbl, |r, title| {
+                                                        r.child(badge_pill(
+                                                            title,
+                                                            accent,
+                                                            accent.opacity(0.14),
+                                                        ))
+                                                    }),
+                                            )
+                                            .child(
+                                                h_flex()
+                                                    .gap_1p5()
+                                                    .items_center()
+                                                    .child(badge_pill(
+                                                        &count_badge,
+                                                        cx.theme().muted_foreground,
+                                                        cx.theme().popover,
+                                                    ))
+                                                    .child(
+                                                        Icon::new(IconName::ExternalLink)
+                                                            .xsmall()
+                                                            .text_color(cx.theme().muted_foreground),
+                                                    ),
+                                            ),
+                                    )
+                                    .when(!person.repos.is_empty() || !person.stamps.is_empty(), |col| {
+                                        col.child(
+                                            h_flex()
+                                                .flex_wrap()
+                                                .gap_1()
+                                                .items_center()
+                                                .children(person.repos.iter().filter_map(|r| {
+                                                    altair_core::repo_badge_label(r).map(|lbl| {
+                                                        badge_pill(lbl, success, success.opacity(0.12))
+                                                    })
+                                                }))
+                                                .children(person.stamps.iter().filter_map(|sid| {
+                                                    altair_core::stamp_meta(sid).map(|meta| {
+                                                        badge_pill(
+                                                            &format!("{} {}", meta.emoji, meta.label),
+                                                            cx.theme().foreground,
+                                                            cx.theme().popover,
+                                                        )
+                                                    })
+                                                })),
+                                        )
+                                    }),
+                            )
+                        }),
+                    )
+                }),
+        )
+}
+
 pub(super) fn render_third_party_libraries_section(
     state: &AltairState,
     view: Entity<AltairApp>,

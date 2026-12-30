@@ -16,7 +16,8 @@ pub(super) fn render_general_tab(app_root: &AltairApp, view: Entity<AltairApp>, 
         .w_full()
         .child(render_language_section(app_root, view.clone(), cx))
         .child(render_startup_section(app_root, view.clone(), cx))
-        .child(render_storefront_section(app_root, view, cx))
+        .child(render_storefront_section(app_root, view.clone(), cx))
+        .child(render_support_reminders_section(app_root, view, cx))
 }
 
 #[inline(never)]
@@ -85,7 +86,7 @@ fn render_language_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &A
                                     .small()
                                     .icon(IconName::Globe)
                                     .label(format!("{current_lang_label}  ▾"))
-                                    .tooltip(state.t("settings-language-dropdown-hint"))
+                                    .tooltip(state.t("settings-language-tooltip"))
                                     .dropdown_menu(move |menu, _, _| {
                                         let v_auto = v_lang_menu.clone();
                                         let auto_text = auto_lbl.clone();
@@ -132,7 +133,7 @@ fn render_language_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &A
                                     .small()
                                     .icon(IconName::FolderOpen)
                                     .label(state.t("settings-language-open-folder"))
-                                    .tooltip(state.t("settings-language-open-folder-hint"))
+                                    .tooltip(state.t("settings-language-open-tooltip"))
                                     .on_click(move |_, _, cx| {
                                         v_lang_open.update(cx, |app, cx| {
                                             app.open_locales_folder(cx);
@@ -145,7 +146,7 @@ fn render_language_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &A
                                     .small()
                                     .icon(IconName::RefreshCw)
                                     .label(state.t("settings-language-reload"))
-                                    .tooltip(state.t("settings-language-reload-hint"))
+                                    .tooltip(state.t("settings-language-reload-tooltip"))
                                     .on_click(move |_, _, cx| {
                                         v_lang_reload.update(cx, |app, cx| {
                                             app.reload_translations(cx);
@@ -169,7 +170,7 @@ fn render_language_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &A
                             .child(format!(
                                 "{} {}",
                                 state.t("settings-language-hint"),
-                                state.t("settings-language-contribute")
+                                state.t("settings-language-contribute-hint")
                             )),
                     )
                     .child(
@@ -676,6 +677,41 @@ fn render_storefront_section(
                     });
                 },
             )),
+        cx,
+    )
+    .into_any_element()
+}
+
+#[inline(never)]
+fn render_support_reminders_section(
+    app_root: &AltairApp,
+    view: Entity<AltairApp>,
+    cx: &App,
+) -> AnyElement {
+    let state = &app_root.state;
+    let s = &state.settings;
+    let hint = state.t("settings-donation-disable-hint");
+    settings_section(
+        &state.t("settings-support-section"),
+        v_flex().gap_3().child(toggle_row(
+            "gen-donation-reminder-disabled",
+            &state.t("settings-donation-disable-label"),
+            s.donation_reminder_disabled,
+            Some(&hint),
+            cx,
+            move |disabled, cx| {
+                view.update(cx, |app, cx| {
+                    app.state.settings.donation_reminder_disabled = disabled;
+                    app.state.donation_banner_dismissed_session = disabled;
+                    app.state.save_settings();
+                    app.audit_setting_change(
+                        "Hide Donation Reminders",
+                        if disabled { "Enabled" } else { "Disabled" },
+                    );
+                    cx.notify();
+                });
+            },
+        )),
         cx,
     )
     .into_any_element()

@@ -265,7 +265,7 @@ pub(super) fn render_ignore_list_body(
                                         }),
                                 ),
                         )
-                        // Policy distinction guide (Ignore vs Skip Version vs Pin) — equal-height 3-column grid
+                        // Policy distinction guide (Ignore vs Skip Version vs Pin Version) — equal-height 3-column grid
                         .child(
                             div()
                                 .grid()

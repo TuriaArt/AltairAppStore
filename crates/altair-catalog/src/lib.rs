@@ -200,4 +200,73 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn app_footprint_cache_roundtrip() {
+        let db = CatalogDb::open_in_memory().unwrap();
+        assert!(db.load_all_footprints().unwrap().is_empty());
+        let fp = altair_core::AppFootprint {
+            app_id: "Discord.Discord".into(),
+            provider: "winget".into(),
+            install_bytes: 250 * 1024 * 1024,
+            data_bytes: 120 * 1024 * 1024,
+            cache_bytes: 400 * 1024 * 1024,
+            confidence: altair_core::FootprintConfidence::Exact,
+            partial_access: false,
+            paths: vec![altair_core::AttributedPath {
+                path: r"C:\Users\Alice\AppData\Roaming\discord\Cache".into(),
+                bucket: altair_core::FootprintBucket::Cache,
+                bytes: 400 * 1024 * 1024,
+                confidence: "exact".into(),
+                access_denied: false,
+            }],
+            possibly_related: vec![r"C:\Users\Alice\AppData\Local\DiscordHelper".into()],
+            scanned_at: 1_700_000_000,
+        };
+        db.upsert_footprint(&fp).unwrap();
+        let all = db.load_all_footprints().unwrap();
+        assert_eq!(all.len(), 1);
+        let got = all.get("discord.discord").unwrap();
+        assert_eq!(got.total_bytes(), fp.total_bytes());
+        assert_eq!(got.paths.len(), 1);
+        assert_eq!(got.possibly_related.len(), 1);
+        db.delete_footprint("Discord.Discord").unwrap();
+        assert!(db.load_all_footprints().unwrap().is_empty());
+
+        // Overwrite + clear_footprint_cache
+        db.upsert_footprint(&fp).unwrap();
+        let mut updated = fp.clone();
+        updated.cache_bytes = 50;
+        db.upsert_footprint(&updated).unwrap();
+        let after = db.load_all_footprints().unwrap();
+        assert_eq!(after.len(), 1);
+        assert_eq!(after.get("discord.discord").unwrap().cache_bytes, 50);
+        db.clear_footprint_cache().unwrap();
+        assert!(db.load_all_footprints().unwrap().is_empty());
+    }
+
+    #[test]
+    fn fts_query_and_winget_lookup_handle_edge_cases() {
+        let mut db = CatalogDb::open_in_memory().unwrap();
+        db.seed_bundled_if_needed().unwrap();
+        let q = altair_core::CatalogQuery {
+            text: "  \"7-zip\"  ".into(),
+            limit: 10,
+            ..Default::default()
+        };
+        let _ = db.query(&q).unwrap();
+
+        let punct = altair_core::CatalogQuery {
+            text: "***()\"".into(),
+            limit: 10,
+            ..Default::default()
+        };
+        let _ = db.query(&punct).unwrap();
+
+        assert!(
+            db.find_by_winget_id("NO.SUCH.PACKAGE.XYZ")
+                .unwrap()
+                .is_none()
+        );
+    }
 }

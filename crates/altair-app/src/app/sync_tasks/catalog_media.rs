@@ -158,7 +158,7 @@ impl AltairApp {
                             if let Ok(db) = db_reload.lock() {
                                 let tax = db.load_taxonomy().unwrap_or_default();
                                 if let Ok(apps) = db.query(&altair_core::CatalogQuery {
-                                    limit: 500,
+                                    limit: 5000,
                                     ..Default::default()
                                 }) {
                                     app.state.curated_apps = apps;
@@ -392,11 +392,6 @@ impl AltairApp {
         }
         let icons_dir = self.state.paths.icons_cache_dir();
         let max_bytes = u64::from(self.state.settings.cache_limit_mb.max(64)) * 1024 * 1024;
-        let current_bytes = dir_size_bytes(&icons_dir);
-        if current_bytes >= max_bytes {
-            return;
-        }
-
         let targets: Vec<(String, String)> = self
             .state
             .curated_apps
@@ -437,6 +432,9 @@ impl AltairApp {
         let (tx, mut rx) = mpsc::unbounded_channel::<(String, std::path::PathBuf)>();
 
         rt.spawn(async move {
+            if !cache_has_space(icons_dir.clone(), max_bytes).await {
+                return;
+            }
             let _ = std::fs::create_dir_all(&icons_dir);
             let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(6));
             let mut handles = Vec::with_capacity(targets.len());
@@ -470,7 +468,14 @@ impl AltairApp {
                                 && w <= crate::media::MAX_REMOTE_IMAGE_DIM
                                 && h <= crate::media::MAX_REMOTE_IMAGE_DIM
                         });
-                    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") && dims_ok {
+                    if bytes.starts_with(b"\x89PNG\r\n\x1a\n")
+                        && dims_ok
+                        && !slug.is_empty()
+                        && slug != "."
+                        && slug != ".."
+                        && !slug.contains(['/', '\\', '\0'])
+                        && !slug.contains("..")
+                    {
                         let dest = icons_dir.join(format!("{slug}.png"));
                         if std::fs::write(&dest, &bytes).is_ok() {
                             let _ = tx.send((slug, dest));
@@ -546,11 +551,10 @@ impl AltairApp {
 
         let shots_root = self.state.paths.screenshots_cache_dir();
         let max_bytes = u64::from(self.state.settings.cache_limit_mb.max(64)) * 1024 * 1024;
-        let allow_shot_write =
-            fetch_images && (!shots_fresh) && dir_size_bytes(&shots_root) < max_bytes;
+        let request_shots = fetch_images && !shots_fresh;
 
         let slug = app.slug.clone();
-        if allow_shot_write {
+        if request_shots {
             self.state.loading_screenshots = Some(slug.clone());
         }
         self.state.loading_descriptions.insert(slug.clone());
@@ -573,6 +577,8 @@ impl AltairApp {
         )>();
 
         rt.spawn(async move {
+            let allow_shot_write =
+                request_shots && cache_has_space(shots_root.clone(), max_bytes).await;
             let mut urls: Vec<String> = seeded_urls
                 .into_iter()
                 .filter(|u| u.starts_with("http"))
@@ -580,7 +586,8 @@ impl AltairApp {
             let mut readme_summary: Option<String> = None;
             let mut fallback_desc: Option<String> = None;
 
-            if let Some(repo) = github_repo.as_deref()
+            if let Some(repo_raw) = github_repo.as_deref()
+                && let Some(repo) = altair_core::AltairSettings::parse_github_repo_slug(repo_raw)
                 && (need_readme || (allow_shot_write && urls.is_empty()))
             {
                 let api_url = format!("https://api.github.com/repos/{repo}/readme");
@@ -623,10 +630,15 @@ impl AltairApp {
                 }
             }
 
+            let safe_slug = !slug.is_empty()
+                && slug != "."
+                && slug != ".."
+                && !slug.contains(['/', '\\', '\0'])
+                && !slug.contains("..");
             let mut saved = Vec::new();
-            if allow_shot_write {
+            if allow_shot_write && safe_slug {
                 let app_dir = shots_root.join(&slug);
-                if force_refresh {
+                if force_refresh && !app_dir.is_symlink() {
                     let _ = std::fs::remove_dir_all(&app_dir);
                 }
                 for url in urls.into_iter().take(6) {
@@ -681,4 +693,10 @@ impl AltairApp {
         })
         .detach();
     }
+}
+
+async fn cache_has_space(dir: std::path::PathBuf, limit: u64) -> bool {
+    tokio::task::spawn_blocking(move || dir_size_bytes(&dir) < limit)
+        .await
+        .unwrap_or(false)
 }
