@@ -31,7 +31,11 @@ jobs:
         toolchain: ${{ steps.toolchain.outputs.channel }}
 
     - name: Build
-      run: cargo build --verbose
+      shell: bash
+      run: |
+        set -o pipefail
+        cargo build --verbose 2>&1 | tee build.log
+        python3 .github/scripts/ci_diag.py build.log
 
     - name: Run tests
       run: cargo test --verbose
