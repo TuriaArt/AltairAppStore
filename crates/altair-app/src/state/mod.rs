@@ -357,7 +357,8 @@ impl AltairState {
         if let Some(auth_err) = st.last_auth_error.as_deref()
             && self.github_token_configured
         {
-            self.github_rate_limit_info = Some(format!("PAT invalid ({auth_err})"));
+            self.github_rate_limit_info =
+                Some(self.tf("gh-pat-invalid", &[("error", auth_err.into())]));
             return;
         }
         let reset = st
@@ -717,7 +718,7 @@ impl AltairState {
             synth.repository = Some(format!("https://github.com/{repo}"));
             synth.sources.github_repo = Some(repo.clone());
             if synth.summary.contains("Unmanaged") {
-                synth.summary = format!("Tracked via GitHub Releases ({repo}).");
+                synth.summary = self.tf("lib-synth-tracked", &[("repo", repo.as_str().into())]);
             }
             if !synth.badges.contains(&altair_core::BadgeKind::Verified) && inst.is_altair_app() {
                 synth.badges.push(altair_core::BadgeKind::Verified);
@@ -1237,20 +1238,20 @@ impl AltairState {
     }
 
     /// Explains why an `Unknown`-source app appears as Unmanaged instead of assuming user fault.
-    pub fn unmanaged_explanation(&self) -> &'static str {
+    pub fn unmanaged_explanation(&self) -> String {
         use altair_pm::ProviderHealthState;
         if let Some(wg) = self.scan_report.entry_for(PackageSourceKind::Winget) {
             if wg.inventory_state == ProviderHealthState::ScanFailed {
-                return "WinGet scan failed — package match may be incomplete (see Updates / Dependencies)";
+                return self.t("lib-unm-winget-failed");
             }
             if wg.inventory_state == ProviderHealthState::Disabled {
-                return "WinGet provider is disabled in Settings";
+                return self.t("lib-unm-winget-disabled");
             }
             if wg.inventory_state == ProviderHealthState::Unavailable {
-                return "WinGet CLI is unavailable on this system";
+                return self.t("lib-unm-winget-unavail");
             }
         }
-        "No matching WinGet, Microsoft Store, Scoop, Chocolatey, or global dev-tool package ID (detected via Windows Registry)"
+        self.t("lib-unm-nomatch")
     }
 
     pub fn sync_installed_flags(&mut self) {
