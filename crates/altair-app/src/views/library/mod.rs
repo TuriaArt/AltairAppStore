@@ -1568,7 +1568,6 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
     sticky_page_viewport(header, body, cx)
 }
 
-
 fn lib_filter_chip(
     label: &str,
     hint: &str,
