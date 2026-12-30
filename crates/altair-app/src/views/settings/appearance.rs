@@ -135,7 +135,7 @@ pub(super) fn render_appearance_tab(
                                     &chip_label,
                                     active,
                                     is_local.then_some(IconName::Palette),
-                                    Some(hint),
+                                    Some(&hint),
                                     cx,
                                     move |window, cx| {
                                         let n = name.clone();
@@ -233,7 +233,7 @@ pub(super) fn render_appearance_tab(
                             let hint = if is_custom_active {
                                 state.t("settings-backdrop-chip-hint")
                             } else {
-                                "Locked to preset — changing forks to local Custom theme"
+                                state.t("settings-backdrop-chip-locked")
                             };
                             filter_chip_with_hint(
                                 &format!("bd-{mode:?}"),

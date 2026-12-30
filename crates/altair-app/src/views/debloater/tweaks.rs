@@ -38,7 +38,10 @@ pub(super) fn render_tweaks_tab(
             DebloatRiskFilter::All,
             state.t("debloat-tweak-all-risk-tiers"),
         ),
-        (DebloatRiskFilter::Safe, "Safe"),
+        (
+            DebloatRiskFilter::Safe,
+            state.t("debloat-tweak-safe"),
+        ),
         (
             DebloatRiskFilter::Moderate,
             state.t("debloat-tweak-moderate"),
@@ -181,7 +184,7 @@ pub(super) fn render_tweaks_tab(
                                         .child(badge_pill(t.state.label(), state_fg, state_bg))
                                         .when(staged_target.is_some(), |this| {
                                             this.child(badge_pill(
-                                                if effective_checked {
+                                                &if effective_checked {
                                                     state.t("debloat-tweak-staged-enable")
                                                 } else {
                                                     state.t("debloat-tweak-staged-revert")

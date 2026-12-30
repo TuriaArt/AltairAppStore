@@ -134,7 +134,7 @@ pub fn render_debloater(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App)
                                 .label(if deb.scan.is_none() {
                                     state.t("debloat-scan-system")
                                 } else {
-                                    "Rescan"
+                                    state.t("debloat-rescan")
                                 })
                                 .on_click(move |_, _, cx| {
                                     v_refresh.update(cx, |app, cx| app.refresh_debloat_scan(cx));

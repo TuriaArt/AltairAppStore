@@ -372,7 +372,7 @@ pub(super) fn render_queue_task_card(
                                             .label(if is_tech_mismatch {
                                                 state.t("queue-clean-upgrade")
                                             } else {
-                                                "Retry"
+                                                state.t("queue-retry")
                                             })
                                             .on_click(move |_, window, cx| {
                                                 v_retry.update(cx, |app, cx| {

@@ -1797,3 +1797,9 @@ debloat-tweak-staged-enable = Подготовлено: включить
 debloat-tweak-staged-revert = Подготовлено: откатить
 debloat-tweak-try-clearing-your-search = Попробуйте очистить запрос или выбрать более широкий фильтр риска.
 debloat-windows = Windows
+
+# --- Keys added while re-attaching translations after the v0.7.1 sync ---
+debloat-apps-remove = Удалить
+debloat-rescan = Сканировать снова
+debloat-tweak-safe = Безопасные
+settings-backdrop-chip-locked = Закреплено за пресетом — изменение создаст локальную тему Custom

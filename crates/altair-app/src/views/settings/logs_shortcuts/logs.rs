@@ -119,7 +119,7 @@ pub(in crate::views::settings) fn render_logs_queue_tab(
                         .children(
                             [
                                 (0u32, state.t("settings-q-autoclr-off")),
-                                (5, "5 min"),
+                                (5, state.t("settings-q-autoclr-5m")),
                                 (15, state.t("settings-q-autoclr-15m")),
                                 (30, state.t("settings-q-autoclr-30m")),
                                 (60, state.t("settings-q-autoclr-1h")),
@@ -130,7 +130,7 @@ pub(in crate::views::settings) fn render_logs_queue_tab(
                                 let v = view.clone();
                                 filter_chip_with_hint(
                                     &format!("q-autoclr-{mins}"),
-                                    lbl,
+                                    &lbl,
                                     s.queue_auto_clear_minutes == mins,
                                     None,
                                     Some(&state.t("settings-q-autoclr-hint")),
@@ -241,7 +241,7 @@ pub(in crate::views::settings) fn render_logs_queue_tab(
                                 let v = view.clone();
                                 filter_chip_with_hint(
                                     &format!("audit-ret-{days}"),
-                                    lbl,
+                                    &lbl,
                                     s.audit_log_retention_days == days,
                                     None,
                                     Some(&state.t("settings-audit-retention-hint")),
@@ -273,7 +273,7 @@ pub(in crate::views::settings) fn render_logs_queue_tab(
                                 let v = view.clone();
                                 filter_chip_with_hint(
                                     &format!("diag-ret-{days}"),
-                                    lbl,
+                                    &lbl,
                                     s.diagnostic_log_retention_days == days,
                                     None,
                                     Some(&state.t("settings-diag-retention-hint")),

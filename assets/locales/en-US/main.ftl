@@ -1803,3 +1803,9 @@ debloat-tweak-staged-enable = Staged: Enable
 debloat-tweak-staged-revert = Staged: Revert
 debloat-tweak-try-clearing-your-search = Try clearing your search query or selecting a broader risk filter.
 debloat-windows = Windows
+
+# --- Keys added while re-attaching translations after the v0.7.1 sync ---
+debloat-apps-remove = Remove
+debloat-rescan = Rescan
+debloat-tweak-safe = Safe
+settings-backdrop-chip-locked = Locked to preset — changing forks to local Custom theme

@@ -62,7 +62,7 @@ fn render_app_settings_backup_section(
                         cx.theme().secondary,
                     ))
                     .child(badge_pill(
-                        if state.paths.is_portable {
+                        &if state.paths.is_portable {
                             state.t("settings-profile-portable")
                         } else {
                             state.t("settings-profile-standard")

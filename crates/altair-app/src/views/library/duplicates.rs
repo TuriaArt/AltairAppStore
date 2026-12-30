@@ -330,7 +330,7 @@ pub(super) fn render_duplicates_body(
                                                     .disabled(group_has_active)
                                                     .icon(IconName::Trash)
                                                     .label(if active_task.is_some() {
-                                                        "Queued"
+                                                        state.t("lib-dup-queued")
                                                     } else {
                                                         state.t("lib-dup-remove-copy")
                                                     })

@@ -299,7 +299,7 @@ pub(super) fn render_apps(app_root: &AltairApp, view: Entity<AltairApp>, cx: &Ap
                         .label(if staged {
                             state.t("debloat-apps-staged-for-removal")
                         } else {
-                            "Remove"
+                            state.t("debloat-apps-remove")
                         })
                         .on_click(move |_, _, cx| {
                             let f = full.clone();
