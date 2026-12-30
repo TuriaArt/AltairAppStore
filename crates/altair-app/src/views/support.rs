@@ -39,7 +39,7 @@ pub fn render_support(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                             v_flex()
                                 .gap_1p5()
                                 .child(badge_pill(
-                                    &state.t("support-gh-badge"),
+                                    &state.t("support-header-badge"),
                                     cx.theme().accent,
                                     cx.theme().accent.opacity(0.16),
                                 ))
@@ -71,9 +71,9 @@ pub fn render_support(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                 .gap_4()
                 .child(action_card(
                     "sup-card-bug",
-                    &state.t("sup-card-bug-title"),
-                    &state.t("sup-card-bug-desc"),
-                    &state.t("sup-card-bug-btn"),
+                    &state.t("support-card-bug-title"),
+                    &state.t("support-card-bug-desc"),
+                    &state.t("support-card-bug-cta"),
                     IconName::Bug,
                     true,
                     BUG_REPORT_URL,
@@ -81,9 +81,9 @@ pub fn render_support(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                 ))
                 .child(action_card(
                     "sup-card-feat",
-                    &state.t("sup-card-feat-title"),
-                    &state.t("sup-card-feat-desc"),
-                    &state.t("sup-card-feat-btn"),
+                    &state.t("support-card-feat-title"),
+                    &state.t("support-card-feat-desc"),
+                    &state.t("support-card-feat-cta"),
                     IconName::Sparkles,
                     true,
                     FEATURE_REQUEST_URL,
@@ -91,9 +91,9 @@ pub fn render_support(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                 ))
                 .child(action_card(
                     "sup-card-app",
-                    &state.t("sup-card-app-title"),
-                    &state.t("sup-card-app-desc"),
-                    &state.t("sup-card-app-btn"),
+                    &state.t("support-card-app-title"),
+                    &state.t("support-card-app-desc"),
+                    &state.t("support-card-app-cta"),
                     IconName::Package,
                     false,
                     APP_SUBMISSION_URL,
@@ -101,9 +101,9 @@ pub fn render_support(state: &AltairState, view: Entity<AltairApp>, cx: &App) ->
                 ))
                 .child(action_card(
                     "sup-card-all",
-                    &state.t("sup-card-all-title"),
-                    &state.t("sup-card-all-desc"),
-                    &state.t("sup-card-all-btn"),
+                    &state.t("support-card-all-title"),
+                    &state.t("support-card-all-desc"),
+                    &state.t("support-card-all-cta"),
                     IconName::Github,
                     false,
                     ALL_ISSUES_URL,

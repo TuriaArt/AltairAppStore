@@ -105,35 +105,42 @@ impl AltairApp {
             }
 
             let enable_github = settings_snapshot.enable_github_releases;
+            let settings_for_block = settings_snapshot.clone();
             let blocking_res = tokio::task::spawn_blocking(move || {
+                let drives = altair_pm::list_available_drives();
+                let portable_roots =
+                    altair_pm::resolve_portable_roots(&settings_for_block, &drives);
                 (
                     altair_pm::scan_registry_installed_apps(),
                     altair_pm::scan_registry_github_hints(),
-                    altair_pm::scan_portable_github_apps(),
-                    altair_pm::evaluate_guards(&settings_snapshot),
+                    altair_pm::scan_portable_github_apps_in_roots(&portable_roots),
+                    altair_pm::evaluate_guards(&settings_for_block),
                     altair_pm::running_process_names(),
+                    drives,
                 )
             })
             .await;
 
-            let (reg, reg_hints, portable_gh, guards, procs, reg_error) = match blocking_res {
-                Ok(data) => (data.0, data.1, data.2, data.3, data.4, None),
-                Err(join_err) => {
-                    tracing::error!(error = %join_err, "Registry & system scan task failed");
-                    (
-                        prev_reg_apps,
-                        prev_reg_hints,
-                        Vec::new(),
-                        prev_guards,
-                        prev_procs,
-                        Some(if join_err.is_panic() {
-                            "Windows Registry scan panicked".to_string()
-                        } else {
-                            "Windows Registry scan cancelled".to_string()
-                        }),
-                    )
-                }
-            };
+            let (reg, reg_hints, portable_gh, guards, procs, detected_drives, reg_error) =
+                match blocking_res {
+                    Ok(data) => (data.0, data.1, data.2, data.3, data.4, data.5, None),
+                    Err(join_err) => {
+                        tracing::error!(error = %join_err, "Registry & system scan task failed");
+                        (
+                            prev_reg_apps,
+                            prev_reg_hints,
+                            Vec::new(),
+                            prev_guards,
+                            prev_procs,
+                            Vec::new(),
+                            Some(if join_err.is_panic() {
+                                "Windows Registry scan panicked".to_string()
+                            } else {
+                                "Windows Registry scan cancelled".to_string()
+                            }),
+                        )
+                    }
+                };
 
             partitions.push(ProviderScanPartition {
                 source: PackageSourceKind::GitHub,
@@ -161,13 +168,44 @@ impl AltairApp {
                 updates: Vec::new(),
             });
 
-            let snap = merge_provider_partitions(
+            let mut snap = merge_provider_partitions(
                 &partitions,
                 reg.clone(),
                 &curated,
                 &prev_installed,
                 &prev_updates,
             );
+            let known_for_fs = snap.installed.clone();
+            let drives_for_fs = detected_drives.clone();
+            let settings_for_fs = settings_snapshot.clone();
+            let fs_res = tokio::task::spawn_blocking(move || {
+                altair_pm::scan_custom_and_drive_apps_with_report(
+                    &settings_for_fs,
+                    &drives_for_fs,
+                    &known_for_fs,
+                )
+            })
+            .await
+            .unwrap_or_else(|join_err| {
+                tracing::error!(error = %join_err, "Multi-drive custom-folder scan task failed");
+                altair_pm::DriveScanResult::default()
+            });
+            let fs_apps = fs_res.apps;
+            let drive_scan_summary = fs_res.summary;
+            if !drive_scan_summary.complete {
+                tracing::warn!(
+                    roots_limited = drive_scan_summary.roots_limited,
+                    roots_unavailable = drive_scan_summary.roots_unavailable,
+                    access_errors = drive_scan_summary.access_errors,
+                    dirs_visited = drive_scan_summary.dirs_visited,
+                    "Multi-drive folder scan completed partially"
+                );
+            }
+            let fs_count = fs_apps.len();
+            if fs_count > 0 {
+                snap.installed.extend(fs_apps);
+                snap.installed.sort_by_key(|a| a.name.to_ascii_lowercase());
+            }
             let mut provider_entries = snap.diagnostics;
             provider_entries.push(registry_diagnostic_entry(
                 reg.len(),
@@ -187,12 +225,23 @@ impl AltairApp {
                 procs,
                 scan_report,
                 partition_map,
+                detected_drives,
+                drive_scan_summary,
             ));
         });
 
         cx.spawn(async move |this, cx| {
-            if let Ok((merged, reg_hints, all_upds, guards, procs, scan_report, partition_map)) =
-                rx.await
+            if let Ok((
+                merged,
+                reg_hints,
+                all_upds,
+                guards,
+                procs,
+                scan_report,
+                partition_map,
+                detected_drives,
+                drive_scan_summary,
+            )) = rx.await
             {
                 let _ = this.update(cx, |app, cx| {
                     if app.state.inventory_scan_gen != scan_gen {
@@ -208,6 +257,8 @@ impl AltairApp {
                     app.state.updates = all_upds;
                     app.state.scan_report = scan_report;
                     app.state.provider_partitions = partition_map;
+                    app.state.detected_drives = detected_drives;
+                    app.state.drive_scan_summary = Some(drive_scan_summary);
                     app.state.guard_status = guards;
                     app.state.set_running_processes(procs);
                     app.state.discover_refresh_seed =
@@ -344,48 +395,54 @@ impl AltairApp {
         });
 
         cx.spawn(async move |this, cx| {
-            if let Ok((part, snap, reg_len, reg_error, hms)) = rx.await {
+            let Ok((part, snap, reg_len, reg_error, hms)) = rx.await else {
                 let _ = this.update(cx, |app, cx| {
-                    if app.state.inventory_scan_gen != scan_gen {
-                        tracing::debug!(
-                            provider = %source.display_name(),
-                            expected_gen = app.state.inventory_scan_gen,
-                            stale_gen = scan_gen,
-                            "ignoring stale provider retry scan result"
-                        );
-                        return;
-                    }
                     app.state.retrying_provider = None;
-                    app.state.provider_partitions.insert(source, part.clone());
-                    app.state.installed = snap.installed;
-                    app.state.updates = snap.updates;
-                    let mut entries = snap.diagnostics;
-                    entries.push(registry_diagnostic_entry(reg_len, &hms, reg_error));
-                    app.state.scan_report = altair_pm::InventoryScanReport { providers: entries };
-                    app.state.sync_installed_flags();
-                    app.sync_tray_status();
-                    if app.state.settings.is_auto_update_enabled() {
-                        app.maybe_apply_auto_update_policy(cx);
-                    }
-                    if let Some(err) = &part.diagnostic.error_summary {
-                        app.set_status_banner(
-                            format!("{} retry failed: {err}", part.diagnostic.label),
-                            cx,
-                        );
-                    } else {
-                        app.set_status_banner(
-                            format!(
-                                "{} refreshed ({} installed, {} update(s)).",
-                                part.diagnostic.label,
-                                part.diagnostic.inventory_count,
-                                part.diagnostic.update_count
-                            ),
-                            cx,
-                        );
-                    }
                     cx.notify();
                 });
-            }
+                return;
+            };
+            let _ = this.update(cx, |app, cx| {
+                app.state.retrying_provider = None;
+                if app.state.inventory_scan_gen != scan_gen {
+                    tracing::debug!(
+                        provider = %source.display_name(),
+                        expected_gen = app.state.inventory_scan_gen,
+                        stale_gen = scan_gen,
+                        "ignoring stale provider retry scan result"
+                    );
+                    cx.notify();
+                    return;
+                }
+                app.state.provider_partitions.insert(source, part.clone());
+                app.state.installed = snap.installed;
+                app.state.updates = snap.updates;
+                let mut entries = snap.diagnostics;
+                entries.push(registry_diagnostic_entry(reg_len, &hms, reg_error));
+                app.state.scan_report = altair_pm::InventoryScanReport { providers: entries };
+                app.state.sync_installed_flags();
+                app.sync_tray_status();
+                if app.state.settings.is_auto_update_enabled() {
+                    app.maybe_apply_auto_update_policy(cx);
+                }
+                if let Some(err) = &part.diagnostic.error_summary {
+                    app.set_status_banner(
+                        format!("{} retry failed: {err}", part.diagnostic.label),
+                        cx,
+                    );
+                } else {
+                    app.set_status_banner(
+                        format!(
+                            "{} refreshed ({} installed, {} update(s)).",
+                            part.diagnostic.label,
+                            part.diagnostic.inventory_count,
+                            part.diagnostic.update_count
+                        ),
+                        cx,
+                    );
+                }
+                cx.notify();
+            });
         })
         .detach();
     }
@@ -587,45 +644,47 @@ impl AltairApp {
 
         let window_handle = window.window_handle();
         cx.spawn(async move |this, cx| {
-            if let Ok(res) = rx.await {
-                let _ = this.update(cx, |app, cx| {
-                    app.state.syncing_index = false;
-                    match res {
-                        Ok(count) => {
-                            if let Ok(guard) = app.state.db.lock()
-                                && let Ok(stats) = guard.stats()
-                            {
-                                app.state.catalog_stats = stats;
-                            }
-                            app.state.browse_raw_sources = true;
-                            app.state.refresh_browse_results();
-                            app.state.refresh_discover_cache();
-                            let msg = format!("Imported {count} packages from WinGet source2.msix");
-                            app.log_audit(
-                                AuditCategory::System,
-                                AuditLevel::Success,
-                                "WinGet Index Synced",
-                                Some("source2.msix"),
-                                &msg,
-                            );
-                            app.set_status_banner(msg, cx);
+            let res = rx.await.unwrap_or_else(|_| {
+                Err(anyhow::anyhow!("WinGet index worker stopped unexpectedly"))
+            });
+            let _ = this.update(cx, |app, cx| {
+                app.state.syncing_index = false;
+                match res {
+                    Ok(count) => {
+                        if let Ok(guard) = app.state.db.lock()
+                            && let Ok(stats) = guard.stats()
+                        {
+                            app.state.catalog_stats = stats;
                         }
-                        Err(err) => {
-                            let msg = format!("WinGet index sync failed: {err}");
-                            app.log_audit(
-                                AuditCategory::Errors,
-                                AuditLevel::Error,
-                                "WinGet Index Sync Failed",
-                                Some("source2.msix"),
-                                &err.to_string(),
-                            );
-                            app.set_status_banner(msg, cx);
-                        }
+                        app.state.browse_raw_sources = true;
+                        app.state.refresh_browse_results();
+                        app.state.refresh_discover_cache();
+                        let msg = format!("Imported {count} packages from WinGet source2.msix");
+                        app.log_audit(
+                            AuditCategory::System,
+                            AuditLevel::Success,
+                            "WinGet Index Synced",
+                            Some("source2.msix"),
+                            &msg,
+                        );
+                        app.set_status_banner(msg, cx);
                     }
-                    cx.notify();
-                });
-                let _ = window_handle;
-            }
+                    Err(err) => {
+                        app.state.refresh_browse_results();
+                        let msg = format!("WinGet index sync failed: {err}");
+                        app.log_audit(
+                            AuditCategory::Errors,
+                            AuditLevel::Error,
+                            "WinGet Index Sync Failed",
+                            Some("source2.msix"),
+                            &err.to_string(),
+                        );
+                        app.set_status_banner(msg, cx);
+                    }
+                }
+                cx.notify();
+            });
+            let _ = window_handle;
         })
         .detach();
     }
@@ -644,10 +703,10 @@ pub(super) async fn read_bounded_bytes(
     let initial_cap = resp
         .content_length()
         .and_then(|l| usize::try_from(l).ok())
-        .map(|l| l.min(max_bytes))
+        .map(|l| l.min(max_bytes).min(64 * 1024))
         .unwrap_or(0);
     let mut buf = Vec::with_capacity(initial_cap);
-    while let Ok(Some(chunk)) = resp.chunk().await {
+    while let Some(chunk) = resp.chunk().await.ok()? {
         if buf.len().saturating_add(chunk.len()) > max_bytes {
             return None;
         }
@@ -659,7 +718,10 @@ pub(super) async fn read_bounded_bytes(
 /// Streams a UTF-8 HTTP response body up to `max_bytes` cleanly.
 pub(super) async fn read_bounded_text(resp: reqwest::Response, max_bytes: usize) -> Option<String> {
     let bytes = read_bounded_bytes(resp, max_bytes).await?;
-    Some(String::from_utf8_lossy(&bytes).into_owned())
+    Some(
+        String::from_utf8(bytes)
+            .unwrap_or_else(|err| String::from_utf8_lossy(err.as_bytes()).into_owned()),
+    )
 }
 
 async fn scan_single_provider_partition(
@@ -916,5 +978,43 @@ pub(crate) fn registry_diagnostic_entry(
         update_count: 0,
         error_summary,
         last_checked_hms: Some(checked_hms.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod response_tests {
+    use super::read_bounded_bytes;
+    use std::io::{Read, Write};
+
+    async fn read_body(declared: usize, limit: usize) -> Option<Vec<u8>> {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            let mut request = [0; 1024];
+            let _ = socket.read(&mut request).unwrap();
+            write!(
+                socket,
+                "HTTP/1.1 200 OK\r\nContent-Length: {declared}\r\nConnection: close\r\n\r\nabc"
+            )
+            .unwrap();
+        });
+        let response = reqwest::Client::builder()
+            .no_proxy()
+            .build()
+            .unwrap()
+            .get(format!("http://{addr}/"))
+            .send()
+            .await
+            .unwrap();
+        server.join().unwrap();
+        read_bounded_bytes(response, limit).await
+    }
+
+    #[tokio::test]
+    async fn reject_truncated_and_oversized_media() {
+        assert_eq!(read_body(3, 3).await.as_deref(), Some(&b"abc"[..]));
+        assert!(read_body(4, 4).await.is_none());
+        assert!(read_body(3, 2).await.is_none());
     }
 }

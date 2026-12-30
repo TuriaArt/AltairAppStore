@@ -262,6 +262,13 @@ pub fn scan_portable_github_apps_in_root(root: &Path) -> Vec<InstalledApp> {
             catalog_slug: (!receipt.slug.is_empty()).then_some(receipt.slug),
             install_location: Some(canonical_dir.to_string_lossy().into_owned()),
             uninstall_command: None,
+            quiet_uninstall_command: None,
+            registry_key_path: None,
+            bundle_provider_key: None,
+            windows_installer: false,
+            no_remove: false,
+            is_update: false,
+            is_64bit: None,
             install_scope: Some(InstallScope::User),
             is_pinned: false,
             is_ignored: false,
@@ -276,6 +283,31 @@ pub fn scan_portable_github_apps_in_root(root: &Path) -> Vec<InstalledApp> {
 /// Scans `%LOCALAPPDATA%\Programs\AltairPortable` for Altair-managed portable GitHub apps.
 pub fn scan_portable_github_apps() -> Vec<InstalledApp> {
     scan_portable_github_apps_in_root(&default_portable_root())
+}
+
+/// Scans multiple roots (default + custom portable root + custom scan folders + other drives)
+/// for validated `altair-portable.json` receipts, deduplicating by canonical install directory.
+pub fn scan_portable_github_apps_in_roots(roots: &[PathBuf]) -> Vec<InstalledApp> {
+    let mut apps = Vec::new();
+    let mut seen_dirs = std::collections::HashSet::new();
+    for root in roots {
+        for app in scan_portable_github_apps_in_root(root) {
+            let key = app
+                .install_location
+                .as_deref()
+                .map(|s| {
+                    s.trim()
+                        .trim_end_matches(['\\', '/'])
+                        .replace('/', "\\")
+                        .to_ascii_lowercase()
+                })
+                .unwrap_or_else(|| app.id.to_ascii_lowercase());
+            if seen_dirs.insert(key) {
+                apps.push(app);
+            }
+        }
+    }
+    apps
 }
 
 /// Creates a per-user Start Menu `.lnk` shortcut for an Altair-managed portable app.
@@ -402,4 +434,18 @@ pub fn uninstall_github_portable_app(
     install_location: Option<&str>,
 ) -> Result<bool> {
     uninstall_github_portable_app_in_root(&default_portable_root(), github_repo, install_location)
+}
+
+/// Uninstalls an Altair-managed portable GitHub app across default and custom verified roots.
+pub fn uninstall_github_portable_app_in_roots(
+    roots: &[PathBuf],
+    github_repo: &str,
+    install_location: Option<&str>,
+) -> Result<bool> {
+    for root in roots {
+        if uninstall_github_portable_app_in_root(root, github_repo, install_location)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }

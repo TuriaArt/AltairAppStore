@@ -25,13 +25,14 @@ impl AltairState {
     /// Initializes state using an explicit `AppPaths` root (used by tests to avoid shared AppData locks).
     pub(crate) fn bootstrap_with_paths(paths: AppPaths) -> anyhow::Result<Self> {
         let outcome = AltairSettings::load_with_recovery(&paths.config_path());
-        let settings = outcome.settings;
+        let mut settings = outcome.settings;
+        let debloat_create_restore_point = settings.debloat_create_restore_point;
         let settings_recovery_warning = outcome.recovery_warning;
         let mut db = CatalogDb::open(&paths.catalog_db_path())?;
         db.seed_bundled_if_needed()?;
 
         let curated_apps = db.query(&altair_core::CatalogQuery {
-            limit: 500,
+            limit: 5000,
             ..Default::default()
         })?;
         let taxonomy = db.load_taxonomy().unwrap_or_default();
@@ -41,9 +42,46 @@ impl AltairState {
         let cached_screenshots = load_cached_screenshots(&paths.screenshots_cache_dir());
         let category_counts = db.category_counts(&taxonomy)?;
         let catalog_stats = db.stats()?;
+        let footprint_cache = db.load_all_footprints().unwrap_or_default();
         let github_token_configured = altair_pm::has_github_token();
         let backup_gist_token_configured = altair_pm::has_backup_gist_token();
-        let themes = crate::theme_loader::load_all_themes(&paths.themes_dir());
+        let mut themes = crate::theme_loader::load_all_themes_with_local(
+            &paths.themes_dir(),
+            &paths.local_custom_theme_path(),
+        );
+        // Preserve existing user accent overrides from pre-lock releases by migrating
+        // them cleanly into the device-local `Custom` theme on first launch.
+        let mut settings_save_error: Option<String> = None;
+        if !altair_core::is_custom_local_theme(&settings.theme_name)
+            && (settings.custom_accent_hex.is_some() || settings.sync_windows_accent)
+        {
+            let base = crate::theme_loader::find_theme(&themes, &settings.theme_name).clone();
+            let mut forked = base.fork_to_local_custom();
+            forked.backdrop = settings.backdrop;
+            if let Err(err) = forked.save_atomic(&paths.local_custom_theme_path()) {
+                tracing::warn!(
+                    "Failed to save migrated local custom theme to {}: {err}",
+                    paths.local_custom_theme_path().display()
+                );
+            }
+            if let Some(slot) = themes
+                .iter_mut()
+                .find(|t| altair_core::is_custom_local_theme(&t.name))
+            {
+                *slot = forked;
+            } else {
+                themes.push(forked);
+            }
+            settings.theme_name = altair_core::CUSTOM_LOCAL_THEME_NAME.to_string();
+            if let Err(err) = settings.save(&paths.config_path()) {
+                let msg = format!(
+                    "Could not save settings to {}: {err}",
+                    paths.config_path().display()
+                );
+                tracing::error!("{msg}");
+                settings_save_error = Some(msg);
+            }
+        }
         let queue_gate = QueueConcurrencyGate::new(settings.max_parallel_downloads);
 
         let runtime = Arc::new(
@@ -98,6 +136,10 @@ impl AltairState {
             sidebar_collapsed,
             search_text: String::new(),
             spotlight_index: 0,
+            spotlight_paused: false,
+            spotlight_manual_interaction_at: None,
+            shortcut_overlay_active: false,
+            donation_banner_dismissed_session: false,
             command_palette_open: false,
             terminal_drawer_open,
             terminal_drawer_expanded: false,
@@ -139,6 +181,7 @@ impl AltairState {
             checked_host_versions: HashMap::new(),
             lightbox_media: None,
             browse_results: curated_apps.clone(),
+            browse_catalog_failed: false,
             browse_filter_seq: 0,
             taxonomy,
             curated_apps,
@@ -188,6 +231,14 @@ impl AltairState {
             last_auto_check_at: None,
             library_filter: LibraryFilter::All,
             library_scope_filter: SourceScopeFilter::All,
+            library_drive_filter: None,
+            library_folders_panel_open: false,
+            library_external_panel_open: false,
+            external_source_selected: altair_pm::ExternalReleaseSource::GitLab,
+            external_busy_ids: HashSet::new(),
+            external_adding: false,
+            detected_drives: altair_pm::list_available_drives(),
+            drive_scan_summary: None,
             library_show_all: false,
             library_show_uninstalled_favorites: true,
             favorite_keys: HashSet::new(),
@@ -211,17 +262,17 @@ impl AltairState {
             searching_winget: false,
             live_winget_query: String::new(),
             live_winget_results: Vec::new(),
-            live_search_seq: 0,
+            live_search_generation: Arc::default(),
             searching_github: false,
             live_github_query: String::new(),
             live_github_results: Vec::new(),
             live_github_error: None,
-            github_search_seq: 0,
+            github_search_generation: Arc::default(),
             searching_dev_tools: false,
             live_dev_tool_query: String::new(),
             live_dev_tool_results: Vec::new(),
             live_dev_tool_error: None,
-            dev_tool_search_seq: 0,
+            dev_tool_search_generation: Arc::default(),
             registry_github_hints,
             github_repo_statuses: HashMap::new(),
             checking_github_repo: None,
@@ -236,9 +287,36 @@ impl AltairState {
             testing_hook: false,
             hook_test_output: None,
             settings_recovery_warning,
+            settings_save_error: Mutex::new(settings_save_error),
+            dismissed_dep_banners: HashSet::new(),
             status_banner: None,
             next_banner_id: 1,
             cleanup_preview: None,
+            uninstall_confirm_prompt: None,
+            deep_cleanup_preview: None,
+            show_risky_leftovers: false,
+            interactive_fallback_queue: Vec::new(),
+            uninstall_backup_sessions: Vec::new(),
+            scanning_program_orphans: false,
+            program_files_orphans: Vec::new(),
+            program_files_orphans_open: false,
+            restore_points_status: None,
+            loading_restore_points: false,
+            creating_restore_point: false,
+            deleting_restore_point: None,
+            confirm_delete_rp: None,
+            debloat: DebloatUiState {
+                create_restore_point: debloat_create_restore_point,
+                ..Default::default()
+            },
+            cleaner: CleanerUiState::default(),
+            library_sort: LibrarySort::NameAsc,
+            footprint_cache,
+            footprint_scanning: false,
+            footprint_progress: (0, 0),
+            footprint_drawer_app_id: None,
+            footprint_cleaning_app_id: None,
+            footprint_auto_started: false,
             audit_logs,
             next_audit_id,
             audit_filter: AuditLogFilter::All,
@@ -252,6 +330,9 @@ impl AltairState {
             self_update: SelfUpdateStatus::Idle,
             pending_self_update_after_queue: false,
             remote_changelog: None,
+            github_contributors: Vec::new(),
+            loading_contributors: false,
+            contributors_error: None,
             about_changelog_expanded: false,
             about_libraries_expanded: false,
             syncing_remote_catalog: false,
@@ -378,8 +459,22 @@ impl AltairState {
         };
     }
 
+    pub fn clear_browse_filters(&mut self) {
+        self.browse_category = None;
+        self.browse_favorites_only = false;
+        self.filter_foss = false;
+        self.filter_portable = false;
+        self.filter_no_admin = false;
+        self.filter_verified = false;
+        self.filter_no_telemetry = false;
+        self.filter_self_updating = false;
+        self.browse_install_filter = BrowseInstallFilter::All;
+        self.browse_source = None;
+    }
+
     /// Re-runs the SQLite FTS5 browse query with current filter state and merges live WinGet/dev-tool hits.
     pub fn refresh_browse_results(&mut self) {
+        self.browse_catalog_failed = false;
         let trimmed = self.search_text.trim();
         let has_query = !trimmed.is_empty();
         if self
@@ -396,13 +491,7 @@ impl AltairState {
                 .filter(|app| !has_query || catalog_app_matches_query(app, trimmed))
                 .cloned()
                 .collect();
-            self.browse_filter_seq = self.browse_filter_seq.wrapping_add(1);
-            apply_browse_install_filter(
-                &mut self.browse_results,
-                &self.installed,
-                self.browse_install_filter,
-                self.settings.show_installed_on_browse,
-            );
+            self.finish_browse_refresh();
             return;
         }
 
@@ -426,12 +515,30 @@ impl AltairState {
             limit: 250,
             offset: 0,
         };
-        if let Ok(guard) = self.db.lock()
-            && let Ok(rows) = guard.query(&query)
-        {
-            self.browse_results = rows;
-        }
-        self.browse_filter_seq = self.browse_filter_seq.wrapping_add(1);
+        // WinGet holds the catalog mutex during its import transaction.
+        // Its completion callback replays the latest filters, even on failure.
+        let result = if self.syncing_index {
+            match self.db.try_lock() {
+                Ok(guard) => guard.query(&query),
+                Err(std::sync::TryLockError::WouldBlock) => Ok(Vec::new()),
+                Err(std::sync::TryLockError::Poisoned(_)) => {
+                    Err(anyhow::anyhow!("Catalog lock poisoned"))
+                }
+            }
+        } else {
+            self.db
+                .lock()
+                .map_err(|_| anyhow::anyhow!("Catalog lock poisoned"))
+                .and_then(|guard| guard.query(&query))
+        };
+        self.browse_results = match result {
+            Ok(rows) => rows,
+            Err(error) => {
+                tracing::warn!("Browse catalog query failed: {error}");
+                self.browse_catalog_failed = true;
+                Vec::new()
+            }
+        };
 
         if has_query
             && allow_winget_raw
@@ -500,6 +607,11 @@ impl AltairState {
             }
         }
 
+        self.finish_browse_refresh();
+    }
+
+    fn finish_browse_refresh(&mut self) {
+        self.browse_filter_seq = self.browse_filter_seq.wrapping_add(1);
         apply_browse_install_filter(
             &mut self.browse_results,
             &self.installed,
@@ -538,7 +650,16 @@ impl AltairState {
             curated_installed_idx.push(matched);
         }
 
-        let collections = crate::views::discover::select_discover_collections(
+        let daily_featured_indices = crate::views::discover::select_daily_featured_indices(
+            &self.curated_apps,
+            crate::views::discover::daily_featured_seed(),
+            4,
+        );
+        let daily_featured_slugs: std::collections::HashSet<&str> = daily_featured_indices
+            .iter()
+            .filter_map(|&ix| self.curated_apps.get(ix).map(|a| a.slug.as_str()))
+            .collect();
+        let collections = crate::views::discover::select_discover_collections_excluding(
             &self.curated_apps,
             &self.taxonomy.discover_collections,
             self.settings.show_installed_on_discover,
@@ -549,6 +670,7 @@ impl AltairState {
                     .is_some()
             },
             self.discover_refresh_seed,
+            &daily_featured_slugs,
         )
         .into_iter()
         .map(|(col_id, refs)| {
@@ -1218,14 +1340,20 @@ impl AltairState {
             .synced_catalog_version
             .as_deref()
             .unwrap_or("bundled");
+        let elevator_status = if altair_pm::find_elevator_executable().is_some() {
+            "Found"
+        } else {
+            "Missing (re-extract full portable ZIP or check antivirus quarantine)"
+        };
         let raw = format!(
-            "### Altair Diagnostics\n- **App Version:** v{} ({})\n- **OS / Arch:** {} ({})\n- **Catalog Version:** {}\n- **Elevated:** {}\n- **Connectivity:** {} (override={})\n- **Package Managers:** {}\n- **Provider Scan Health:** {}\n- **Installed / Pending Updates:** {} / {}\n\n### Recent Queue Errors\n{}\n",
+            "### Altair Diagnostics\n- **App Version:** v{} ({})\n- **OS / Arch:** {} ({})\n- **Catalog Version:** {}\n- **Elevated:** {}\n- **Elevator Helper:** {}\n- **Connectivity:** {} (override={})\n- **Package Managers:** {}\n- **Provider Scan Health:** {}\n- **Installed / Pending Updates:** {} / {}\n\n### Recent Queue Errors\n{}\n",
             env!("CARGO_PKG_VERSION"),
             mode,
             std::env::consts::OS,
             std::env::consts::ARCH,
             catalog_ver,
             elevated,
+            elevator_status,
             self.guard_status.connectivity.label(),
             self.offline_override,
             pms,
@@ -1372,9 +1500,35 @@ impl AltairState {
         self.guard_status = altair_pm::evaluate_guards(&self.settings);
     }
 
-    /// Persists `settings` to disk.
+    /// Persists `settings` to disk, recording any write failure so the UI can warn the user.
     pub fn save_settings(&self) {
-        let _ = self.settings.save(&self.paths.config_path());
+        let path = self.paths.config_path();
+        match self.settings.save(&path) {
+            Ok(()) => {
+                if let Ok(mut guard) = self.settings_save_error.lock() {
+                    *guard = None;
+                }
+            }
+            Err(err) => {
+                let msg = format!("Could not save settings to {}: {err}", path.display());
+                tracing::error!("{msg}");
+                if let Ok(mut guard) = self.settings_save_error.lock() {
+                    *guard = Some(msg);
+                }
+            }
+        }
+    }
+
+    /// Returns the most recent settings write error, if the last save failed.
+    pub fn last_settings_save_error(&self) -> Option<String> {
+        self.settings_save_error.lock().ok()?.clone()
+    }
+
+    /// Dismisses the active settings save error banner until the next failed save.
+    pub fn clear_settings_save_error(&self) {
+        if let Ok(mut guard) = self.settings_save_error.lock() {
+            *guard = None;
+        }
     }
 
     /// Returns a sidebar badge (`Some(1)`) when an Altair self-update is available or ready.
@@ -1383,6 +1537,12 @@ impl AltairState {
             SelfUpdateStatus::Available(_) | SelfUpdateStatus::ReadyToInstall { .. } => Some(1),
             _ => None,
         }
+    }
+
+    /// Returns `true` when the current running release's What's New / Changelog has not yet been read.
+    pub fn has_unread_changelog(&self) -> bool {
+        self.settings
+            .has_unread_changelog(env!("CARGO_PKG_VERSION"))
     }
 }
 

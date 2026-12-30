@@ -1,6 +1,6 @@
 use altair_core::{
-    AppMedia, BadgeKind, CatalogApp, CatalogQuery, CatalogSort, CatalogTaxonomy, PackageSourceKind,
-    PackageSources, StarterPack,
+    AppFootprint, AppMedia, AttributedPath, BadgeKind, CatalogApp, CatalogQuery, CatalogSort,
+    CatalogTaxonomy, FootprintConfidence, PackageSourceKind, PackageSources, StarterPack,
 };
 use anyhow::{Context, Result};
 use rusqlite::{Connection, OptionalExtension, params, types::Value};
@@ -132,6 +132,19 @@ impl CatalogDb {
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS app_footprint_cache (
+                app_id                TEXT PRIMARY KEY,
+                provider              TEXT NOT NULL,
+                install_bytes         INTEGER NOT NULL DEFAULT 0,
+                data_bytes            INTEGER NOT NULL DEFAULT 0,
+                cache_bytes           INTEGER NOT NULL DEFAULT 0,
+                confidence            TEXT NOT NULL,
+                partial_access        INTEGER NOT NULL DEFAULT 0,
+                paths_json            TEXT NOT NULL,
+                possibly_related_json TEXT NOT NULL DEFAULT '[]',
+                scanned_at            INTEGER NOT NULL
+            );
             "#,
         )?;
         for col in [
@@ -145,6 +158,15 @@ impl CatalogDb {
                 if !msg.contains("duplicate column name") {
                     return Err(err.into());
                 }
+            }
+        }
+        if let Err(err) = self.conn.execute(
+            "ALTER TABLE app_footprint_cache ADD COLUMN possibly_related_json TEXT NOT NULL DEFAULT '[]'",
+            [],
+        ) {
+            let msg = err.to_string();
+            if !msg.contains("duplicate column name") {
+                return Err(err.into());
             }
         }
         Ok(())
@@ -337,9 +359,15 @@ impl CatalogDb {
                 WHERE apps.is_curated = 0
                 "#,
             )?;
-            let mut fts_del = tx.prepare("DELETE FROM apps_fts WHERE slug = ?1")?;
-            let mut fts_ins = tx.prepare(
-                "INSERT INTO apps_fts (slug, name, publisher, summary, tags, winget_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            // The FTS slug is UNINDEXED. Stage only successful raw upserts so a
+            // refresh scans the search index once instead of once per package.
+            tx.execute_batch(
+                "CREATE TEMP TABLE winget_search (
+                    slug TEXT PRIMARY KEY, name, publisher, summary, tags, winget_id
+                )",
+            )?;
+            let mut stage = tx.prepare(
+                "INSERT OR REPLACE INTO temp.winget_search VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             )?;
 
             for pkg in packages {
@@ -376,8 +404,7 @@ impl CatalogDb {
                     now,
                 ])?;
                 if inserted > 0 {
-                    fts_del.execute(params![slug])?;
-                    fts_ins.execute(params![
+                    stage.execute(params![
                         slug,
                         pkg.name,
                         publisher,
@@ -389,6 +416,13 @@ impl CatalogDb {
                 }
             }
         }
+
+        tx.execute_batch(
+            "DELETE FROM apps_fts WHERE slug IN (SELECT slug FROM temp.winget_search);
+             INSERT INTO apps_fts (slug, name, publisher, summary, tags, winget_id)
+                SELECT slug, name, publisher, summary, tags, winget_id FROM temp.winget_search;
+             DROP TABLE temp.winget_search;",
+        )?;
 
         tx.execute(
             "INSERT INTO meta (key, value) VALUES ('last_winget_sync', ?1)
@@ -426,28 +460,40 @@ impl CatalogDb {
         }
 
         if let Some(expr) = &fts_expr {
-            let like_raw = format!("%{}%", trimmed.to_ascii_lowercase().replace(['%', '_'], ""));
-            let like_compact = format!(
-                "%{}%",
-                trimmed
-                    .chars()
-                    .filter(|c| c.is_ascii_alphanumeric())
-                    .flat_map(|c| c.to_lowercase())
-                    .collect::<String>()
-            );
-            conditions.push(
-                "(a.slug IN (SELECT slug FROM apps_fts WHERE apps_fts MATCH ?) \
-                 OR lower(a.name) LIKE ? \
-                 OR replace(replace(lower(a.name), ' ', ''), '-', '') LIKE ? \
-                 OR lower(COALESCE(a.winget_id, '')) LIKE ? \
-                 OR lower(a.tags_json) LIKE ?)"
-                    .to_string(),
-            );
+            let escape_like = |s: &str| {
+                s.replace('\\', "\\\\")
+                    .replace('%', "\\%")
+                    .replace('_', "\\_")
+            };
+            let raw_needle = trimmed.to_lowercase();
+            let compact_needle: String = trimmed
+                .chars()
+                .filter(|c| c.is_alphanumeric())
+                .flat_map(|c| c.to_lowercase())
+                .collect();
+
+            let mut or_clauses =
+                vec!["a.slug IN (SELECT slug FROM apps_fts WHERE apps_fts MATCH ?)".to_string()];
             bind_values.push(Value::Text(expr.clone()));
-            bind_values.push(Value::Text(like_raw.clone()));
-            bind_values.push(Value::Text(like_compact.clone()));
-            bind_values.push(Value::Text(like_raw));
-            bind_values.push(Value::Text(like_compact));
+
+            if !raw_needle.is_empty() {
+                let like_raw = format!("%{}%", escape_like(&raw_needle));
+                or_clauses.push("lower(a.name) LIKE ? ESCAPE '\\'".to_string());
+                bind_values.push(Value::Text(like_raw.clone()));
+                or_clauses.push("lower(COALESCE(a.winget_id, '')) LIKE ? ESCAPE '\\'".to_string());
+                bind_values.push(Value::Text(like_raw));
+            }
+            if !compact_needle.is_empty() {
+                let like_compact = format!("%{}%", escape_like(&compact_needle));
+                or_clauses.push(
+                    "replace(replace(lower(a.name), ' ', ''), '-', '') LIKE ? ESCAPE '\\'"
+                        .to_string(),
+                );
+                bind_values.push(Value::Text(like_compact.clone()));
+                or_clauses.push("lower(a.tags_json) LIKE ? ESCAPE '\\'".to_string());
+                bind_values.push(Value::Text(like_compact));
+            }
+            conditions.push(format!("({})", or_clauses.join(" OR ")));
         }
 
         if let Some(cat) = q
@@ -681,6 +727,99 @@ impl CatalogDb {
             last_winget_sync,
         })
     }
+
+    /// Loads all persisted `app_footprint_cache` rows keyed by lowercase `app_id`.
+    pub fn load_all_footprints(&self) -> Result<HashMap<String, AppFootprint>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT app_id, provider, install_bytes, data_bytes, cache_bytes, confidence, partial_access, paths_json, possibly_related_json, scanned_at FROM app_footprint_cache",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            let app_id: String = row.get(0)?;
+            let provider: String = row.get(1)?;
+            let install_bytes = row.get::<_, i64>(2)?.max(0) as u64;
+            let data_bytes = row.get::<_, i64>(3)?.max(0) as u64;
+            let cache_bytes = row.get::<_, i64>(4)?.max(0) as u64;
+            let confidence_raw: String = row.get(5)?;
+            let partial_access = row.get::<_, i64>(6)? != 0;
+            let paths_json: String = row.get(7)?;
+            let possibly_related_json: String = row.get(8)?;
+            let scanned_at: i64 = row.get(9)?;
+            let paths: Vec<AttributedPath> = serde_json::from_str(&paths_json).unwrap_or_default();
+            let possibly_related: Vec<String> =
+                serde_json::from_str(&possibly_related_json).unwrap_or_default();
+            Ok(AppFootprint {
+                app_id,
+                provider,
+                install_bytes,
+                data_bytes,
+                cache_bytes,
+                confidence: FootprintConfidence::parse(&confidence_raw),
+                partial_access,
+                paths,
+                possibly_related,
+                scanned_at,
+            })
+        })?;
+        let mut map = HashMap::new();
+        for row in rows {
+            let fp = row?;
+            map.insert(fp.app_id.to_ascii_lowercase(), fp);
+        }
+        Ok(map)
+    }
+
+    /// Inserts or replaces a single app's cached footprint snapshot.
+    pub fn upsert_footprint(&self, fp: &AppFootprint) -> Result<()> {
+        let key = fp.app_id.to_ascii_lowercase();
+        let paths_json = serde_json::to_string(&fp.paths)?;
+        let possibly_related_json = serde_json::to_string(&fp.possibly_related)?;
+        self.conn.execute(
+            r#"
+            INSERT INTO app_footprint_cache (
+                app_id, provider, install_bytes, data_bytes, cache_bytes,
+                confidence, partial_access, paths_json, possibly_related_json, scanned_at
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+            ON CONFLICT(app_id) DO UPDATE SET
+                provider = excluded.provider,
+                install_bytes = excluded.install_bytes,
+                data_bytes = excluded.data_bytes,
+                cache_bytes = excluded.cache_bytes,
+                confidence = excluded.confidence,
+                partial_access = excluded.partial_access,
+                paths_json = excluded.paths_json,
+                possibly_related_json = excluded.possibly_related_json,
+                scanned_at = excluded.scanned_at
+            "#,
+            params![
+                key,
+                fp.provider,
+                fp.install_bytes.min(i64::MAX as u64) as i64,
+                fp.data_bytes.min(i64::MAX as u64) as i64,
+                fp.cache_bytes.min(i64::MAX as u64) as i64,
+                fp.confidence.as_str(),
+                fp.partial_access as i64,
+                paths_json,
+                possibly_related_json,
+                fp.scanned_at,
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Deletes a single app's cached footprint row (event-driven invalidation).
+    pub fn delete_footprint(&self, app_id: &str) -> Result<()> {
+        self.conn.execute(
+            "DELETE FROM app_footprint_cache WHERE app_id = ?1",
+            params![app_id.to_ascii_lowercase()],
+        )?;
+        Ok(())
+    }
+
+    /// Clears all cached footprint rows (manual full reset).
+    pub fn clear_footprint_cache(&self) -> Result<()> {
+        self.conn.execute("DELETE FROM app_footprint_cache", [])?;
+        Ok(())
+    }
 }
 
 fn map_app_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<CatalogApp> {
@@ -752,4 +891,47 @@ fn chrono_like_now() -> String {
         .map(|d| d.as_secs())
         .unwrap_or(0);
     format!("{secs}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn winget_refresh_replaces_only_changed_search_rows() {
+        let mut db = CatalogDb::open_in_memory().unwrap();
+        let package = |id: &str, name: &str| WingetIndexPackage {
+            id: id.into(),
+            name: name.into(),
+            publisher: "Example".into(),
+            version: "1".into(),
+            moniker: String::new(),
+            tags: vec![],
+        };
+        db.upsert_winget_packages(&[
+            package("Example.One", "Original"),
+            package("Example.Two", "Untouched"),
+        ])
+        .unwrap();
+        db.upsert_winget_packages(&[
+            package("Example.One", "Intermediate"),
+            package("Example.One", "Replacement"),
+        ])
+        .unwrap();
+
+        // Query FTS directly so the LIKE fallback cannot hide stale or missing rows.
+        let hits = |term: &str| {
+            db.conn
+                .query_row(
+                    "SELECT count(*) FROM apps_fts WHERE apps_fts MATCH ?1",
+                    [term],
+                    |row| row.get::<_, i64>(0),
+                )
+                .unwrap()
+        };
+        assert_eq!(hits("Original"), 0);
+        assert_eq!(hits("Intermediate"), 0);
+        assert_eq!(hits("Replacement"), 1);
+        assert_eq!(hits("Untouched"), 1);
+    }
 }

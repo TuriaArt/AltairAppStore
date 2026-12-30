@@ -49,6 +49,10 @@ subtitle = "日常の Windows 作業を快適にする実用ツール"
 title = "Upgrades Essenciais para Windows"
 subtitle = "Substitutos limpos para tarefas diárias do Windows"
 
+[collections.i18n.uk-UA]
+title = "Ключові покращення для Windows"
+subtitle = "Чисті заміни для щоденних завдань у Windows"
+
 [collections.i18n.zh-CN]
 title = "Windows 必备升级"
 subtitle = "日常 Windows 任务的清爽高效替代工具"
@@ -93,6 +97,10 @@ subtitle = "監査可能でコミュニティが維持するソフトウェア"
 title = "Destaques 100% Open Source"
 subtitle = "Software auditável mantido pela comunidade"
 
+[collections.i18n.uk-UA]
+title = "100% Open Source добірка"
+subtitle = "Прозоре програмне забезпечення від спільноти"
+
 [collections.i18n.zh-CN]
 title = "100% 开源精选"
 subtitle = "可审计、由社区持续维护的开源软件"
@@ -136,6 +144,10 @@ subtitle = "ローカル LLM、高速エディタ、CLI ツール"
 [collections.i18n.pt-BR]
 title = "Estação de IA e Desenvolvimento"
 subtitle = "LLMs locais, editores modernos e ferramentas CLI"
+
+[collections.i18n.uk-UA]
+title = "Робоча станція ШІ та розробника"
+subtitle = "Локальні LLM, Rust-редактори та CLI-утиліти"
 
 [collections.i18n.zh-CN]
 title = "AI 与开发者工作站"

@@ -1,0 +1,1406 @@
+mod paths;
+mod types;
+
+pub use paths::*;
+pub use types::*;
+
+use crate::error::Result;
+use crate::models::PackageSourceKind;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+fn default_navigate_back() -> String {
+    "alt+left".to_string()
+}
+
+/// Configurable global keyboard shortcuts persisted in `settings.toml`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct KeyboardShortcuts {
+    pub command_palette: String,
+    pub toggle_sidebar: String,
+    pub refresh: String,
+    pub focus_search: String,
+    #[serde(default = "default_navigate_back")]
+    pub navigate_back: String,
+}
+
+impl Default for KeyboardShortcuts {
+    fn default() -> Self {
+        Self {
+            command_palette: "ctrl+k".to_string(),
+            toggle_sidebar: "ctrl+b".to_string(),
+            refresh: "ctrl+r".to_string(),
+            focus_search: "ctrl+f".to_string(),
+            navigate_back: default_navigate_back(),
+        }
+    }
+}
+
+impl KeyboardShortcuts {
+    /// Checks whether a keystroke `(ctrl, shift, alt, key)` matches a shortcut binding like `"ctrl+b"` or `"f5"`.
+    pub fn matches(binding: &str, ctrl: bool, shift: bool, alt: bool, key: &str) -> bool {
+        let mut need_ctrl = false;
+        let mut need_shift = false;
+        let mut need_alt = false;
+        let mut target_key: Option<&str> = None;
+
+        for part in binding.split('+').map(str::trim).filter(|s| !s.is_empty()) {
+            match part.to_ascii_lowercase().as_str() {
+                "ctrl" | "control" => need_ctrl = true,
+                "shift" => need_shift = true,
+                "alt" => need_alt = true,
+                _ => target_key = Some(part),
+            }
+        }
+
+        let Some(target) = target_key else {
+            return false;
+        };
+        ctrl == need_ctrl
+            && shift == need_shift
+            && alt == need_alt
+            && key.eq_ignore_ascii_case(target)
+    }
+
+    /// Matches a keybinding only when OS-reserved modifiers (`Win`/`Platform` and `Fn`) are not pressed.
+    pub fn matches_unreserved(
+        binding: &str,
+        ctrl: bool,
+        shift: bool,
+        alt: bool,
+        platform: bool,
+        function: bool,
+        key: &str,
+    ) -> bool {
+        if platform || function {
+            return false;
+        }
+        Self::matches(binding, ctrl, shift, alt, key)
+    }
+
+    /// Formats a binding like `"ctrl+b"` into display casing `"Ctrl+B"`.
+    pub fn format_display(binding: &str) -> String {
+        binding
+            .split('+')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|part| match part.to_ascii_lowercase().as_str() {
+                "ctrl" | "control" => "Ctrl".to_string(),
+                "shift" => "Shift".to_string(),
+                "alt" => "Alt".to_string(),
+                other => other.to_ascii_uppercase(),
+            })
+            .collect::<Vec<_>>()
+            .join("+")
+    }
+}
+
+/// Default helper returning `true` for newly introduced opt-out boolean settings.
+const fn default_quarantine_retention_days() -> u32 {
+    14
+}
+
+const fn default_hook_timeout_secs() -> u64 {
+    60
+}
+
+pub(super) const fn default_true() -> bool {
+    true
+}
+
+const fn default_notification_duration() -> u8 {
+    5
+}
+
+const fn default_status_banner_duration() -> u8 {
+    6
+}
+
+const fn default_audit_log_retention_days() -> u16 {
+    15
+}
+
+const fn default_diagnostic_log_retention_days() -> u16 {
+    14
+}
+
+const fn default_backup_retention_count() -> u16 {
+    10
+}
+
+fn default_shortcut_overlay_key() -> String {
+    "ctrl".to_string()
+}
+
+/// Which finished Activity Queue entries are eligible for automatic interval removal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum QueueAutoClearScope {
+    #[default]
+    CompletedOnly,
+    AllFinished,
+}
+
+impl QueueAutoClearScope {
+    pub const fn display_label(self) -> &'static str {
+        match self {
+            Self::CompletedOnly => "Completed Only",
+            Self::AllFinished => "All Finished (Incl. Failed/Cancelled)",
+        }
+    }
+}
+
+/// Complete user configuration persisted in `settings.toml`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AltairSettings {
+    // Appearance & Themes
+    pub theme_name: String,
+    pub backdrop: BackdropMode,
+    pub sync_windows_accent: bool,
+    pub custom_accent_hex: Option<String>,
+    pub card_density: CardDensity,
+    pub font_scale: f32,
+    pub reduced_motion: bool,
+    #[serde(default = "default_true")]
+    pub respect_os_reduced_motion: bool,
+    pub sidebar_collapsed: bool,
+    #[serde(default)]
+    pub search_bar_width: SearchBarWidth,
+    #[serde(default)]
+    pub language: Option<String>,
+    #[serde(default = "default_true")]
+    pub show_installed_on_discover: bool,
+    #[serde(default = "default_true")]
+    pub show_installed_on_browse: bool,
+
+    // Package Managers
+    pub enable_winget: bool,
+    #[serde(default = "default_true")]
+    pub enable_msstore: bool,
+    pub enable_scoop: bool,
+    pub enable_chocolatey: bool,
+    pub enable_github_releases: bool,
+    #[serde(default = "default_true")]
+    pub enable_npm: bool,
+    #[serde(default = "default_true")]
+    pub enable_pipx: bool,
+    #[serde(default = "default_true")]
+    pub enable_uv_tool: bool,
+    #[serde(default = "default_true")]
+    pub enable_dotnet_tools: bool,
+    #[serde(default = "default_true")]
+    pub enable_cargo: bool,
+    #[serde(default = "default_true")]
+    pub enable_psgallery: bool,
+    #[serde(default = "default_true")]
+    pub enable_bun: bool,
+    #[serde(default)]
+    pub enable_pip: bool,
+    #[serde(default)]
+    pub enable_vcpkg: bool,
+    #[serde(default)]
+    pub dev_tools_initialized: bool,
+    #[serde(default)]
+    pub dev_tools_v2_initialized: bool,
+    pub source_priority: Vec<PackageSourceKind>,
+    pub raw_search_all_sources: bool,
+    #[serde(default)]
+    pub tool_custom_paths: ToolCustomPaths,
+
+    // Auto-Updates & Smart Guards
+    pub update_mode: UpdateMode,
+    #[serde(default)]
+    pub auto_update_on_detection: bool,
+    pub update_schedule: UpdateSchedule,
+    #[serde(default)]
+    pub background_scheduler_enabled: bool,
+    pub pause_on_gaming_fullscreen: bool,
+    pub pause_on_metered_network: bool,
+    pub pause_on_low_battery: bool,
+    pub quiet_hours_enabled: bool,
+    pub quiet_hours_start: String,
+    pub quiet_hours_end: String,
+    pub auto_ignore_self_updaters: bool,
+    #[serde(default)]
+    pub check_edge_updates: bool,
+    #[serde(default)]
+    pub update_policy_notice_dismissed: bool,
+
+    // Install & Uninstall Defaults
+    pub install_scope: InstallScope,
+    pub target_arch: TargetArch,
+    pub custom_install_dir: Option<String>,
+    #[serde(default = "default_true")]
+    pub custom_install_append_subfolder: bool,
+    #[serde(default)]
+    pub portable_custom_root: Option<String>,
+    #[serde(default = "default_true")]
+    pub preserve_custom_location_on_update: bool,
+    #[serde(default = "default_true")]
+    pub auto_remember_custom_location: bool,
+    #[serde(default = "default_true")]
+    pub prevent_duplicate_install_on_update: bool,
+    #[serde(default)]
+    pub portable_update_backup_mode: PortableUpdateBackupMode,
+    #[serde(default = "default_portable_preserve_patterns")]
+    pub portable_preserve_data_patterns: Vec<String>,
+    #[serde(default)]
+    pub drive_scan_mode: DriveScanMode,
+    #[serde(default)]
+    pub scanned_drives: Vec<String>,
+    #[serde(default)]
+    pub excluded_drives: Vec<String>,
+    #[serde(default = "default_true")]
+    pub scan_well_known_app_dirs: bool,
+    #[serde(default = "default_true")]
+    pub scan_custom_dir_subfolders: bool,
+    #[serde(default = "default_true")]
+    pub scan_include_unregistered_exes: bool,
+    #[serde(default = "default_scan_depth")]
+    pub scan_folder_max_depth: u8,
+    #[serde(default)]
+    pub custom_scan_folders: Vec<CustomScanFolder>,
+    #[serde(default)]
+    pub scan_exclude_patterns: Vec<String>,
+    #[serde(default)]
+    pub custom_apps: Vec<CustomAppEntry>,
+    #[serde(default)]
+    pub tracked_external_apps: Vec<TrackedExternalApp>,
+    pub prefer_portable_scoop: bool,
+    #[serde(default)]
+    pub no_desktop_shortcut: bool,
+    #[serde(default)]
+    pub no_start_menu_shortcuts: bool,
+    #[serde(default)]
+    pub default_interactive_installs: bool,
+    #[serde(default)]
+    pub default_skip_hash_check: bool,
+    pub clean_uninstall_scan: bool,
+    #[serde(default = "default_true")]
+    pub uninstall_create_restore_point: bool,
+    #[serde(default = "default_true")]
+    pub uninstall_silent_fallback_interactive: bool,
+    #[serde(default = "default_true")]
+    pub uninstall_close_running_auto: bool,
+    #[serde(default = "default_quarantine_retention_days")]
+    pub uninstall_quarantine_retention_days: u32,
+    #[serde(default = "default_true")]
+    pub debloat_create_restore_point: bool,
+    #[serde(default)]
+    pub debloat_active_profile_name: Option<String>,
+    #[serde(default)]
+    pub debloat_last_applied_tweak_ids: Vec<String>,
+    #[serde(default)]
+    pub debloat_hide_protected_apps: bool,
+    #[serde(default = "default_true")]
+    pub auto_elevate_admin_packages: bool,
+    #[serde(default = "default_true")]
+    pub prefer_pwsh7: bool,
+    #[serde(default)]
+    pub enable_install_hooks: bool,
+    #[serde(default)]
+    pub pre_install_hook: Option<String>,
+    #[serde(default)]
+    pub post_install_hook: Option<String>,
+    #[serde(default = "default_true")]
+    pub hook_on_install: bool,
+    #[serde(default = "default_true")]
+    pub hook_on_update: bool,
+    #[serde(default)]
+    pub hook_on_uninstall: bool,
+    #[serde(default = "default_true")]
+    pub hook_abort_on_pre_failure: bool,
+    #[serde(default = "default_hook_timeout_secs")]
+    pub hook_timeout_secs: u64,
+
+    // Network, Catalog Sync & Performance
+    pub max_parallel_downloads: u8,
+    pub proxy_url: Option<String>,
+    pub cache_limit_mb: u32,
+    #[serde(default = "default_true")]
+    pub auto_fetch_icons: bool,
+    #[serde(default = "default_true")]
+    pub auto_fetch_screenshots: bool,
+    #[serde(default = "default_true")]
+    pub auto_sync_remote_catalog: bool,
+    #[serde(default = "default_true")]
+    pub use_official_catalog: bool,
+    #[serde(default)]
+    pub catalog_manifest_url: Option<String>,
+    #[serde(default)]
+    pub synced_catalog_version: Option<String>,
+
+    // System Integration & Window State
+    pub start_minimized_to_tray: bool,
+    pub minimize_to_tray_on_close: bool,
+    #[serde(default = "default_true")]
+    pub show_tray_status_badges: bool,
+    pub launch_at_login: bool,
+    pub toast_notifications: bool,
+    #[serde(default = "default_true")]
+    pub desktop_notifications: bool,
+    #[serde(default = "default_true")]
+    pub in_app_notifications: bool,
+    #[serde(default)]
+    pub notification_split_migrated: bool,
+    #[serde(default)]
+    pub notification_placement: NotificationPlacement,
+    #[serde(default = "default_notification_duration")]
+    pub notification_duration_secs: u8,
+    #[serde(default = "default_status_banner_duration")]
+    pub status_banner_duration_secs: u8,
+    #[serde(default = "default_true")]
+    pub always_show_queue_terminal: bool,
+    #[serde(default)]
+    pub queue_auto_clear_minutes: u32,
+    #[serde(default)]
+    pub queue_auto_clear_scope: QueueAutoClearScope,
+    #[serde(default = "default_audit_log_retention_days")]
+    pub audit_log_retention_days: u16,
+    #[serde(default = "default_diagnostic_log_retention_days")]
+    pub diagnostic_log_retention_days: u16,
+    #[serde(default)]
+    pub self_update_mode: SelfUpdateMode,
+    #[serde(default)]
+    pub skipped_self_version: Option<String>,
+    #[serde(default)]
+    pub window_placement: Option<WindowPlacementState>,
+    pub shortcuts: KeyboardShortcuts,
+
+    // User state lists
+    pub pinned_packages: Vec<String>,
+    pub ignored_packages: Vec<String>,
+    pub skipped_versions: Vec<(String, String)>,
+    #[serde(default)]
+    pub package_options: BTreeMap<String, PackageInstallOptions>,
+    #[serde(default)]
+    pub installer_hosts: BTreeMap<String, String>,
+    /// User-linked GitHub `owner/repo` overrides (e.g. for Unmanaged Registry apps or custom forks).
+    #[serde(default)]
+    pub custom_github_repos: BTreeMap<String, String>,
+    /// User-pinned Windows Startup entry IDs kept prioritized at the top of the Startup screen.
+    #[serde(default)]
+    pub pinned_startup_ids: Vec<String>,
+    /// User-curated favorite/bookmark apps shown across Discover, Browse, Library, and App Detail.
+    #[serde(default)]
+    pub favorite_apps: Vec<FavoriteAppEntry>,
+
+    // Installed Package List Backup (Scheduled Local + Optional GitHub Gist Cloud Sync)
+    #[serde(default)]
+    pub backup_enabled: bool,
+    #[serde(default)]
+    pub backup_schedule: BackupSchedule,
+    #[serde(default)]
+    pub backup_dir: Option<String>,
+    #[serde(default)]
+    pub backup_format: BackupFormat,
+    #[serde(default = "default_true")]
+    pub backup_append_timestamp: bool,
+    #[serde(default)]
+    pub backup_filename_prefix: Option<String>,
+    #[serde(default = "default_backup_retention_count")]
+    pub backup_retention_count: u16,
+    #[serde(default = "default_true")]
+    pub backup_include_preferences: bool,
+    #[serde(default)]
+    pub backup_last_run_utc: Option<String>,
+    #[serde(default)]
+    pub backup_gist_enabled: bool,
+    #[serde(default)]
+    pub backup_gist_id: Option<String>,
+
+    // Shortcut Overlay & Solo-Dev Donation Reminders
+    #[serde(default = "default_shortcut_overlay_key")]
+    pub shortcut_overlay_key: String,
+    #[serde(default)]
+    pub donation_reminder_disabled: bool,
+    #[serde(default)]
+    pub donation_reminder_last_dismissed: Option<String>,
+    /// Last app version whose What's New / Changelog the user opened and read.
+    #[serde(default)]
+    pub last_seen_changelog_version: Option<String>,
+}
+
+impl Default for AltairSettings {
+    fn default() -> Self {
+        Self {
+            theme_name: "Altair Midnight (OLED)".to_string(),
+            backdrop: BackdropMode::Mica,
+            sync_windows_accent: false,
+            custom_accent_hex: None,
+            card_density: CardDensity::Comfortable,
+            font_scale: 1.0,
+            reduced_motion: false,
+            respect_os_reduced_motion: true,
+            sidebar_collapsed: false,
+            search_bar_width: SearchBarWidth::Compact,
+            language: None,
+            show_installed_on_discover: true,
+            show_installed_on_browse: true,
+
+            enable_winget: true,
+            enable_msstore: true,
+            enable_scoop: true,
+            enable_chocolatey: false,
+            enable_github_releases: true,
+            enable_npm: true,
+            enable_pipx: true,
+            enable_uv_tool: true,
+            enable_dotnet_tools: true,
+            enable_cargo: true,
+            enable_psgallery: true,
+            enable_bun: true,
+            enable_pip: false,
+            enable_vcpkg: false,
+            dev_tools_initialized: false,
+            dev_tools_v2_initialized: false,
+            source_priority: vec![
+                PackageSourceKind::Winget,
+                PackageSourceKind::Scoop,
+                PackageSourceKind::GitHub,
+                PackageSourceKind::Chocolatey,
+            ],
+            raw_search_all_sources: false,
+            tool_custom_paths: ToolCustomPaths::default(),
+
+            update_mode: UpdateMode::Notify,
+            auto_update_on_detection: false,
+            update_schedule: UpdateSchedule::Every6Hours,
+            background_scheduler_enabled: false,
+            pause_on_gaming_fullscreen: true,
+            pause_on_metered_network: true,
+            pause_on_low_battery: true,
+            quiet_hours_enabled: false,
+            quiet_hours_start: "23:00".to_string(),
+            quiet_hours_end: "08:00".to_string(),
+            auto_ignore_self_updaters: true,
+            check_edge_updates: false,
+            update_policy_notice_dismissed: false,
+
+            install_scope: InstallScope::User,
+            target_arch: TargetArch::Auto,
+            custom_install_dir: None,
+            custom_install_append_subfolder: true,
+            portable_custom_root: None,
+            preserve_custom_location_on_update: true,
+            auto_remember_custom_location: true,
+            prevent_duplicate_install_on_update: true,
+            portable_update_backup_mode: PortableUpdateBackupMode::DataOnly,
+            portable_preserve_data_patterns: default_portable_preserve_patterns(),
+            drive_scan_mode: DriveScanMode::AllFixedDrives,
+            scanned_drives: Vec::new(),
+            excluded_drives: Vec::new(),
+            scan_well_known_app_dirs: true,
+            scan_custom_dir_subfolders: true,
+            scan_include_unregistered_exes: true,
+            scan_folder_max_depth: default_scan_depth(),
+            custom_scan_folders: Vec::new(),
+            scan_exclude_patterns: Vec::new(),
+            custom_apps: Vec::new(),
+            tracked_external_apps: Vec::new(),
+            prefer_portable_scoop: false,
+            no_desktop_shortcut: false,
+            no_start_menu_shortcuts: false,
+            default_interactive_installs: false,
+            default_skip_hash_check: false,
+            clean_uninstall_scan: true,
+            uninstall_create_restore_point: true,
+            uninstall_silent_fallback_interactive: true,
+            uninstall_close_running_auto: true,
+            uninstall_quarantine_retention_days: default_quarantine_retention_days(),
+            debloat_create_restore_point: true,
+            debloat_active_profile_name: None,
+            debloat_last_applied_tweak_ids: Vec::new(),
+            debloat_hide_protected_apps: false,
+            auto_elevate_admin_packages: true,
+            prefer_pwsh7: true,
+            enable_install_hooks: false,
+            pre_install_hook: None,
+            post_install_hook: None,
+            hook_on_install: true,
+            hook_on_update: true,
+            hook_on_uninstall: false,
+            hook_abort_on_pre_failure: true,
+            hook_timeout_secs: default_hook_timeout_secs(),
+
+            max_parallel_downloads: 3,
+            proxy_url: None,
+            cache_limit_mb: 512,
+            auto_fetch_icons: true,
+            auto_fetch_screenshots: true,
+            auto_sync_remote_catalog: true,
+            use_official_catalog: true,
+            catalog_manifest_url: None,
+            synced_catalog_version: None,
+
+            start_minimized_to_tray: false,
+            minimize_to_tray_on_close: true,
+            show_tray_status_badges: true,
+            launch_at_login: true,
+            toast_notifications: true,
+            desktop_notifications: true,
+            in_app_notifications: true,
+            notification_split_migrated: true,
+            notification_placement: NotificationPlacement::TopRight,
+            notification_duration_secs: 5,
+            status_banner_duration_secs: 6,
+            always_show_queue_terminal: true,
+            queue_auto_clear_minutes: 0,
+            queue_auto_clear_scope: QueueAutoClearScope::CompletedOnly,
+            audit_log_retention_days: default_audit_log_retention_days(),
+            diagnostic_log_retention_days: default_diagnostic_log_retention_days(),
+            self_update_mode: SelfUpdateMode::AutoDownloadPrompt,
+            skipped_self_version: None,
+            window_placement: None,
+            shortcuts: KeyboardShortcuts::default(),
+
+            pinned_packages: Vec::new(),
+            ignored_packages: Vec::new(),
+            skipped_versions: Vec::new(),
+            package_options: BTreeMap::new(),
+            installer_hosts: BTreeMap::new(),
+            custom_github_repos: BTreeMap::new(),
+            pinned_startup_ids: Vec::new(),
+            favorite_apps: Vec::new(),
+
+            backup_enabled: false,
+            backup_schedule: BackupSchedule::Daily,
+            backup_dir: None,
+            backup_format: BackupFormat::Toml,
+            backup_append_timestamp: true,
+            backup_filename_prefix: None,
+            backup_retention_count: default_backup_retention_count(),
+            backup_include_preferences: true,
+            backup_last_run_utc: None,
+            backup_gist_enabled: false,
+            backup_gist_id: None,
+
+            shortcut_overlay_key: default_shortcut_overlay_key(),
+            donation_reminder_disabled: false,
+            donation_reminder_last_dismissed: None,
+            last_seen_changelog_version: None,
+        }
+    }
+}
+
+impl AltairSettings {
+    /// Returns `true` when the polite solo-dev donation banner should be shown
+    /// (reminders enabled and either never dismissed or `>= 15` days since last dismiss).
+    pub fn should_show_donation_banner(&self, now: chrono::DateTime<chrono::Utc>) -> bool {
+        if self.donation_reminder_disabled {
+            return false;
+        }
+        let Some(raw) = self.donation_reminder_last_dismissed.as_deref() else {
+            return true;
+        };
+        let Ok(last) = chrono::DateTime::parse_from_rfc3339(raw) else {
+            return true;
+        };
+        now.signed_duration_since(last.with_timezone(&chrono::Utc)) >= chrono::Duration::days(15)
+    }
+
+    /// Returns `true` when `current_version`'s What's New / Changelog has not yet been read.
+    /// Automatically turns `true` again whenever the user updates to a newer version.
+    pub fn has_unread_changelog(&self, current_version: &str) -> bool {
+        let cur = current_version.trim().trim_start_matches(['v', 'V']);
+        if cur.is_empty() {
+            return false;
+        }
+        match self.last_seen_changelog_version.as_deref() {
+            None => true,
+            Some(seen) => !seen
+                .trim()
+                .trim_start_matches(['v', 'V'])
+                .eq_ignore_ascii_case(cur),
+        }
+    }
+
+    /// Records `current_version` as read; returns `true` if persisted state changed.
+    pub fn mark_changelog_read(&mut self, current_version: &str) -> bool {
+        let cur = current_version.trim().trim_start_matches(['v', 'V']);
+        if cur.is_empty() || !self.has_unread_changelog(cur) {
+            return false;
+        }
+        self.last_seen_changelog_version = Some(cur.to_string());
+        true
+    }
+
+    /// Returns `true` when Altair should automatically install detected updates (respecting Smart Guards).
+    pub fn is_auto_update_enabled(&self) -> bool {
+        self.update_mode != UpdateMode::Manual
+            && (self.update_mode == UpdateMode::SilentAuto || self.auto_update_on_detection)
+    }
+
+    /// Returns whether a given [`PackageSourceKind`] is enabled in Settings.
+    pub const fn is_source_enabled(&self, source: PackageSourceKind) -> bool {
+        match source {
+            PackageSourceKind::Winget => self.enable_winget,
+            PackageSourceKind::MsStore => self.enable_msstore,
+            PackageSourceKind::Scoop => self.enable_scoop,
+            PackageSourceKind::Chocolatey => self.enable_chocolatey,
+            PackageSourceKind::GitHub => self.enable_github_releases,
+            PackageSourceKind::Npm => self.enable_npm,
+            PackageSourceKind::Pipx => self.enable_pipx,
+            PackageSourceKind::UvTool => self.enable_uv_tool,
+            PackageSourceKind::DotNet => self.enable_dotnet_tools,
+            PackageSourceKind::Cargo => self.enable_cargo,
+            PackageSourceKind::PowerShellGallery => self.enable_psgallery,
+            PackageSourceKind::Bun => self.enable_bun,
+            PackageSourceKind::Pip => self.enable_pip,
+            PackageSourceKind::Vcpkg => self.enable_vcpkg,
+            PackageSourceKind::Unknown => false,
+        }
+    }
+
+    /// Updates the enablement flag for a given [`PackageSourceKind`].
+    pub fn set_source_enabled(&mut self, source: PackageSourceKind, enabled: bool) {
+        match source {
+            PackageSourceKind::Winget => self.enable_winget = enabled,
+            PackageSourceKind::MsStore => self.enable_msstore = enabled,
+            PackageSourceKind::Scoop => self.enable_scoop = enabled,
+            PackageSourceKind::Chocolatey => self.enable_chocolatey = enabled,
+            PackageSourceKind::GitHub => self.enable_github_releases = enabled,
+            PackageSourceKind::Npm => self.enable_npm = enabled,
+            PackageSourceKind::Pipx => self.enable_pipx = enabled,
+            PackageSourceKind::UvTool => self.enable_uv_tool = enabled,
+            PackageSourceKind::DotNet => self.enable_dotnet_tools = enabled,
+            PackageSourceKind::Cargo => self.enable_cargo = enabled,
+            PackageSourceKind::PowerShellGallery => self.enable_psgallery = enabled,
+            PackageSourceKind::Bun => self.enable_bun = enabled,
+            PackageSourceKind::Pip => self.enable_pip = enabled,
+            PackageSourceKind::Vcpkg => self.enable_vcpkg = enabled,
+            PackageSourceKind::Unknown => {}
+        }
+    }
+
+    /// Returns case-insensitive persisted install/update overrides for `package_id`.
+    pub fn package_options_for(&self, package_id: &str) -> Option<&PackageInstallOptions> {
+        let needle = package_id.trim().to_ascii_lowercase();
+        if needle.is_empty() {
+            return None;
+        }
+        self.package_options
+            .get(&needle)
+            .or_else(|| self.package_options.get(package_id.trim()))
+            .or_else(|| {
+                self.package_options
+                    .iter()
+                    .find(|(k, _)| k.eq_ignore_ascii_case(&needle))
+                    .map(|(_, v)| v)
+            })
+    }
+
+    /// Saves or clears per-package custom install overrides normalized by lowercase ID.
+    pub fn set_package_options(&mut self, package_id: &str, opts: PackageInstallOptions) {
+        let key = package_id.trim().to_ascii_lowercase();
+        if key.is_empty() {
+            return;
+        }
+        if opts.is_empty() {
+            self.package_options.remove(&key);
+        } else {
+            self.package_options.insert(key, opts);
+        }
+    }
+
+    /// Merges global installation defaults with any per-package overrides for `package_id`.
+    ///
+    /// Note: `custom_location` stays strictly per-package here so updates never accidentally
+    /// redirect an already-installed app into the bare global `custom_install_dir` root.
+    /// Call [`Self::resolve_new_install_location`] for fresh installs or
+    /// [`Self::resolve_effective_update_location`] for upgrades.
+    pub fn effective_package_options(&self, package_id: &str) -> PackageInstallOptions {
+        let saved = self.package_options_for(package_id);
+        PackageInstallOptions {
+            preferred_source: saved.and_then(|s| s.preferred_source),
+            prefer_portable: saved.is_some_and(|s| s.prefer_portable),
+            scope: saved.and_then(|s| s.scope).or(Some(self.install_scope)),
+            arch: saved.and_then(|s| s.arch).or(Some(self.target_arch)),
+            custom_location: saved.and_then(|s| {
+                s.custom_location
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|v| !v.is_empty())
+                    .map(str::to_string)
+            }),
+            custom_args: saved.and_then(|s| s.custom_args.clone()),
+            skip_hash_check: saved
+                .map(|s| s.skip_hash_check || self.default_skip_hash_check)
+                .unwrap_or(self.default_skip_hash_check),
+            no_desktop_shortcut: saved
+                .map(|s| s.no_desktop_shortcut || self.no_desktop_shortcut)
+                .unwrap_or(self.no_desktop_shortcut),
+            no_start_menu_shortcuts: saved
+                .map(|s| s.no_start_menu_shortcuts || self.no_start_menu_shortcuts)
+                .unwrap_or(self.no_start_menu_shortcuts),
+            interactive: saved
+                .map(|s| s.interactive || self.default_interactive_installs)
+                .unwrap_or(self.default_interactive_installs),
+            lock_location: saved.is_some_and(|s| s.lock_location),
+            preserve_data_on_update: saved
+                .and_then(|s| s.preserve_data_on_update)
+                .or(Some(self.preserve_custom_location_on_update)),
+            portable_backup_mode: saved
+                .and_then(|s| s.portable_backup_mode)
+                .or(Some(self.portable_update_backup_mode)),
+            extra_preserve_patterns: saved
+                .map(|s| s.extra_preserve_patterns.clone())
+                .unwrap_or_default(),
+        }
+    }
+
+    /// Normalizes a drive identifier (`"d"`, `"D:"`, `"d:\\"`) into `"D:"`.
+    pub fn normalize_drive_letter(raw: &str) -> Option<String> {
+        let trimmed = raw.trim().trim_matches('"');
+        let first = trimmed.chars().next()?;
+        if !first.is_ascii_alphabetic() {
+            return None;
+        }
+        let rest = &trimmed[first.len_utf8()..];
+        if rest.is_empty()
+            || rest == ":"
+            || rest == ":\\"
+            || rest == ":/"
+            || rest.starts_with(":\\")
+            || rest.starts_with(":/")
+        {
+            Some(format!("{}:", first.to_ascii_uppercase()))
+        } else {
+            None
+        }
+    }
+
+    /// Returns the active Windows system drive letter (e.g. `"C:"`), falling back to `"C:"`.
+    pub fn system_drive_letter() -> String {
+        std::env::var("SystemDrive")
+            .ok()
+            .and_then(|s| Self::normalize_drive_letter(&s))
+            .unwrap_or_else(|| "C:".to_string())
+    }
+
+    /// Cleans a Windows install location path by trimming whitespace/quotes, stripping `\\?\`
+    /// verbatim prefixes, and removing redundant trailing slashes (keeping drive roots like `D:\`).
+    pub fn normalize_location_path(raw: &str) -> Option<String> {
+        let trimmed = raw.trim().trim_matches('"');
+        if trimmed.is_empty() {
+            return None;
+        }
+        let no_verb = trimmed.strip_prefix(r"\\?\").unwrap_or(trimmed);
+        let stripped = no_verb.trim_end_matches(['\\', '/']);
+        if stripped.is_empty() {
+            return None;
+        }
+        // Keep bare drive root as "D:\" rather than "D:".
+        if stripped.len() == 2
+            && stripped.as_bytes()[0].is_ascii_alphabetic()
+            && stripped.as_bytes()[1] == b':'
+        {
+            return Some(format!("{}\\", stripped.to_ascii_uppercase()));
+        }
+        Some(stripped.to_string())
+    }
+
+    /// Syntactically validates a custom path (works even when the target drive is currently disconnected).
+    /// Rejects empty strings, control characters, relative paths, and `..` parent-directory components.
+    pub fn is_valid_custom_path_syntax(raw: &str) -> bool {
+        let trimmed = raw.trim().trim_matches('"');
+        if trimmed.is_empty() || trimmed.chars().any(char::is_control) {
+            return false;
+        }
+        let no_verb = trimmed.strip_prefix(r"\\?\").unwrap_or(trimmed);
+        let p = Path::new(no_verb);
+        let looks_windows_abs = no_verb.len() >= 3
+            && no_verb.as_bytes()[0].is_ascii_alphabetic()
+            && no_verb.as_bytes()[1] == b':'
+            && matches!(no_verb.as_bytes()[2], b'\\' | b'/');
+        if !p.is_absolute() && !looks_windows_abs {
+            return false;
+        }
+        !no_verb.split(['\\', '/']).any(|seg| seg == "..")
+    }
+
+    /// Returns `true` when the given drive letter (`"C:"`, `"D:"`, etc.) should be auto-scanned.
+    pub fn is_drive_enabled_for_scan(&self, drive_letter: &str, is_removable: bool) -> bool {
+        let Some(norm) = Self::normalize_drive_letter(drive_letter) else {
+            return false;
+        };
+        if self
+            .excluded_drives
+            .iter()
+            .any(|d| Self::normalize_drive_letter(d).as_deref() == Some(norm.as_str()))
+        {
+            return false;
+        }
+        let sys_drive = Self::system_drive_letter();
+        let is_system = norm.eq_ignore_ascii_case(&sys_drive);
+        match self.drive_scan_mode {
+            DriveScanMode::SystemOnly => is_system,
+            DriveScanMode::AllFixedDrives => !is_removable,
+            DriveScanMode::AllFixedAndRemovable => true,
+            DriveScanMode::SelectedDrives => {
+                if self.scanned_drives.is_empty() {
+                    !is_removable
+                } else {
+                    self.scanned_drives
+                        .iter()
+                        .any(|d| Self::normalize_drive_letter(d).as_deref() == Some(norm.as_str()))
+                }
+            }
+        }
+    }
+
+    /// Returns sanitized scan depth clamped to `1..=5`.
+    pub fn sanitized_scan_depth(&self) -> u8 {
+        self.scan_folder_max_depth.clamp(1, 5)
+    }
+
+    /// Adds or updates a custom scan folder deduplicated case-insensitively.
+    pub fn add_custom_scan_folder(&mut self, folder: CustomScanFolder) -> bool {
+        let Some(trimmed) = Self::normalize_location_path(&folder.path) else {
+            return false;
+        };
+        if !Self::is_valid_custom_path_syntax(&trimmed) {
+            return false;
+        }
+        let cmp_key = trimmed.trim_end_matches(['\\', '/']);
+        let depth = folder.sanitized_depth();
+        if let Some(existing) = self.custom_scan_folders.iter_mut().find(|f| {
+            f.path
+                .trim()
+                .trim_end_matches(['\\', '/'])
+                .eq_ignore_ascii_case(cmp_key)
+        }) {
+            existing.enabled = true;
+            if folder.label.is_some() {
+                existing.label = folder.label;
+            }
+            existing.max_depth = depth;
+            existing.scan_portable_apps = folder.scan_portable_apps;
+            existing.scan_install_receipts = folder.scan_install_receipts;
+            existing.scan_for_orphans = folder.scan_for_orphans;
+            return false;
+        }
+        let mut clean = folder;
+        clean.path = trimmed;
+        clean.max_depth = depth;
+        self.custom_scan_folders.push(clean);
+        true
+    }
+
+    /// Removes a custom scan folder matching `path` (case-insensitive).
+    pub fn remove_custom_scan_folder(&mut self, path: &str) -> bool {
+        let needle = path.trim().trim_end_matches(['\\', '/']);
+        let before = self.custom_scan_folders.len();
+        self.custom_scan_folders.retain(|f| {
+            !f.path
+                .trim()
+                .trim_end_matches(['\\', '/'])
+                .eq_ignore_ascii_case(needle)
+        });
+        self.custom_scan_folders.len() != before
+    }
+
+    /// Adds or updates a manually registered custom app folder entry.
+    pub fn upsert_custom_app(&mut self, mut entry: CustomAppEntry) -> bool {
+        let Some(loc_clean) = Self::normalize_location_path(&entry.install_location) else {
+            return false;
+        };
+        if !Self::is_valid_custom_path_syntax(&loc_clean) {
+            return false;
+        }
+        let cmp_key = loc_clean.trim_end_matches(['\\', '/']);
+        if entry.id.trim().is_empty() {
+            entry.id = format!(
+                "folder::{}",
+                cmp_key.replace('/', "\\").to_ascii_lowercase()
+            );
+        }
+        if let Some(existing) = self.custom_apps.iter_mut().find(|a| {
+            a.id.eq_ignore_ascii_case(&entry.id)
+                || a.install_location
+                    .trim()
+                    .trim_end_matches(['\\', '/'])
+                    .eq_ignore_ascii_case(cmp_key)
+        }) {
+            entry.install_location = loc_clean;
+            *existing = entry;
+            return false;
+        }
+        entry.install_location = loc_clean;
+        self.custom_apps.push(entry);
+        true
+    }
+
+    /// Removes a manually registered custom app entry by ID or install location.
+    pub fn remove_custom_app(&mut self, id_or_path: &str) -> bool {
+        let needle = id_or_path.trim().trim_end_matches(['\\', '/']);
+        let before = self.custom_apps.len();
+        self.custom_apps.retain(|a| {
+            !a.id.eq_ignore_ascii_case(needle)
+                && !a
+                    .install_location
+                    .trim()
+                    .trim_end_matches(['\\', '/'])
+                    .eq_ignore_ascii_case(needle)
+        });
+        self.custom_apps.len() != before
+    }
+
+    /// Inserts or updates a tracked external release entry (GitLab, Gitea/Codeberg, itch.io, Dolphin).
+    /// Returns `true` if a new entry was added, `false` if an existing one was updated.
+    pub fn upsert_tracked_external_app(&mut self, entry: TrackedExternalApp) -> bool {
+        if let Some(existing) = self
+            .tracked_external_apps
+            .iter_mut()
+            .find(|e| e.id.eq_ignore_ascii_case(&entry.id))
+        {
+            *existing = entry;
+            return false;
+        }
+        self.tracked_external_apps.push(entry);
+        true
+    }
+
+    /// Removes a tracked external release entry by ID (never deletes files on disk).
+    pub fn remove_tracked_external_app(&mut self, id: &str) -> bool {
+        let before = self.tracked_external_apps.len();
+        self.tracked_external_apps
+            .retain(|e| !e.id.eq_ignore_ascii_case(id));
+        self.tracked_external_apps.len() != before
+    }
+
+    /// Returns the optional user-configured override root for Altair-managed portable apps.
+    pub fn resolve_portable_root_override(&self) -> Option<PathBuf> {
+        self.portable_custom_root
+            .as_deref()
+            .and_then(Self::normalize_location_path)
+            .filter(|s| Self::is_valid_custom_path_syntax(s))
+            .map(PathBuf::from)
+    }
+
+    /// Sanitizes an app display name or slug into a safe Windows subfolder name.
+    pub fn sanitize_app_subfolder(name: &str) -> String {
+        let cleaned: String = name
+            .trim()
+            .chars()
+            .map(|c| {
+                if matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*')
+                    || c.is_control()
+                {
+                    '-'
+                } else {
+                    c
+                }
+            })
+            .collect();
+        let trimmed = cleaned.trim().trim_matches(['.', '-', ' ']);
+        if trimmed.is_empty() {
+            "App".to_string()
+        } else {
+            trimmed.to_string()
+        }
+    }
+
+    /// Resolves the target directory for a **fresh install** (never used blindly for updates):
+    /// 1. Explicit per-app `custom_location` (verbatim)
+    /// 2. Global `custom_install_dir` (with `<app-subfolder>` appended when `custom_install_append_subfolder` is enabled)
+    pub fn resolve_new_install_location(
+        &self,
+        package_id: &str,
+        app_slug: Option<&str>,
+        app_folder_name: &str,
+    ) -> Option<String> {
+        if let Some(loc) = self
+            .package_options_for(package_id)
+            .or_else(|| app_slug.and_then(|s| self.package_options_for(s)))
+            .and_then(|o| o.custom_location.as_deref())
+            .and_then(Self::normalize_location_path)
+        {
+            return Some(loc);
+        }
+        let global = self
+            .custom_install_dir
+            .as_deref()
+            .and_then(Self::normalize_location_path)?;
+        if self.custom_install_append_subfolder {
+            let sub = Self::sanitize_app_subfolder(app_folder_name);
+            Some(
+                PathBuf::from(global)
+                    .join(sub)
+                    .to_string_lossy()
+                    .into_owned(),
+            )
+        } else {
+            Some(global)
+        }
+    }
+
+    /// Resolves the location to preserve when **updating** an existing installation.
+    /// Returns `(location, was_preserved_from_detected)`:
+    /// 1. Explicit per-package saved `custom_location` (highest priority — locked or remembered)
+    /// 2. Detected `installed_location` when `preserve_custom_location_on_update` is enabled
+    /// 3. `None` (never redirects an update into the bare global `custom_install_dir` root!)
+    pub fn resolve_effective_update_location(
+        &self,
+        package_id: &str,
+        app_slug: Option<&str>,
+        detected_location: Option<&str>,
+    ) -> (Option<String>, bool) {
+        if let Some(saved) = self
+            .package_options_for(package_id)
+            .or_else(|| app_slug.and_then(|s| self.package_options_for(s)))
+            .and_then(|o| o.custom_location.as_deref())
+            .and_then(Self::normalize_location_path)
+        {
+            return (Some(saved), true);
+        }
+        if self.preserve_custom_location_on_update
+            && let Some(det) = detected_location.and_then(Self::normalize_location_path)
+        {
+            return (Some(det), true);
+        }
+        (None, false)
+    }
+
+    /// Returns the combined list of relative folder/file patterns to preserve during in-place portable updates.
+    pub fn effective_preserve_patterns(
+        &self,
+        package_id: &str,
+        app_slug: Option<&str>,
+    ) -> Vec<String> {
+        let opts = self
+            .package_options_for(package_id)
+            .or_else(|| app_slug.and_then(|s| self.package_options_for(s)));
+        if opts.and_then(|o| o.preserve_data_on_update) == Some(false) {
+            return Vec::new();
+        }
+        let mut patterns = self.portable_preserve_data_patterns.clone();
+        if let Some(o) = opts {
+            for pat in &o.extra_preserve_patterns {
+                let p = pat.trim();
+                if !p.is_empty() && !patterns.iter().any(|x| x.eq_ignore_ascii_case(p)) {
+                    patterns.push(p.to_string());
+                }
+            }
+        }
+        if let Some(custom) = self.custom_apps.iter().find(|a| {
+            a.id.eq_ignore_ascii_case(package_id)
+                || a.winget_id
+                    .as_deref()
+                    .is_some_and(|w| w.eq_ignore_ascii_case(package_id))
+        }) {
+            for pat in &custom.preserve_data_patterns {
+                let p = pat.trim();
+                if !p.is_empty() && !patterns.iter().any(|x| x.eq_ignore_ascii_case(p)) {
+                    patterns.push(p.to_string());
+                }
+            }
+        }
+        patterns
+    }
+
+    /// Records a package's custom location into `package_options` (preserving existing flags).
+    pub fn remember_package_location(&mut self, package_id: &str, location: &str, lock: bool) {
+        let Some(clean) = Self::normalize_location_path(location) else {
+            return;
+        };
+        if package_id.trim().is_empty() || !Self::is_valid_custom_path_syntax(&clean) {
+            return;
+        }
+        let mut opts = self
+            .package_options_for(package_id)
+            .cloned()
+            .unwrap_or_default();
+        opts.custom_location = Some(clean);
+        if lock {
+            opts.lock_location = true;
+        }
+        self.set_package_options(package_id, opts);
+    }
+    /// Returns `font_scale` safely clamped to the supported UI range (`0.90..=1.15`).
+    pub fn sanitized_font_scale(&self) -> f32 {
+        if self.font_scale.is_finite() {
+            self.font_scale.clamp(0.90, 1.15)
+        } else {
+            1.0
+        }
+    }
+
+    /// Returns toast auto-hide duration in seconds (`2..=15`).
+    pub fn sanitized_notification_duration(&self) -> u64 {
+        u64::from(self.notification_duration_secs.clamp(2, 15))
+    }
+
+    /// Returns top status banner auto-dismiss duration (`None` = stay until dismissed manually).
+    /// Clamps hook execution timeout to a safe operational range (`5..=300` seconds).
+    pub fn sanitized_hook_timeout_secs(&self) -> u64 {
+        self.hook_timeout_secs.clamp(5, 300)
+    }
+
+    pub fn sanitized_status_banner_duration(&self) -> Option<u64> {
+        if self.status_banner_duration_secs == 0 {
+            None
+        } else {
+            Some(u64::from(self.status_banner_duration_secs.clamp(2, 30)))
+        }
+    }
+
+    /// Migrates the legacy single `toast_notifications` flag to separate Desktop and In-App flags:
+    /// previously enabled -> both enabled; previously disabled -> Desktop disabled, In-App kept enabled.
+    pub fn migrate_legacy_notifications(&mut self) {
+        if !self.notification_split_migrated {
+            if self.toast_notifications {
+                self.desktop_notifications = true;
+                self.in_app_notifications = true;
+            } else {
+                self.desktop_notifications = false;
+                self.in_app_notifications = true;
+            }
+            self.notification_split_migrated = true;
+        }
+    }
+
+    /// Loads settings cleanly, returning defaults only when missing; preserves corrupt/unreadable
+    /// files on disk with a timestamped backup and returns a visible recovery warning.
+    pub fn load_with_recovery(path: &Path) -> SettingsLoadOutcome {
+        match fs::read_to_string(path) {
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                let defaults = Self::default();
+                let _ = defaults.save(path);
+                SettingsLoadOutcome {
+                    settings: defaults,
+                    recovery_warning: None,
+                    backup_path: None,
+                }
+            }
+            Err(err) => SettingsLoadOutcome {
+                settings: Self::default(),
+                recovery_warning: Some(format!(
+                    "Could not read settings file ({err}); using temporary defaults without overwriting the original file."
+                )),
+                backup_path: None,
+            },
+            Ok(raw) => match toml::from_str::<Self>(&raw) {
+                Ok(mut parsed) => {
+                    parsed.migrate_legacy_notifications();
+                    SettingsLoadOutcome {
+                        settings: parsed,
+                        recovery_warning: None,
+                        backup_path: None,
+                    }
+                }
+                Err(err) => {
+                    let backup = preserve_corrupt_settings_copy(path, raw.as_bytes());
+                    let detail = match &backup {
+                        Some(b) => format!(
+                            "Settings file contained invalid syntax ({err}). Preserved original bytes at '{}' and loaded safe defaults.",
+                            b.display()
+                        ),
+                        None => format!(
+                            "Settings file contained invalid syntax ({err}). Loaded safe defaults without overwriting original."
+                        ),
+                    };
+                    SettingsLoadOutcome {
+                        settings: Self::default(),
+                        recovery_warning: Some(detail),
+                        backup_path: backup,
+                    }
+                }
+            },
+        }
+    }
+
+    /// Loads settings from `path`, returning defaults if the file does not exist yet.
+    pub fn load(path: &Path) -> Result<Self> {
+        if !path.exists() {
+            let defaults = Self::default();
+            defaults.save(path)?;
+            return Ok(defaults);
+        }
+        let raw = fs::read_to_string(path)?;
+        let mut parsed: Self = toml::from_str(&raw)?;
+        parsed.migrate_legacy_notifications();
+        Ok(parsed)
+    }
+
+    /// Parses & normalizes a GitHub `owner/repo` slug or GitHub URL (`https://github.com/owner/repo`).
+    pub fn parse_github_repo_slug(raw: &str) -> Option<String> {
+        let mut s = raw.trim();
+        if s.is_empty() {
+            return None;
+        }
+        for prefix in [
+            "https://github.com/",
+            "http://github.com/",
+            "github.com/",
+            "https://www.github.com/",
+            "http://www.github.com/",
+        ] {
+            if let Some(rest) = s
+                .get(..prefix.len())
+                .filter(|p| p.eq_ignore_ascii_case(prefix))
+                .map(|_| &s[prefix.len()..])
+            {
+                s = rest;
+                break;
+            }
+        }
+        let s = s.trim_start_matches('/').trim_end_matches('/');
+        let mut parts = s.split('/');
+        let owner = parts.next()?.trim();
+        let repo_raw = parts.next()?.trim();
+        let repo = repo_raw.strip_suffix(".git").unwrap_or(repo_raw);
+        let valid_seg = |seg: &str| {
+            !seg.is_empty()
+                && seg != "."
+                && seg != ".."
+                && seg
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+        };
+        if !valid_seg(owner) || !valid_seg(repo) {
+            return None;
+        }
+        Some(format!("{owner}/{repo}"))
+    }
+
+    /// Returns custom GitHub `owner/repo` override linked for `package_id` (case-insensitive).
+    pub fn custom_github_repo_for(&self, package_id: &str) -> Option<&str> {
+        let needle = package_id.trim().to_ascii_lowercase();
+        if needle.is_empty() {
+            return None;
+        }
+        self.custom_github_repos
+            .get(&needle)
+            .map(String::as_str)
+            .or_else(|| {
+                self.custom_github_repos
+                    .iter()
+                    .find(|(k, _)| k.eq_ignore_ascii_case(&needle))
+                    .map(|(_, v)| v.as_str())
+            })
+    }
+
+    /// Resolves a linked GitHub `owner/repo` across an ordered list of package identity aliases.
+    pub fn custom_github_repo_for_aliases<'a>(&'a self, aliases: &[String]) -> Option<&'a str> {
+        for alias in aliases {
+            if let Some(repo) = self.custom_github_repo_for(alias) {
+                return Some(repo);
+            }
+        }
+        None
+    }
+
+    /// Links or removes a custom GitHub `owner/repo` override for `package_id`.
+    pub fn set_custom_github_repo(
+        &mut self,
+        package_id: &str,
+        raw_repo: Option<&str>,
+    ) -> std::result::Result<Option<String>, &'static str> {
+        let key = package_id.trim().to_ascii_lowercase();
+        if key.is_empty() {
+            return Err("Invalid package identifier");
+        }
+        let Some(raw) = raw_repo.map(str::trim).filter(|s| !s.is_empty()) else {
+            self.custom_github_repos.remove(&key);
+            return Ok(None);
+        };
+        let normalized = Self::parse_github_repo_slug(raw).ok_or(
+            "Enter a valid GitHub repo like 'owner/repo' or 'https://github.com/owner/repo'",
+        )?;
+        self.custom_github_repos.insert(key, normalized.clone());
+        Ok(Some(normalized))
+    }
+
+    /// Serializes settings into pretty TOML (does not include Credential Manager tokens/PATs).
+    pub fn to_toml_string(&self) -> Result<String> {
+        Ok(toml::to_string_pretty(self)?)
+    }
+
+    /// Parses settings from TOML and applies backwards-compatible migrations.
+    pub fn from_toml_str(raw: &str) -> Result<Self> {
+        let mut parsed: Self = toml::from_str(raw)?;
+        parsed.migrate_legacy_notifications();
+        Ok(parsed)
+    }
+
+    /// Writes a timestamped snapshot copy (`altair-settings-YYYY-MM-DD-HH-MM-SS.toml`) inside `backup_dir`.
+    pub fn backup_settings_snapshot(&self, backup_dir: &Path) -> Result<PathBuf> {
+        fs::create_dir_all(backup_dir)?;
+        let stamp = chrono::Local::now().format("%Y-%m-%d-%H-%M-%S");
+        for suffix in 0..32u32 {
+            let name = if suffix == 0 {
+                format!("altair-settings-{stamp}.toml")
+            } else {
+                format!("altair-settings-{stamp}-{suffix}.toml")
+            };
+            let dest = backup_dir.join(name);
+            if !dest.exists() {
+                self.save(&dest)?;
+                return Ok(dest);
+            }
+        }
+        Err(crate::error::AltairError::Config(
+            "Could not allocate a unique settings backup filename.".to_string(),
+        ))
+    }
+
+    /// Saves settings atomically via a temporary file rename.
+    pub fn save(&self, path: &Path) -> Result<()> {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let serialized = toml::to_string_pretty(self)?;
+        let tmp_path = path.with_extension("toml.tmp");
+        {
+            use std::io::Write;
+            let mut file = fs::File::create(&tmp_path)?;
+            file.write_all(serialized.as_bytes())?;
+            file.sync_all()?;
+        }
+        if let Err(err) = crate::audit::atomic_replace_file(&tmp_path, path) {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(err);
+        }
+        Ok(())
+    }
+}
+
+/// Outcome of loading [`AltairSettings`] with corrupt-file preservation.
+#[derive(Debug, Clone)]
+pub struct SettingsLoadOutcome {
+    pub settings: AltairSettings,
+    pub recovery_warning: Option<String>,
+    pub backup_path: Option<PathBuf>,
+}
+
+fn preserve_corrupt_settings_copy(path: &Path, bytes: &[u8]) -> Option<PathBuf> {
+    let parent = path.parent()?;
+    let stamp = chrono::Utc::now().format("%Y%m%d-%H%M%S");
+    let fname = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("settings.toml");
+    for suffix in 0..32u32 {
+        let candidate_name = if suffix == 0 {
+            format!("{fname}.corrupt-{stamp}")
+        } else {
+            format!("{fname}.corrupt-{stamp}-{suffix}")
+        };
+        let dest = parent.join(candidate_name);
+        if dest.exists() {
+            continue;
+        }
+        if fs::write(&dest, bytes).is_ok() {
+            return Some(dest);
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests;

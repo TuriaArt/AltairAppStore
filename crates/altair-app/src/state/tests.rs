@@ -172,6 +172,13 @@ fn ignored_and_skipped_exclusions_restore_pending_update_when_cleared() {
         catalog_slug: None,
         install_location: None,
         uninstall_command: None,
+        quiet_uninstall_command: None,
+        registry_key_path: None,
+        bundle_provider_key: None,
+        windows_installer: false,
+        no_remove: false,
+        is_update: false,
+        is_64bit: None,
         install_scope: None,
         is_pinned: false,
         is_ignored: true,
@@ -218,6 +225,13 @@ fn completed_update_clears_pending_version_immediately() {
         catalog_slug: None,
         install_location: None,
         uninstall_command: None,
+        quiet_uninstall_command: None,
+        registry_key_path: None,
+        bundle_provider_key: None,
+        windows_installer: false,
+        no_remove: false,
+        is_update: false,
+        is_64bit: None,
         install_scope: None,
         is_pinned: false,
         is_ignored: false,
@@ -381,6 +395,13 @@ fn browse_install_filter_respects_mode_and_setting() {
         catalog_slug: Some("app-one".into()),
         install_location: None,
         uninstall_command: None,
+        quiet_uninstall_command: None,
+        registry_key_path: None,
+        bundle_provider_key: None,
+        windows_installer: false,
+        no_remove: false,
+        is_update: false,
+        is_64bit: None,
         install_scope: None,
         is_pinned: false,
         is_ignored: false,
@@ -453,6 +474,62 @@ fn diagnostic_summary_redacts_secrets_and_username() {
     assert!(redacted.contains("https://<redacted>@proxy.corp:8080/"));
 }
 
+#[test]
+fn live_npm_results_respect_favorite_filters_and_order() {
+    let (root, mut state) = bootstrap_isolated_state("live_favorites");
+    let package = |name: &str| {
+        npm_hit_to_catalog_app(altair_pm::NpmPackageHit {
+            name: name.into(),
+            version: "1.0.0".into(),
+            description: String::new(),
+            publisher: String::new(),
+            homepage: None,
+        })
+    };
+    state.browse_source = Some(PackageSourceKind::Npm);
+    state.live_dev_tool_results = vec![package("alpha"), package("beta"), package("gamma")];
+    let key = catalog_favorite_key(&state.live_dev_tool_results[1]);
+    state.favorite_keys.insert(key);
+    state.favorites_first = true;
+    state.refresh_browse_results();
+    let names = state
+        .browse_results
+        .iter()
+        .map(|app| app.name.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(names, ["beta", "alpha", "gamma"]);
+
+    state.browse_favorites_only = true;
+    state.refresh_browse_results();
+    assert_eq!(state.browse_results.len(), 1);
+    assert_eq!(state.browse_results[0].name, "beta");
+    state.favorite_keys.clear();
+    state.refresh_browse_results();
+    assert!(state.browse_results.is_empty());
+    drop(state);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn clearing_browse_filters_exits_favorites_without_changing_query_or_sort() {
+    let (root, mut state) = bootstrap_isolated_state("clear_favorites");
+    state.search_text = "vlc".into();
+    state.favorites_first = true;
+    state.browse_favorites_only = true;
+    state.favorite_keys.clear();
+    state.refresh_browse_results();
+    assert!(state.browse_results.is_empty());
+
+    state.clear_browse_filters();
+    state.refresh_browse_results();
+    assert!(!state.browse_favorites_only);
+    assert!(state.favorites_first);
+    assert_eq!(state.search_text, "vlc");
+    assert!(state.browse_results.iter().any(|app| app.slug == "vlc"));
+    drop(state);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 fn bootstrap_isolated_state(label: &str) -> (std::path::PathBuf, AltairState) {
     static NEXT_TEST_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let seq = NEXT_TEST_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -485,6 +562,13 @@ fn custom_github_link_and_altair_promote_from_unmanaged() {
             catalog_slug: None,
             install_location: None,
             uninstall_command: None,
+            quiet_uninstall_command: None,
+            registry_key_path: None,
+            bundle_provider_key: None,
+            windows_installer: false,
+            no_remove: false,
+            is_update: false,
+            is_64bit: None,
             install_scope: None,
             is_pinned: false,
             is_ignored: false,
@@ -504,6 +588,13 @@ fn custom_github_link_and_altair_promote_from_unmanaged() {
             catalog_slug: None,
             install_location: None,
             uninstall_command: Some("\"C:\\CustomTool\\unins000.exe\"".into()),
+            quiet_uninstall_command: None,
+            registry_key_path: None,
+            bundle_provider_key: None,
+            windows_installer: false,
+            no_remove: false,
+            is_update: false,
+            is_64bit: None,
             install_scope: None,
             is_pinned: false,
             is_ignored: false,
@@ -566,6 +657,13 @@ fn sync_installed_flags_refreshes_browse_and_matches_msstore_entries() {
         catalog_slug: None,
         install_location: None,
         uninstall_command: None,
+        quiet_uninstall_command: None,
+        registry_key_path: None,
+        bundle_provider_key: None,
+        windows_installer: false,
+        no_remove: false,
+        is_update: false,
+        is_64bit: None,
         install_scope: None,
         is_pinned: false,
         is_ignored: false,
@@ -665,6 +763,13 @@ fn active_task_matching_covers_dual_source_and_cross_kind_duplicates() {
         catalog_slug: Some("argus".into()),
         install_location: None,
         uninstall_command: None,
+        quiet_uninstall_command: None,
+        registry_key_path: None,
+        bundle_provider_key: None,
+        windows_installer: false,
+        no_remove: false,
+        is_update: false,
+        is_64bit: None,
         install_scope: None,
         is_pinned: false,
         is_ignored: false,
@@ -735,6 +840,13 @@ fn active_update_tasks_hide_items_from_updates_and_reappear_on_failure_or_cancel
         catalog_slug: Some("git".into()),
         install_location: None,
         uninstall_command: None,
+        quiet_uninstall_command: None,
+        registry_key_path: None,
+        bundle_provider_key: None,
+        windows_installer: false,
+        no_remove: false,
+        is_update: false,
+        is_64bit: None,
         install_scope: Some(altair_core::InstallScope::Machine),
         is_pinned: false,
         is_ignored: false,
@@ -790,6 +902,13 @@ fn altair_self_update_active_or_deferred_hides_from_updates() {
         catalog_slug: Some("altair".into()),
         install_location: None,
         uninstall_command: None,
+        quiet_uninstall_command: None,
+        registry_key_path: None,
+        bundle_provider_key: None,
+        windows_installer: false,
+        no_remove: false,
+        is_update: false,
+        is_64bit: None,
         install_scope: Some(altair_core::InstallScope::User),
         is_pinned: false,
         is_ignored: false,
@@ -818,5 +937,86 @@ fn altair_self_update_active_or_deferred_hides_from_updates() {
     };
     assert_eq!(state.actionable_updates_count(), 0);
 
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn empty_icons_and_directories_do_not_block_refetch() {
+    let (root, state) = bootstrap_isolated_state("cache_entries");
+    let icons = root.join("sample-icons");
+    std::fs::create_dir_all(icons.join("folder.png")).unwrap();
+    std::fs::write(icons.join("empty.png"), []).unwrap();
+    std::fs::write(icons.join("existing.png"), [1; 128]).unwrap();
+    std::fs::write(icons.join("folder.png/nested"), [2; 32]).unwrap();
+    assert_eq!(crate::media::dir_size_bytes(&icons), 160);
+    assert_eq!(crate::media::dir_size_bytes(&root.join("missing")), 0);
+    let found = load_cached_icon_paths(&icons);
+    assert_eq!(found.len(), 1);
+    assert!(found.contains_key("existing"));
+    let shots = root.join("sample-shots");
+    let dir = shots.join("demo");
+    std::fs::create_dir_all(&dir).unwrap();
+    for (name, size) in [("b", 4097), ("a", 4096), ("short", 4095)] {
+        std::fs::write(dir.join(name), vec![0; size]).unwrap();
+    }
+    assert_eq!(
+        load_cached_screenshots(&shots)["demo"],
+        vec![dir.join("a"), dir.join("b")]
+    );
+    drop(state);
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn failed_catalog_refresh_discards_stale_results_and_recovers() {
+    let (root, mut state) = bootstrap_isolated_state("browse_catalog_failure");
+    state.search_text = "vlc".into();
+    state.refresh_browse_results();
+    assert!(state.browse_results.iter().any(|app| app.slug == "vlc"));
+
+    let db = state.db.clone();
+    let worker = std::thread::spawn(move || {
+        let _guard = db.lock().unwrap();
+        panic!("simulate catalog worker failure");
+    });
+    assert!(worker.join().is_err());
+    state.search_text = "blender".into();
+    state.refresh_browse_results();
+    assert!(state.browse_catalog_failed);
+    assert!(state.browse_results.is_empty());
+
+    state.db.clear_poison();
+    state.refresh_browse_results();
+    assert!(!state.browse_catalog_failed);
+    assert!(state.browse_results.iter().any(|app| app.slug == "blender"));
+    drop(state);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn browse_defers_a_busy_index_and_uses_the_latest_search() {
+    let (root, mut state) = bootstrap_isolated_state("busy_index");
+    state.syncing_index = true;
+    let db = state.db.clone();
+    let (locked, ready) = std::sync::mpsc::channel();
+    let (resume, wait) = std::sync::mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        let _guard = db.lock().unwrap();
+        locked.send(()).unwrap();
+        wait.recv_timeout(Duration::from_secs(5)).is_ok()
+    });
+    ready.recv().unwrap();
+    state.search_text = "vlc".into();
+    state.refresh_browse_results();
+    let _ = resume.send(());
+    assert!(worker.join().unwrap(), "Browse waited for the index lock");
+    assert!(!state.browse_catalog_failed);
+    assert!(state.browse_results.is_empty());
+
+    state.syncing_index = false;
+    state.search_text = "blender".into();
+    state.refresh_browse_results();
+    assert!(state.browse_results.iter().any(|app| app.slug == "blender"));
+    drop(state);
     let _ = std::fs::remove_dir_all(&root);
 }

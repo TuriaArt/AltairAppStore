@@ -40,6 +40,11 @@ display_name = "Navegadores e Privacidade"
 short_name = "Navegadores"
 description = "Navegadores focados em privacidade e proteção contra rastreamento."
 
+[categories.i18n.uk-UA]
+display_name = "Браузери та приватність"
+short_name = "Браузери"
+description = "Орієнтовані на приватність браузери та засоби захисту від стеження."
+
 [categories.i18n.zh-CN]
 display_name = "浏览器与隐私"
 short_name = "浏览器"
@@ -89,6 +94,11 @@ description = "コードエディタ、ターミナル、Git クライアント�
 display_name = "Desenvolvimento e Terminal"
 short_name = "Dev"
 description = "Editores de código, terminais, clientes Git e utilitários CLI."
+
+[categories.i18n.uk-UA]
+display_name = "Розробка та термінал"
+short_name = "Розробка"
+description = "Редактори коду, термінали, Git-клієнти та CLI-інструменти."
 
 [categories.i18n.zh-CN]
 display_name = "开发与终端"
@@ -140,6 +150,11 @@ display_name = "Mídia e Entretenimento"
 short_name = "Mídia"
 description = "Reprodutores de vídeo, streaming, editores de áudio e conversores."
 
+[categories.i18n.uk-UA]
+display_name = "Медіа та розваги"
+short_name = "Медіа"
+description = "Відеоплеєри, стрімінг, аудіоредактори та конвертери."
+
 [categories.i18n.zh-CN]
 display_name = "媒体与娱乐"
 short_name = "媒体"
@@ -189,6 +204,11 @@ description = "3D モデリング、ベクター描画、画像編集、デジ�
 display_name = "Design e Criatividade"
 short_name = "Design"
 description = "Modelagem 3D, ilustração vetorial, edição de imagem e pintura digital."
+
+[categories.i18n.uk-UA]
+display_name = "Дизайн і творчість"
+short_name = "Дизайн"
+description = "3D-моделювання, векторна графіка, обробка фото та малювання."
 
 [categories.i18n.zh-CN]
 display_name = "设计与创意"
@@ -240,6 +260,11 @@ display_name = "Produtividade e Notas"
 short_name = "Produtividade"
 description = "Anotações, bases de conhecimento, suítes de escritório e tarefas."
 
+[categories.i18n.uk-UA]
+display_name = "Продуктивність і нотатки"
+short_name = "Продуктивність"
+description = "Нотатники, бази знань, офісні пакети та планувальники завдань."
+
 [categories.i18n.zh-CN]
 display_name = "效率与笔记"
 short_name = "效率"
@@ -289,6 +314,11 @@ description = "ファイル検索、圧縮・解凍、ランチャー、デス�
 display_name = "Sistema e Utilitários"
 short_name = "Utilitários"
 description = "Busca de arquivos, compactadores, inicializadores e helpers."
+
+[categories.i18n.uk-UA]
+display_name = "Система та утиліти"
+short_name = "Утиліти"
+description = "Пошук файлів, архіватори, лаунчери, буфер обміну та системні помічники."
 
 [categories.i18n.zh-CN]
 display_name = "系统与实用工具"
@@ -340,6 +370,11 @@ display_name = "Personalização e UI"
 short_name = "Temas e UI"
 description = "Ajustes de barra de tarefas, gerenciadores de janela e temas."
 
+[categories.i18n.uk-UA]
+display_name = "Персоналізація та інтерфейс"
+short_name = "Теми й UI"
+description = "Налаштування панелі завдань, менеджери вікон, шпалери та оформлення."
+
 [categories.i18n.zh-CN]
 display_name = "个性化与界面"
 short_name = "主题与界面"
@@ -389,6 +424,11 @@ description = "温度・電圧センサー、ファン制御、ドライブ診�
 display_name = "Hardware e Diagnóstico"
 short_name = "Hardware"
 description = "Sensores, controle de ventoinhas, saúde SMART e benchmarks."
+
+[categories.i18n.uk-UA]
+display_name = "Обладнання та діагностика"
+short_name = "Залізо"
+description = "Датчики, криві вентиляторів, SMART дисків, бенчмарки та USB-утиліти."
 
 [categories.i18n.zh-CN]
 display_name = "硬件与诊断"
@@ -440,6 +480,11 @@ display_name = "Jogos e Emuladores"
 short_name = "Jogos"
 description = "Launchers de jogos, streaming de baixa latência e emuladores."
 
+[categories.i18n.uk-UA]
+display_name = "Ігри та емулятори"
+short_name = "Ігри"
+description = "Ігрові лаунчери, стрімінг із низькою затримкою, оверлеї та емулятори."
+
 [categories.i18n.zh-CN]
 display_name = "游戏与模拟器"
 short_name = "游戏"
@@ -489,6 +534,11 @@ description = "パスワード管理、暗号化、VPN、ファイアウォー�
 display_name = "Segurança e Redes"
 short_name = "Segurança"
 description = "Gerenciadores de senhas, criptografia, VPNs e análise de rede."
+
+[categories.i18n.uk-UA]
+display_name = "Безпека та мережі"
+short_name = "Безпека"
+description = "Менеджери паролів, шифрування, VPN, брандмауери та аналізатори трафіку."
 
 [categories.i18n.zh-CN]
 display_name = "安全与网络"
@@ -540,6 +590,11 @@ display_name = "Comunicação"
 short_name = "Chat"
 description = "Mensagens criptografadas, clientes de e-mail e colaboração."
 
+[categories.i18n.uk-UA]
+display_name = "Спілкування"
+short_name = "Чати"
+description = "Зашифровані месенджери, поштові клієнти, голосові чати та командна робота."
+
 [categories.i18n.zh-CN]
 display_name = "通讯与协作"
 short_name = "聊天"
@@ -589,6 +644,11 @@ description = "ローカル LLM ランナー、推論 UI、オフライン AI �
 display_name = "IA e Modelos Locais"
 short_name = "IA"
 description = "Executores de LLM locais, interfaces de inferência e IA offline."
+
+[categories.i18n.uk-UA]
+display_name = "ШІ та локальні моделі"
+short_name = "ШІ"
+description = "Локальні запуски LLM, інтерфейси інференсу та офлайн-асистенти ШІ."
 
 [categories.i18n.zh-CN]
 display_name = "AI 与本地模型"
@@ -640,6 +700,11 @@ display_name = "Transferência e Nuvem"
 short_name = "Transferência"
 description = "Compartilhamento LAN, sincronização P2P, nuvem e SFTP/FTP."
 
+[categories.i18n.uk-UA]
+display_name = "Передача файлів і хмара"
+short_name = "Файли"
+description = "Обмін у локальній мережі, P2P-синхронізація, хмарні диски та SFTP/FTP."
+
 [categories.i18n.zh-CN]
 display_name = "文件传输与云存储"
 short_name = "传输"
@@ -689,6 +754,11 @@ description = "暗記カード、科学グラフ、論文・資料ビューア�
 display_name = "Educação e Ciência"
 short_name = "Educação"
 description = "Cartões de estudo, gráficos científicos e leitura de referência."
+
+[categories.i18n.uk-UA]
+display_name = "Освіта та наука"
+short_name = "Освіта"
+description = "Флеш-картки, наукові графіки, читалки довідників та навчальні засоби."
 
 [categories.i18n.zh-CN]
 display_name = "教育与科学"
@@ -740,6 +810,11 @@ display_name = "Finanças e Orçamento"
 short_name = "Finanças"
 description = "Contabilidade pessoal, orçamento local e controle de carteira."
 
+[categories.i18n.uk-UA]
+display_name = "Фінанси та бюджет"
+short_name = "Фінанси"
+description = "Особистий облік, локальне бюджетування та трекери портфелів."
+
 [categories.i18n.zh-CN]
 display_name = "财务与记账"
 short_name = "财务"
@@ -789,6 +864,11 @@ description = "コミュニティが支える優れた Windows 向けオープ�
 display_name = "Joias Open Source"
 short_name = "Joias FOSS"
 description = "Aplicativos open source independentes em destaque para Windows."
+
+[categories.i18n.uk-UA]
+display_name = "Перлини Open Source"
+short_name = "FOSS"
+description = "Видатні інді- та спільнотні програми Windows з відкритим кодом."
 
 [categories.i18n.zh-CN]
 display_name = "开源精品"

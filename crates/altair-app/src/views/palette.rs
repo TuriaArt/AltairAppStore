@@ -1,6 +1,7 @@
 use crate::app::AltairApp;
 use crate::components::app_squircle_icon_with_cache;
 use crate::state::{AltairState, Screen};
+use altair_core::CardDensity;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputState};
@@ -11,11 +12,10 @@ use gpui_kit::*;
 pub fn render_command_palette(
     state: &AltairState,
     palette_input: &Entity<InputState>,
-    palette_query: &str,
     view: Entity<AltairApp>,
     cx: &App,
 ) -> Stateful<Div> {
-    let app_matches = state.matching_palette_apps(palette_query);
+    let app_matches = state.matching_palette_apps(palette_input.read(cx).value().as_ref());
 
     let v_backdrop = view.clone();
     let v_upd = view.clone();
@@ -31,16 +31,16 @@ pub fn render_command_palette(
         .items_start()
         .justify_center()
         .pt(px(84.0))
-        .on_click(move |_, _, cx| {
+        .on_click(move |_, window, cx| {
             v_backdrop.update(cx, |app, cx| {
-                app.state.command_palette_open = false;
-                cx.notify();
+                app.close_command_palette(window, cx);
             });
         })
         .child(
             div()
                 .id("cmd-palette-card")
                 .w(px(620.0))
+                .max_w_full()
                 .rounded(px(14.0))
                 .bg(cx.theme().popover)
                 .border_1()
@@ -65,7 +65,7 @@ pub fn render_command_palette(
                                         .text_xs()
                                         .font_semibold()
                                         .text_color(cx.theme().muted_foreground)
-                                        .child(state.t("pal-quick-actions")),
+                                        .child(state.t("palette-quick-actions")),
                                 )
                                 .child(
                                     h_flex()
@@ -76,9 +76,14 @@ pub fn render_command_palette(
                                             Button::new("pal-fav")
                                                 .outline()
                                                 .xsmall()
-                                                .label(format!(
-                                                    "★ Favorites ({})",
-                                                    state.favorite_count()
+                                                .label(state.tf(
+                                                    "palette-favorites",
+                                                    &[(
+                                                        "count",
+                                                        altair_core::FluentValue::from(
+                                                            state.favorite_count() as i64,
+                                                        ),
+                                                    )],
                                                 ))
                                                 .on_click({
                                                     let v_fav = view.clone();
@@ -97,7 +102,7 @@ pub fn render_command_palette(
                                                 .outline()
                                                 .xsmall()
                                                 .icon(IconName::ArrowUp)
-                                                .label(state.t("pal-check-updates"))
+                                                .label(state.t("palette-check-updates"))
                                                 .on_click(move |_, _, cx| {
                                                     v_upd.update(cx, |app, cx| {
                                                         app.state.command_palette_open = false;
@@ -110,7 +115,7 @@ pub fn render_command_palette(
                                                 .outline()
                                                 .xsmall()
                                                 .icon(IconName::Package)
-                                                .label(state.t("pal-go-library"))
+                                                .label(state.t("palette-go-library"))
                                                 .on_click(move |_, _, cx| {
                                                     v_lib.update(cx, |app, cx| {
                                                         app.state.command_palette_open = false;
@@ -119,11 +124,117 @@ pub fn render_command_palette(
                                                 }),
                                         )
                                         .child(
+                                            Button::new("pal-cleaner")
+                                                .outline()
+                                                .xsmall()
+                                                .icon(IconName::Trash)
+                                                .label(state.t("nav-cleaner"))
+                                                .on_click({
+                                                    let v_cln = view.clone();
+                                                    move |_, _, cx| {
+                                                        v_cln.update(cx, |app, cx| {
+                                                            app.state.command_palette_open = false;
+                                                            app.navigate(Screen::Cleaner, cx);
+                                                        });
+                                                    }
+                                                }),
+                                        )
+                                        .child(
+                                            Button::new("pal-debloater")
+                                                .outline()
+                                                .xsmall()
+                                                .icon(IconName::Sparkles)
+                                                .label(state.t("nav-debloater"))
+                                                .on_click({
+                                                    let v_deb = view.clone();
+                                                    move |_, _, cx| {
+                                                        v_deb.update(cx, |app, cx| {
+                                                            app.state.command_palette_open = false;
+                                                            app.navigate(Screen::Debloater, cx);
+                                                        });
+                                                    }
+                                                }),
+                                        )
+                                        .child(
+                                            Button::new("pal-recovery")
+                                                .outline()
+                                                .xsmall()
+                                                .icon(IconName::ShieldCheck)
+                                                .label(state.t("nav-recovery"))
+                                                .on_click({
+                                                    let v_rec = view.clone();
+                                                    move |_, _, cx| {
+                                                        v_rec.update(cx, |app, cx| {
+                                                            app.state.command_palette_open = false;
+                                                            app.navigate(Screen::Recovery, cx);
+                                                        });
+                                                    }
+                                                }),
+                                        )
+                                        .child(
+                                            Button::new("pal-ignore")
+                                                .outline()
+                                                .xsmall()
+                                                .icon(IconName::EyeOff)
+                                                .label(state.t("palette-ignore-list"))
+                                                .on_click({
+                                                    let v_ign = view.clone();
+                                                    move |_, _, cx| {
+                                                        v_ign.update(cx, |app, cx| {
+                                                            app.state.command_palette_open = false;
+                                                            app.open_ignore_list_in_library(cx);
+                                                        });
+                                                    }
+                                                }),
+                                        )
+                                        .child(
+                                            Button::new("pal-density")
+                                                .outline()
+                                                .xsmall()
+                                                .icon(IconName::ListFilter)
+                                                .label(match state.settings.card_density {
+                                                    CardDensity::Compact => {
+                                                        state.t("palette-density-compact")
+                                                    }
+                                                    CardDensity::Comfortable => {
+                                                        state.t("palette-density-comfortable")
+                                                    }
+                                                    CardDensity::Spacious => {
+                                                        state.t("palette-density-spacious")
+                                                    }
+                                                })
+                                                .on_click({
+                                                    let v_den = view.clone();
+                                                    move |_, _, cx| {
+                                                        v_den.update(cx, |app, cx| {
+                                                            app.state.settings.card_density =
+                                                                match app
+                                                                    .state
+                                                                    .settings
+                                                                    .card_density
+                                                                {
+                                                                    CardDensity::Compact => {
+                                                                        CardDensity::Comfortable
+                                                                    }
+                                                                    CardDensity::Comfortable => {
+                                                                        CardDensity::Spacious
+                                                                    }
+                                                                    CardDensity::Spacious => {
+                                                                        CardDensity::Compact
+                                                                    }
+                                                                };
+                                                            app.state.save_settings();
+                                                            cx.notify();
+                                                        });
+                                                    }
+                                                }),
+                                        )
+                                        .child(
                                             Button::new("pal-set")
                                                 .outline()
                                                 .xsmall()
                                                 .icon(IconName::Settings)
-                                                .label(state.t("pal-open-settings"))
+                                                .label(state.t("palette-open-settings"))
                                                 .on_click(move |_, _, cx| {
                                                     v_set.update(cx, |app, cx| {
                                                         app.state.command_palette_open = false;
@@ -140,9 +251,9 @@ pub fn render_command_palette(
                                         .font_semibold()
                                         .text_color(cx.theme().muted_foreground)
                                         .child(if state.searching_winget {
-                                            "APPLICATIONS (Searching WinGet live...)"
+                                            state.t("palette-apps-searching")
                                         } else {
-                                            "APPLICATIONS (Curated + Live WinGet)"
+                                            state.t("palette-apps-header")
                                         }),
                                 )
                                 .children(app_matches.into_iter().map(|app| {
@@ -203,7 +314,7 @@ pub fn render_command_palette(
                                         .border_color(cx.theme().border)
                                         .text_xs()
                                         .text_color(cx.theme().muted_foreground)
-                                        .child(state.t("pal-hint")),
+                                        .child(state.t("palette-footer-hint")),
                                 ),
                         ),
                 ),

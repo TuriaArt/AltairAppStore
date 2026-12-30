@@ -58,8 +58,7 @@ jobs:
         run: |
           cargo clippy --workspace --all-targets --locked -- -D warnings 2>&1 | Tee-Object -FilePath clippy.log | Out-Null
           if ($LASTEXITCODE -ne 0) {
-            Get-Content clippy.log | Select-String -Pattern '^(error|warning: unused)' | Select-Object -First 25 | ForEach-Object { Write-Output "::error::$($_.Line)" }
-            Get-Content clippy.log | Select-Object -Last 15 | ForEach-Object { Write-Output "::error::$($_.Line)" }
+            python .github/scripts/ci_diag.py clippy.log
             exit 1
           }
 
@@ -67,6 +66,7 @@ jobs:
         run: |
           cargo test --workspace --locked 2>&1 | Tee-Object -FilePath test.log | Out-Null
           if ($LASTEXITCODE -ne 0) {
-            Get-Content test.log | Select-String -Pattern '(^error|FAILED|panicked at)' | Select-Object -First 25 | ForEach-Object { Write-Output "::error::$($_.Line)" }
+            python .github/scripts/ci_diag.py test.log
+            Get-Content test.log | Select-String -Pattern '(FAILED|panicked at)' | Select-Object -First 20 | ForEach-Object { Write-Output "::error::$($_.Line)" }
             exit 1
           }

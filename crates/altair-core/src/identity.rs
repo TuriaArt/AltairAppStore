@@ -143,11 +143,14 @@ fn parse_comparable_version(raw: &str) -> Option<ParsedVersion> {
         let minor = parts.get(1).copied().unwrap_or(0);
         let patch = parts.get(2).copied().unwrap_or(0);
         let sv_str = match pre {
-            Some(p) if !p.is_empty() => format!("{major}.{minor}.{patch}-{p}"),
+            Some(ref p) if !p.is_empty() => format!("{major}.{minor}.{patch}-{p}"),
             _ => format!("{major}.{minor}.{patch}"),
         };
         if let Ok(sv) = semver::Version::parse(&sv_str) {
             return Some(ParsedVersion::Semver(sv));
+        }
+        if pre.is_some_and(|p| !p.is_empty()) {
+            return None;
         }
         return Some(ParsedVersion::Semver(semver::Version::new(
             major, minor, patch,
@@ -162,6 +165,35 @@ fn parse_comparable_version(raw: &str) -> Option<ParsedVersion> {
     }
 
     None
+}
+
+fn compare_prerelease(candidate: &str, installed: &str) -> Ordering {
+    if let (Ok(c_pre), Ok(i_pre)) = (
+        semver::Prerelease::new(candidate),
+        semver::Prerelease::new(installed),
+    ) {
+        return c_pre.cmp(&i_pre);
+    }
+    let mut c_parts = candidate.split('.');
+    let mut i_parts = installed.split('.');
+    loop {
+        match (c_parts.next(), i_parts.next()) {
+            (None, None) => return Ordering::Equal,
+            (None, Some(_)) => return Ordering::Less,
+            (Some(_), None) => return Ordering::Greater,
+            (Some(c), Some(i)) => {
+                let ord = match (c.parse::<u64>(), i.parse::<u64>()) {
+                    (Ok(cn), Ok(in_)) => cn.cmp(&in_),
+                    (Ok(_), Err(_)) => Ordering::Less,
+                    (Err(_), Ok(_)) => Ordering::Greater,
+                    (Err(_), Err(_)) => c.cmp(i),
+                };
+                if ord != Ordering::Equal {
+                    return ord;
+                }
+            }
+        }
+    }
 }
 
 /// Compares `candidate` against `installed` cleanly without treating incomparable non-SemVer
@@ -181,15 +213,31 @@ pub fn compare_versions_clean(installed: &str, candidate: &str) -> VersionCompar
                 (None, None) => Ordering::Equal,
                 (Some(_), None) => Ordering::Greater,
                 (None, Some(_)) => Ordering::Less,
-                (Some(a), Some(b)) => b.cmp(&a),
+                (Some(a), Some(b)) => compare_prerelease(&b, &a),
             },
             other => other,
         },
-        (ParsedVersion::Semver(i), ParsedVersion::Tuple4(c, _)) => {
-            c.cmp(&[i.major, i.minor, i.patch, 0])
+        (ParsedVersion::Semver(i), ParsedVersion::Tuple4(c, cp)) => {
+            match c.cmp(&[i.major, i.minor, i.patch, 0]) {
+                Ordering::Equal => match (!i.pre.is_empty(), cp) {
+                    (false, None) => Ordering::Equal,
+                    (true, None) => Ordering::Greater,
+                    (false, Some(_)) => Ordering::Less,
+                    (true, Some(b)) => compare_prerelease(&b, i.pre.as_str()),
+                },
+                other => other,
+            }
         }
-        (ParsedVersion::Tuple4(i, _), ParsedVersion::Semver(c)) => {
-            [c.major, c.minor, c.patch, 0].cmp(&i)
+        (ParsedVersion::Tuple4(i, ip), ParsedVersion::Semver(c)) => {
+            match [c.major, c.minor, c.patch, 0].cmp(&i) {
+                Ordering::Equal => match (ip, !c.pre.is_empty()) {
+                    (None, false) => Ordering::Equal,
+                    (Some(_), false) => Ordering::Greater,
+                    (None, true) => Ordering::Less,
+                    (Some(a), true) => compare_prerelease(c.pre.as_str(), &a),
+                },
+                other => other,
+            }
         }
     };
 
@@ -248,6 +296,125 @@ pub fn versions_match_clean(a: &str, b: &str) -> bool {
         return true;
     }
     compare_versions_clean(at, bt) == VersionComparison::Equal
+}
+
+/// Public base URL of the Altair App Store web portal.
+pub const ALTAIR_WEB_BASE_URL: &str = "https://altair.gerstudio.com";
+
+/// Percent-encodes a UTF-8 string for safe inclusion as a URL query parameter value (RFC 3986).
+pub fn url_encode_query(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for byte in raw.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            out.push(byte as char);
+        } else {
+            out.push('%');
+            out.push(hex_upper(byte >> 4));
+            out.push(hex_upper(byte & 0x0F));
+        }
+    }
+    out
+}
+
+const fn hex_upper(nibble: u8) -> char {
+    match nibble {
+        0..=9 => (b'0' + nibble) as char,
+        _ => (b'A' + (nibble - 10)) as char,
+    }
+}
+
+fn is_safe_share_slug(slug: &str) -> bool {
+    !slug.is_empty()
+        && slug.len() <= 128
+        && !slug.starts_with('-')
+        && !slug.starts_with('.')
+        && !slug.ends_with('.')
+        && !slug.contains("..")
+        && !slug.eq_ignore_ascii_case("open")
+        && slug
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+}
+
+fn primary_share_source_and_id(app: &crate::models::CatalogApp) -> Option<(&'static str, &str)> {
+    if let Some(wg) = app
+        .sources
+        .winget
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        return Some(("winget", wg));
+    }
+    if let Some(sc) = app
+        .sources
+        .scoop
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        return Some(("scoop", sc));
+    }
+    if let Some(ch) = app
+        .sources
+        .choco
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        return Some(("choco", ch));
+    }
+    if let Some(gh) = app
+        .sources
+        .github_repo
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        return Some(("github", gh));
+    }
+    let (prefix_src, bare_id) = split_namespaced_id(&app.slug);
+    let src_tag = match prefix_src? {
+        PackageSourceKind::Npm => "npm",
+        PackageSourceKind::Pipx => "pipx",
+        PackageSourceKind::UvTool => "uv",
+        PackageSourceKind::DotNet => "dotnet",
+        PackageSourceKind::Cargo => "cargo",
+        PackageSourceKind::PowerShellGallery => "psgallery",
+        PackageSourceKind::Bun => "bun",
+        PackageSourceKind::Pip => "pip",
+        PackageSourceKind::Vcpkg => "vcpkg",
+        PackageSourceKind::MsStore => "msstore",
+        _ => return None,
+    };
+    let clean_id = bare_id.trim();
+    (!clean_id.is_empty()).then_some((src_tag, clean_id))
+}
+
+/// Builds a smart HTTPS share link that automatically tries opening **Altair App Store** if
+/// installed, and otherwise stays seamlessly on the Altair website:
+/// - **Curated catalog apps:** `https://altair.gerstudio.com/apps/<slug>?launch=1`
+/// - **Live/non-curated apps:** `https://altair.gerstudio.com/apps/open?launch=1&id=<id>&source=<src>&name=<name>`
+///
+/// Returns `None` if a curated app lacks a safe slug, or a non-curated app lacks a valid package source ID.
+pub fn build_smart_share_url(app: &crate::models::CatalogApp) -> Option<String> {
+    if app.is_curated && is_safe_share_slug(&app.slug) {
+        return Some(format!("{ALTAIR_WEB_BASE_URL}/apps/{}?launch=1", app.slug));
+    }
+    if let Some((src, id)) = primary_share_source_and_id(app) {
+        let mut url = format!(
+            "{ALTAIR_WEB_BASE_URL}/apps/open?launch=1&id={}&source={}",
+            url_encode_query(id),
+            url_encode_query(src)
+        );
+        let name: String = app.name.trim().chars().take(100).collect();
+        if !name.is_empty() {
+            url.push_str("&name=");
+            url.push_str(&url_encode_query(&name));
+        }
+        return Some(url);
+    }
+    None
 }
 
 #[cfg(test)]
@@ -315,5 +482,105 @@ mod tests {
         assert_eq!(prefer_higher_version("Unknown", "v0.9.0"), "v0.9.0");
         assert_eq!(prefer_higher_version("0.8.2", "v0.9.0"), "v0.9.0");
         assert_eq!(prefer_higher_version("1.2.0", "1.1.9"), "1.2.0");
+    }
+
+    #[test]
+    fn smart_share_url_handles_curated_and_live_apps() {
+        let mut curated = crate::models::CatalogApp {
+            slug: "vlc".into(),
+            name: "VLC media player".into(),
+            publisher: "VideoLAN".into(),
+            summary: String::new(),
+            description: String::new(),
+            categories: vec![],
+            tags: vec![],
+            badges: vec![],
+            license: String::new(),
+            homepage: String::new(),
+            repository: None,
+            version: String::new(),
+            size_mb: None,
+            installer_type: String::new(),
+            self_updating: false,
+            no_admin_required: false,
+            sources: crate::models::PackageSources {
+                winget: Some("VideoLAN.VLC".into()),
+                ..Default::default()
+            },
+            media: Default::default(),
+            is_curated: true,
+            popularity_score: 0,
+            updated_at: None,
+        };
+        assert_eq!(
+            build_smart_share_url(&curated).as_deref(),
+            Some("https://altair.gerstudio.com/apps/vlc?launch=1")
+        );
+
+        curated.is_curated = false;
+        curated.slug = "winget:VideoLAN.VLC".into();
+        assert_eq!(
+            build_smart_share_url(&curated).as_deref(),
+            Some(
+                "https://altair.gerstudio.com/apps/open?launch=1&id=VideoLAN.VLC&source=winget&name=VLC%20media%20player"
+            )
+        );
+
+        curated.sources.winget = None;
+        curated.sources.scoop = Some("extras/vlc".into());
+        assert_eq!(
+            build_smart_share_url(&curated).as_deref(),
+            Some(
+                "https://altair.gerstudio.com/apps/open?launch=1&id=extras%2Fvlc&source=scoop&name=VLC%20media%20player"
+            )
+        );
+
+        curated.sources.scoop = None;
+        curated.slug = "npm:@scope/pkg".into();
+        curated.name = "@scope/pkg".into();
+        assert_eq!(
+            build_smart_share_url(&curated).as_deref(),
+            Some(
+                "https://altair.gerstudio.com/apps/open?launch=1&id=%40scope%2Fpkg&source=npm&name=%40scope%2Fpkg"
+            )
+        );
+
+        curated.slug = "invalid/slug".into();
+        assert_eq!(build_smart_share_url(&curated), None);
+
+        curated.is_curated = false;
+        curated.slug = "orphan-noncurated".into();
+        assert_eq!(build_smart_share_url(&curated), None);
+
+        curated.is_curated = true;
+        curated.slug = ".hidden".into();
+        assert_eq!(build_smart_share_url(&curated), None);
+        curated.slug = "trailing.".into();
+        assert_eq!(build_smart_share_url(&curated), None);
+
+        assert_eq!(
+            compare_versions_clean("1.2.3-rc.1", "1.2.3.0"),
+            VersionComparison::Newer
+        );
+        assert_eq!(
+            compare_versions_clean("1.2.3.0", "1.2.3-rc.1"),
+            VersionComparison::Older
+        );
+        assert_eq!(
+            compare_versions_clean("1.2.3.0-alpha", "1.2.3-beta"),
+            VersionComparison::Newer
+        );
+        assert_eq!(
+            compare_versions_clean("1.2.3-rc.2", "1.2.3.0-rc.10"),
+            VersionComparison::Newer
+        );
+        assert_eq!(
+            compare_versions_clean("1.2.3.0-rc.2", "1.2.3.0-rc.10"),
+            VersionComparison::Newer
+        );
+        assert_eq!(
+            compare_versions_clean("1.2.3.0-rc.10", "1.2.3-rc.2"),
+            VersionComparison::Older
+        );
     }
 }

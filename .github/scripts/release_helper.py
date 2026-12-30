@@ -118,6 +118,110 @@ def extract_release_notes(changelog: str, version: str) -> str:
     raise ValueError(f"Version '{version}' not found in CHANGELOG.md")
 
 
+def github_changelog_anchor(version: str, date_str: str | None) -> str:
+    """Computes the GitHub markdown heading anchor for `## [X.Y.Z] - YYYY-MM-DD`."""
+    raw = f"[{version}] - {date_str}" if date_str else f"[{version}]"
+    lowered = raw.lower()
+    cleaned = re.sub(r"[^a-z0-9\s-]", "", lowered)
+    return cleaned.replace(" ", "-")
+
+
+def _compact_bullet_line(line: str) -> str:
+    """Compacts a top-level changelog bullet by dropping file-path lists and long nested prose."""
+    # Strip trailing parenthetical file lists like ` (`crates/foo.rs`, `bar.rs`)` inside `**Title (...):**`
+    compacted = re.sub(
+        r"(\*\*[^*]+?)\s*\(`[^)]*`\)\s*(:?\*\*)",
+        r"\1\2",
+        line,
+        count=1,
+    ).rstrip()
+    # Replace dangling colon on bold-only parent bullets whose details lived in sub-bullets
+    compacted = re.sub(r":\*\*\s*$", "**", compacted)
+    # Keep fallback release notes scannable when a single bullet holds a long paragraph
+    bold_match = re.match(r"^([-*]\s+\*\*[^*]+?):?\*\*\s*(.+)$", compacted)
+    if bold_match and len(bold_match.group(2)) > 140:
+        return f"{bold_match.group(1)}**"
+    return compacted
+
+
+def _extract_subsections(notes: str) -> list[tuple[str, list[str]]]:
+    """Splits a release body into ordered `(heading, lines)` tuples keyed by `### <heading>`."""
+    sections: list[tuple[str, list[str]]] = []
+    current_heading = ""
+    current_lines: list[str] = []
+    for line in notes.splitlines():
+        m = re.match(r"^###\s+(.+?)\s*$", line)
+        if m:
+            if current_heading or current_lines:
+                sections.append((current_heading, current_lines))
+            current_heading = m.group(1)
+            current_lines = []
+        else:
+            current_lines.append(line)
+    if current_heading or current_lines:
+        sections.append((current_heading, current_lines))
+    return sections
+
+
+def format_compact_release_notes(
+    changelog: str,
+    version: str,
+    repo: str = "dcryptoniun/AltairAppStore",
+) -> str:
+    """Produces concise GitHub Release notes (Highlights or top-level bullets) with full CHANGELOG links."""
+    matches = list(CHANGELOG_HEADING_RE.finditer(changelog))
+    target_idx = next((i for i, m in enumerate(matches) if m.group(1) == version), None)
+    if target_idx is None:
+        raise ValueError(f"Version '{version}' not found in CHANGELOG.md")
+
+    target_match = matches[target_idx]
+    date_str = target_match.group(2)
+    prev_version = (
+        matches[target_idx + 1].group(1)
+        if target_idx + 1 < len(matches) and matches[target_idx + 1].group(1) != "Unreleased"
+        else None
+    )
+
+    full_notes = extract_release_notes(changelog, version)
+    subsections = _extract_subsections(full_notes)
+    by_lower = {title.lower(): lines for title, lines in subsections if title}
+
+    parts: list[str] = []
+    if "highlights" in by_lower:
+        highlights_body = "\n".join(by_lower["highlights"]).strip()
+        if highlights_body:
+            parts.append(f"### Highlights\n{highlights_body}")
+        if "contributors" in by_lower:
+            contrib_body = "\n".join(by_lower["contributors"]).strip()
+            if contrib_body:
+                parts.append(f"### Contributors\n{contrib_body}")
+    else:
+        for title, lines in subsections:
+            top_bullets = [
+                _compact_bullet_line(ln)
+                for ln in lines
+                if re.match(r"^[-*]\s+", ln)
+            ]
+            if not top_bullets:
+                continue
+            if title:
+                parts.append(f"### {title}\n" + "\n".join(top_bullets))
+            else:
+                parts.append("\n".join(top_bullets))
+
+    tag = f"v{version}"
+    anchor = github_changelog_anchor(version, date_str)
+    links = [
+        f"[Full Changelog (`CHANGELOG.md`)](https://github.com/{repo}/blob/{tag}/CHANGELOG.md#{anchor})"
+    ]
+    if prev_version:
+        links.append(
+            f"[Compare `v{prev_version}...{tag}`](https://github.com/{repo}/compare/v{prev_version}...{tag})"
+        )
+    parts.append(" · ".join(links))
+    return "\n\n".join(parts).strip()
+
+
 def validate_installer_script(iss_text: str) -> list[str]:
     """Validates required preprocessor macros and metadata in `altair-setup.iss`."""
     required_macros = [
@@ -238,8 +342,9 @@ def update_packaging_manifests(
     portable_sha256: str,
     winget_dir: Path,
     scoop_manifest: Path,
+    choco_dir: Path | None = None,
 ) -> list[Path]:
-    """Updates WinGet and Scoop packaging manifests for the given release version & SHA-256 digests."""
+    """Updates WinGet, Scoop, and optional Chocolatey packaging manifests for the given release version & SHA-256 digests."""
     if not SEMVER_RE.match(version):
         raise ValueError(f"Invalid SemVer version: '{version}'")
     for label, digest in (("setup", setup_sha256), ("portable", portable_sha256)):
@@ -288,6 +393,53 @@ def update_packaging_manifests(
     scoop_manifest.write_text(json.dumps(scoop_data, indent=2) + "\n", encoding="utf-8")
     updated_files.append(scoop_manifest)
 
+    if choco_dir is not None and choco_dir.exists():
+        nuspec_path = choco_dir / "altair-app-store.nuspec"
+        if nuspec_path.exists():
+            nuspec_text = nuspec_path.read_text(encoding="utf-8-sig")
+            nuspec_text, ver_count = re.subn(
+                r"(<version>)[^<]+(</version>)",
+                rf"\g<1>{version}\g<2>",
+                nuspec_text,
+                count=1,
+            )
+            if ver_count != 1:
+                raise ValueError(f"Expected <version> element in {nuspec_path}")
+            nuspec_text, notes_count = re.subn(
+                r"(<releaseNotes>)[^<]+(</releaseNotes>)",
+                rf"\g<1>https://github.com/dcryptoniun/AltairAppStore/releases/tag/{tag}\g<2>",
+                nuspec_text,
+                count=1,
+            )
+            if notes_count != 1:
+                raise ValueError(f"Expected <releaseNotes> element in {nuspec_path}")
+            nuspec_path.write_text(nuspec_text, encoding="utf-8")
+            updated_files.append(nuspec_path)
+
+        install_ps1 = choco_dir / "tools" / "chocolateyInstall.ps1"
+        if install_ps1.exists():
+            ps1_text = install_ps1.read_text(encoding="utf-8-sig")
+            ps1_text, v_count = re.subn(
+                r"^(\$version\s*=\s*')[^']+(')",
+                rf"\g<1>{version}\g<2>",
+                ps1_text,
+                count=1,
+                flags=re.MULTILINE,
+            )
+            if v_count != 1:
+                raise ValueError(f"Expected $version assignment in {install_ps1}")
+            ps1_text, c_count = re.subn(
+                r"^(\$checksum64\s*=\s*')[^']+(')",
+                rf"\g<1>{setup_sha256.lower()}\g<2>",
+                ps1_text,
+                count=1,
+                flags=re.MULTILINE,
+            )
+            if c_count != 1:
+                raise ValueError(f"Expected $checksum64 assignment in {install_ps1}")
+            install_ps1.write_text(ps1_text, encoding="utf-8")
+            updated_files.append(install_ps1)
+
     return updated_files
 
 
@@ -299,7 +451,11 @@ def write_github_output(values: dict[str, str]) -> None:
     with open(output_path, "a", encoding="utf-8") as fh:
         for key, val in values.items():
             if "\n" in val:
-                delimiter = "ALTAIR_EOF"
+                import secrets as _secrets
+
+                delimiter = f"ALTAIR_EOF_{_secrets.token_hex(16)}"
+                while delimiter in val:
+                    delimiter = f"ALTAIR_EOF_{_secrets.token_hex(16)}"
                 fh.write(f"{key}<<{delimiter}\n{val}\n{delimiter}\n")
             else:
                 fh.write(f"{key}={val}\n")
@@ -331,6 +487,16 @@ def main() -> int:
     p_notes.add_argument("--changelog", default="CHANGELOG.md")
     p_notes.add_argument("--out", default=None)
     p_notes.add_argument(
+        "--compact",
+        action="store_true",
+        help="Output concise Highlights or top-level bullets with links to the full CHANGELOG.md",
+    )
+    p_notes.add_argument(
+        "--repo",
+        default="dcryptoniun/AltairAppStore",
+        help="GitHub owner/repo used for --compact changelog and compare links",
+    )
+    p_notes.add_argument(
         "--if-present",
         action="store_true",
         help="Exit 0 cleanly if the current Cargo.toml version has no CHANGELOG.md section yet",
@@ -349,6 +515,7 @@ def main() -> int:
     p_manifests.add_argument("--sums", required=True, help="Path to SHA256SUMS.txt")
     p_manifests.add_argument("--winget-dir", default="packaging/winget")
     p_manifests.add_argument("--scoop-manifest", default="packaging/scoop/altair.json")
+    p_manifests.add_argument("--choco-dir", default="packaging/chocolatey/altair-app-store")
 
     sub.add_parser("test", help="Run internal unit tests")
 
@@ -381,7 +548,11 @@ def main() -> int:
             version = extract_workspace_version(Path(args.cargo).read_text(encoding="utf-8-sig"))
             changelog_text = Path(args.changelog).read_text(encoding="utf-8-sig")
             try:
-                notes = extract_release_notes(changelog_text, version)
+                notes = (
+                    format_compact_release_notes(changelog_text, version, repo=args.repo)
+                    if args.compact
+                    else extract_release_notes(changelog_text, version)
+                )
             except ValueError:
                 if args.if_present:
                     print(f"INFO: No CHANGELOG.md section found for version {version}; skipping notes extraction.")
@@ -429,6 +600,7 @@ def main() -> int:
                 portable_sha256=digests[portable_name],
                 winget_dir=Path(args.winget_dir),
                 scoop_manifest=Path(args.scoop_manifest),
+                choco_dir=Path(args.choco_dir),
             )
             for path in modified:
                 print(f"Updated {path}")
@@ -568,6 +740,7 @@ class ReleaseHelperTests(unittest.TestCase):
         repo_root = Path(__file__).resolve().parents[2]
         src_winget = repo_root / "packaging" / "winget"
         src_scoop = repo_root / "packaging" / "scoop" / "altair.json"
+        src_choco = repo_root / "packaging" / "chocolatey" / "altair-app-store"
         if not src_winget.exists() or not src_scoop.exists():
             return
 
@@ -577,6 +750,9 @@ class ReleaseHelperTests(unittest.TestCase):
             shutil.copytree(src_winget, dst_winget)
             dst_scoop = tmp_root / "altair.json"
             shutil.copy2(src_scoop, dst_scoop)
+            dst_choco = tmp_root / "altair-app-store" if src_choco.exists() else None
+            if dst_choco is not None:
+                shutil.copytree(src_choco, dst_choco)
 
             update_packaging_manifests(
                 version="0.6.0",
@@ -584,6 +760,7 @@ class ReleaseHelperTests(unittest.TestCase):
                 portable_sha256=portable_sha,
                 winget_dir=dst_winget,
                 scoop_manifest=dst_scoop,
+                choco_dir=dst_choco,
             )
 
             version_text = (dst_winget / "Mayank.Altair.yaml").read_text(encoding="utf-8")
@@ -604,6 +781,59 @@ class ReleaseHelperTests(unittest.TestCase):
                 scoop_data["autoupdate"]["architecture"]["64bit"]["url"],
                 "https://github.com/dcryptoniun/AltairAppStore/releases/download/v$version/altair-v$version-windows-x64-portable.zip",
             )
+            if dst_choco is not None:
+                nuspec_text = (dst_choco / "altair-app-store.nuspec").read_text(encoding="utf-8")
+                ps1_text = (dst_choco / "tools" / "chocolateyInstall.ps1").read_text(encoding="utf-8")
+                self.assertIn("<version>0.6.0</version>", nuspec_text)
+                self.assertIn("releases/tag/v0.6.0</releaseNotes>", nuspec_text)
+                self.assertIn("$version      = '0.6.0'", ps1_text)
+                self.assertIn(f"$checksum64   = '{setup_sha}'", ps1_text)
+
+    def test_compact_release_notes_highlights_and_fallback(self) -> None:
+        self.assertEqual(github_changelog_anchor("0.7.0", "2026-12-23"), "070---2026-12-23")
+
+        with_highlights = (
+            "# Changelog\n\n"
+            "## [Unreleased]\n\n"
+            "## [0.7.1] - 2026-12-28\n\n"
+            "### Highlights\n"
+            "- Added Ukrainian (`uk-UA`) localization by @VoronUA1 (#77).\n\n"
+            "### Contributors\n"
+            "- @VoronUA1\n\n"
+            "### Added\n"
+            "- **Long Detail (`src/foo.rs`):** Verbose note.\n"
+            "  - Deep sub-bullet.\n\n"
+            "## [0.7.0] - 2026-12-23\n\n"
+            "### Added\n- Older release.\n"
+        )
+        compact_hl = format_compact_release_notes(with_highlights, "0.7.1", repo="o/r")
+        self.assertIn("### Highlights", compact_hl)
+        self.assertIn("@VoronUA1", compact_hl)
+        self.assertIn("### Contributors", compact_hl)
+        self.assertNotIn("Deep sub-bullet", compact_hl)
+        self.assertIn("https://github.com/o/r/blob/v0.7.1/CHANGELOG.md#071---2026-12-28", compact_hl)
+        self.assertIn("https://github.com/o/r/compare/v0.7.0...v0.7.1", compact_hl)
+
+        without_highlights = (
+            "# Changelog\n\n"
+            "## [Unreleased]\n\n"
+            "## [0.7.0] - 2026-12-23\n\n"
+            "### Added\n"
+            "- **Feature One (`a.rs`, `b.rs`):** Summary line.\n"
+            "  - Nested technical detail.\n"
+            "- **Feature Two:** Another summary.\n\n"
+            "### Fixed\n"
+            "- Fixed crash on exit.\n\n"
+            "## [0.6.3] - 2026-12-18\n\n"
+            "### Added\n- Prev.\n"
+        )
+        compact_fb = format_compact_release_notes(without_highlights, "0.7.0", repo="o/r")
+        self.assertIn("### Added", compact_fb)
+        self.assertIn("- **Feature One:** Summary line.", compact_fb)
+        self.assertNotIn("`a.rs`, `b.rs`", compact_fb)
+        self.assertNotIn("Nested technical detail", compact_fb)
+        self.assertIn("### Fixed", compact_fb)
+        self.assertIn("https://github.com/o/r/compare/v0.6.3...v0.7.0", compact_fb)
 
 
 if __name__ == "__main__":

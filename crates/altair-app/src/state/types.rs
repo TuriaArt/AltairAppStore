@@ -31,6 +31,9 @@ pub enum Screen {
     AppDetail(String),
     Library,
     Startup,
+    Cleaner,
+    Debloater,
+    Recovery,
     Updates,
     Queue,
     Logs,
@@ -270,6 +273,17 @@ pub enum LibraryFilter {
     Ignored,
     SelfUpdating,
     Duplicates,
+    LargeCache,
+}
+
+/// Sort options for the Library (Installed Apps) screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum LibrarySort {
+    #[default]
+    NameAsc,
+    SizeDesc,
+    SizeAsc,
+    CacheDesc,
 }
 
 /// Ecosystem scope filter separating desktop/Store managers from global developer tools.
@@ -360,6 +374,9 @@ pub struct UpdatePlanEntry {
     pub installed_version: String,
     pub available_version: String,
     pub scope: Option<altair_core::InstallScope>,
+    pub target_location: Option<String>,
+    pub location_preserved: bool,
+    pub location_locked: bool,
     pub expects_uac: bool,
     pub is_running: bool,
     pub host_change: Option<InstallerHostChange>,
@@ -374,6 +391,8 @@ pub enum ShortcutAction {
     ToggleSidebar,
     Refresh,
     FocusSearch,
+    NavigateBack,
+    OverlayHoldKey,
 }
 
 /// Shared application state owned by the root GPUI view.
@@ -393,6 +412,10 @@ pub struct AltairState {
     pub sidebar_collapsed: bool,
     pub search_text: String,
     pub spotlight_index: usize,
+    pub spotlight_paused: bool,
+    pub spotlight_manual_interaction_at: Option<std::time::Instant>,
+    pub shortcut_overlay_active: bool,
+    pub donation_banner_dismissed_session: bool,
     pub command_palette_open: bool,
     pub terminal_drawer_open: bool,
     pub terminal_drawer_expanded: bool,
@@ -442,6 +465,7 @@ pub struct AltairState {
     pub taxonomy: CatalogTaxonomy,
     pub curated_apps: Vec<CatalogApp>,
     pub browse_results: Vec<CatalogApp>,
+    pub browse_catalog_failed: bool,
     pub browse_filter_seq: u64,
     pub discover_rails_cache: DiscoverRailsCache,
     pub starter_packs: Vec<StarterPack>,
@@ -489,6 +513,14 @@ pub struct AltairState {
     pub last_auto_check_at: Option<DateTime<Utc>>,
     pub library_filter: LibraryFilter,
     pub library_scope_filter: SourceScopeFilter,
+    pub library_drive_filter: Option<String>,
+    pub library_folders_panel_open: bool,
+    pub library_external_panel_open: bool,
+    pub external_source_selected: altair_pm::ExternalReleaseSource,
+    pub external_busy_ids: HashSet<String>,
+    pub external_adding: bool,
+    pub detected_drives: Vec<altair_pm::DetectedDrive>,
+    pub drive_scan_summary: Option<altair_pm::DriveScanSummary>,
     pub library_show_all: bool,
     pub library_show_uninstalled_favorites: bool,
     pub favorite_keys: HashSet<String>,
@@ -512,17 +544,17 @@ pub struct AltairState {
     pub searching_winget: bool,
     pub live_winget_query: String,
     pub live_winget_results: Vec<CatalogApp>,
-    pub live_search_seq: u64,
+    pub live_search_generation: Arc<()>,
     pub searching_github: bool,
     pub live_github_query: String,
     pub live_github_results: Vec<CatalogApp>,
     pub live_github_error: Option<String>,
-    pub github_search_seq: u64,
+    pub github_search_generation: Arc<()>,
     pub searching_dev_tools: bool,
     pub live_dev_tool_query: String,
     pub live_dev_tool_results: Vec<CatalogApp>,
     pub live_dev_tool_error: Option<String>,
-    pub dev_tool_search_seq: u64,
+    pub dev_tool_search_generation: Arc<()>,
     pub registry_github_hints: HashMap<String, String>,
     pub github_repo_statuses: HashMap<String, String>,
     pub checking_github_repo: Option<String>,
@@ -537,9 +569,33 @@ pub struct AltairState {
     pub testing_hook: bool,
     pub hook_test_output: Option<(bool, String)>,
     pub settings_recovery_warning: Option<String>,
+    pub settings_save_error: Mutex<Option<String>>,
+    pub dismissed_dep_banners: HashSet<String>,
     pub status_banner: Option<StatusBannerState>,
     pub next_banner_id: u64,
     pub cleanup_preview: Option<(String, Vec<LeftoverEntry>)>,
+    pub uninstall_confirm_prompt: Option<UninstallConfirmPrompt>,
+    pub deep_cleanup_preview: Option<altair_pm::uninstaller::DeepUninstallScanResult>,
+    pub show_risky_leftovers: bool,
+    pub interactive_fallback_queue: Vec<InteractiveFallbackItem>,
+    pub uninstall_backup_sessions: Vec<altair_pm::uninstaller::UninstallBackupSession>,
+    pub scanning_program_orphans: bool,
+    pub program_files_orphans: Vec<altair_pm::uninstaller::OrphanProgramDir>,
+    pub program_files_orphans_open: bool,
+    pub restore_points_status: Option<altair_pm::uninstaller::SystemRestoreStatus>,
+    pub loading_restore_points: bool,
+    pub creating_restore_point: bool,
+    pub deleting_restore_point: Option<u32>,
+    pub confirm_delete_rp: Option<u32>,
+    pub debloat: DebloatUiState,
+    pub cleaner: CleanerUiState,
+    pub library_sort: LibrarySort,
+    pub footprint_cache: HashMap<String, altair_core::AppFootprint>,
+    pub footprint_scanning: bool,
+    pub footprint_progress: (usize, usize),
+    pub footprint_drawer_app_id: Option<String>,
+    pub footprint_cleaning_app_id: Option<String>,
+    pub footprint_auto_started: bool,
 
     // Audit Logs & System Dependencies
     pub audit_logs: Vec<AuditLogEntry>,
@@ -557,6 +613,9 @@ pub struct AltairState {
     pub self_update: SelfUpdateStatus,
     pub pending_self_update_after_queue: bool,
     pub remote_changelog: Option<String>,
+    pub github_contributors: Vec<altair_core::GitHubContributor>,
+    pub loading_contributors: bool,
+    pub contributors_error: Option<String>,
     pub about_changelog_expanded: bool,
     pub about_libraries_expanded: bool,
     pub syncing_remote_catalog: bool,
@@ -671,11 +730,22 @@ impl QueueConcurrencyGate {
     }
 }
 
-/// Builds a shared `reqwest::Client`, honoring optional user HTTP(S)/SOCKS proxy configuration.
+/// Builds a shared `reqwest::Client`, honoring optional user HTTP(S)/SOCKS proxy configuration
+/// and blocking HTTP redirects to loopback, link-local, or private IP targets (SSRF protection).
 pub fn build_http_client(proxy_url: Option<&str>) -> reqwest::Client {
+    let redirect_policy = reqwest::redirect::Policy::custom(|attempt| {
+        if attempt.previous().len() >= 10 {
+            return attempt.error("too many redirects");
+        }
+        if crate::media::validate_remote_fetch_url(attempt.url().as_str(), false).is_none() {
+            return attempt.error("redirect blocked by URL safety policy");
+        }
+        attempt.follow()
+    });
     let mut builder = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(20))
+        .redirect(redirect_policy)
         .user_agent(concat!("Altair-App-Store/", env!("CARGO_PKG_VERSION")));
     if let Some(raw) = proxy_url.map(str::trim).filter(|s| !s.is_empty())
         && let Ok(proxy) = reqwest::Proxy::all(raw)
@@ -694,6 +764,7 @@ pub fn load_cached_icon_paths(icons_dir: &std::path::Path) -> HashMap<String, st
     for entry in entries.flatten() {
         let p = entry.path();
         if p.extension().and_then(|e| e.to_str()) == Some("png")
+            && entry.metadata().is_ok_and(|m| m.is_file() && m.len() > 0)
             && let Some(stem) = p.file_stem().and_then(|s| s.to_str())
         {
             map.insert(stem.to_string(), p);
@@ -782,6 +853,32 @@ pub struct RunningAppPrompt {
     pub bulk_uninstall_targets: Vec<(Option<String>, String, String, PackageSourceKind)>,
 }
 
+/// Pre-uninstall confirmation dialog state supporting restore point, silent fallback,
+/// running-process closure, leftover scan, dry-run simulation, and Force Uninstall.
+#[derive(Debug, Clone)]
+pub struct UninstallConfirmPrompt {
+    pub targets: Vec<altair_core::InstalledApp>,
+    pub total_size_kb: u64,
+    pub shared_runtime_names: Vec<String>,
+    pub no_remove_names: Vec<String>,
+    pub create_restore_point: bool,
+    pub silent_with_interactive_fallback: bool,
+    pub close_running_processes: bool,
+    pub scan_leftovers: bool,
+    pub dry_run: bool,
+    pub force_uninstall: bool,
+}
+
+/// Queued entry for an uninstall whose silent execution failed and needs interactive fallback.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InteractiveFallbackItem {
+    pub app_slug: Option<String>,
+    pub app_name: String,
+    pub package_id: String,
+    pub source: PackageSourceKind,
+    pub reason: String,
+}
+
 /// Image source for Detail gallery & Lightbox (distinguishes local files from remote URLs).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MediaSource {
@@ -799,7 +896,7 @@ pub fn load_cached_screenshots(
     };
     for dir_entry in slug_dirs.flatten() {
         let dir = dir_entry.path();
-        if !dir.is_dir() {
+        if !dir_entry.file_type().is_ok_and(|kind| kind.is_dir()) {
             continue;
         }
         let Some(slug) = dir.file_name().and_then(|n| n.to_str()).map(str::to_string) else {
@@ -810,8 +907,8 @@ pub fn load_cached_screenshots(
             .into_iter()
             .flatten()
             .flatten()
+            .filter(|e| e.metadata().is_ok_and(|m| m.is_file() && m.len() >= 4096))
             .map(|e| e.path())
-            .filter(|p| p.is_file() && p.metadata().is_ok_and(|m| m.len() >= 4096))
             .collect();
         files.sort();
         if !files.is_empty() {
@@ -819,4 +916,127 @@ pub fn load_cached_screenshots(
         }
     }
     map
+}
+
+/// Focused tabs inside the Windows Debloater & Privacy Optimizer screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DebloaterTab {
+    #[default]
+    Overview,
+    Apps,
+    PrivacyAi,
+    SystemUi,
+    Snapshots,
+}
+
+impl DebloaterTab {
+    pub const fn all() -> [Self; 5] {
+        [
+            Self::Overview,
+            Self::Apps,
+            Self::PrivacyAi,
+            Self::SystemUi,
+            Self::Snapshots,
+        ]
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Overview => "Overview & Presets",
+            Self::Apps => "Bloatware Apps",
+            Self::PrivacyAi => "Privacy & AI",
+            Self::SystemUi => "System & UI",
+            Self::Snapshots => "Snapshots & Rollback",
+        }
+    }
+}
+
+/// Risk-tier filter for tweak tabs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DebloatRiskFilter {
+    #[default]
+    All,
+    Safe,
+    Moderate,
+    Advanced,
+}
+
+/// 3-way app classification filter for the Bloatware Apps tab.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DebloatAppFilter {
+    #[default]
+    BloatOnly,
+    Optional,
+    GamingXbox,
+    Protected,
+    All,
+}
+
+/// Transient UI and staging state for Altair's Windows Debloater.
+#[derive(Debug, Clone, Default)]
+pub struct DebloatUiState {
+    pub active_tab: DebloaterTab,
+    pub scanning: bool,
+    pub applying: bool,
+    pub rolling_back_id: Option<String>,
+    pub scan: Option<altair_pm::debloat::DebloatScanResult>,
+    pub snapshots: Vec<altair_pm::debloat::DebloatSnapshotSummary>,
+    pub drift_items: Vec<altair_pm::debloat::DriftItem>,
+    pub staged_tweaks: std::collections::BTreeMap<String, bool>,
+    pub staged_appx_full_names: std::collections::BTreeSet<String>,
+    pub remove_all_users: bool,
+    pub risk_filter: DebloatRiskFilter,
+    pub app_filter: DebloatAppFilter,
+    pub search_query: String,
+    pub expanded_tweak_ids: std::collections::HashSet<String>,
+    pub preview_plan: Option<altair_pm::debloat::DebloatExecutionPlan>,
+    pub advanced_ack: bool,
+    pub create_restore_point: bool,
+    pub last_report: Option<altair_pm::debloat::DebloatApplyReport>,
+    pub show_result_modal: bool,
+    pub explorer_restart_needed: bool,
+    pub active_preset_label: Option<String>,
+}
+
+impl DebloatUiState {
+    pub fn staged_count(&self) -> usize {
+        self.staged_tweaks.len() + self.staged_appx_full_names.len()
+    }
+}
+
+/// Active tab inside the Storage & Maintenance Cleaner screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CleanerTab {
+    #[default]
+    Tier1PackageStore,
+    Tier2WindowsJunk,
+    Tier3PowerUser,
+    Receipts,
+}
+
+/// Transient UI state for Altair's manual, preview-first Storage & Maintenance Cleaner.
+#[derive(Debug, Clone, Default)]
+pub struct CleanerUiState {
+    pub active_tab: CleanerTab,
+    pub scanning: bool,
+    pub cleaning: bool,
+    pub scan: Option<altair_core::CleanerScanReport>,
+    pub expanded_categories: std::collections::HashSet<altair_core::CleanerCategoryId>,
+    pub confirm_modal_open: bool,
+    pub last_receipt: Option<altair_core::CleanerReceipt>,
+    pub last_receipt_path: Option<std::path::PathBuf>,
+    pub show_result_modal: bool,
+    pub receipts: Vec<altair_core::CleanerReceipt>,
+    pub expanded_receipt_ids: std::collections::HashSet<String>,
+    pub age_filter_hours: u64,
+}
+
+impl CleanerUiState {
+    pub fn effective_age_hours(&self) -> u64 {
+        if self.age_filter_hours == 0 {
+            altair_core::DEFAULT_CLEANER_AGE_HOURS
+        } else {
+            self.age_filter_hours
+        }
+    }
 }

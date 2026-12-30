@@ -132,9 +132,15 @@ pub fn read_fresh_windows_env() -> HashMap<String, String> {
             if let Some(p) = read_reg_env_string(&user_env, "Path") {
                 path_segments.push(p);
             }
-            for var in ["SCOOP", "SCOOP_GLOBAL", "ChocolateyInstall"] {
-                if let Some(v) = read_reg_env_string(&user_env, var) {
-                    map.insert(var.to_ascii_uppercase(), v);
+            if let Some(v) = read_reg_env_string(&user_env, "SCOOP") {
+                map.insert("SCOOP".to_string(), v);
+            }
+            for var in ["SCOOP_GLOBAL", "ChocolateyInstall"] {
+                let key = var.to_ascii_uppercase();
+                if !map.contains_key(&key)
+                    && let Some(v) = read_reg_env_string(&user_env, var)
+                {
+                    map.insert(key, v);
                 }
             }
         }
@@ -147,13 +153,16 @@ pub fn read_fresh_windows_env() -> HashMap<String, String> {
         let expanded_path = expand_env_vars_with_map(&joined_raw, &map);
         map.insert("PATH".to_string(), expanded_path);
 
-        let keys: Vec<String> = map.keys().cloned().collect();
-        for k in keys {
-            if k == "PATH" {
-                continue;
-            }
-            if let Some(v) = map.get(&k).cloned() {
-                map.insert(k, expand_env_vars_with_map(&v, &map));
+        let mut keys: Vec<String> = map.keys().cloned().collect();
+        keys.sort();
+        for _pass in 0..2 {
+            for k in &keys {
+                if k == "PATH" {
+                    continue;
+                }
+                if let Some(v) = map.get(k).cloned() {
+                    map.insert(k.clone(), expand_env_vars_with_map(&v, &map));
+                }
             }
         }
     }
@@ -233,6 +242,14 @@ pub fn resolve_scoop_roots(
         push_root(PathBuf::from(profile).join("scoop"));
     }
     push_root(PathBuf::from(r"C:\ProgramData\scoop"));
+    for drive in crate::drive_scanner::list_available_drives() {
+        if !drive.is_removable {
+            let cand = drive.root_path.join("scoop");
+            if cand.join("apps").is_dir() {
+                push_root(cand);
+            }
+        }
+    }
 
     roots
 }
@@ -313,33 +330,13 @@ pub fn resolve_tool_candidates(
     match tool {
         ToolId::Winget => {
             if let Some(local) = env.get("LOCALAPPDATA") {
-                push_unique(
-                    &mut out,
-                    &mut seen,
-                    PathBuf::from(local)
-                        .join("Microsoft")
-                        .join("WindowsApps")
-                        .join("winget.exe"),
-                );
+                let user_win_apps = PathBuf::from(local).join("Microsoft").join("WindowsApps");
+                push_unique(&mut out, &mut seen, user_win_apps.join("winget.exe"));
+                push_windowsapps_winget_candidates(&user_win_apps, &mut out, &mut seen);
             }
             if let Some(pf) = env.get("PROGRAMFILES") {
                 let win_apps = PathBuf::from(pf).join("WindowsApps");
-                if let Ok(entries) = std::fs::read_dir(&win_apps) {
-                    let mut app_dirs: Vec<PathBuf> = entries
-                        .flatten()
-                        .map(|e| e.path())
-                        .filter(|p| {
-                            p.file_name()
-                                .and_then(|n| n.to_str())
-                                .is_some_and(|n| n.starts_with("Microsoft.DesktopAppInstaller_"))
-                        })
-                        .collect();
-                    app_dirs.sort();
-                    app_dirs.reverse();
-                    for dir in app_dirs {
-                        push_unique(&mut out, &mut seen, dir.join("winget.exe"));
-                    }
-                }
+                push_windowsapps_winget_candidates(&win_apps, &mut out, &mut seen);
             }
         }
         ToolId::PowerShell7 => {
@@ -687,6 +684,78 @@ pub fn resolve_choco_program() -> String {
         .next()
         .map(|p| p.to_string_lossy().into_owned())
         .unwrap_or_else(|| "choco".to_string())
+}
+
+/// Resolves trusted system-installed `choco.exe` for privileged/elevated execution,
+/// ignoring user-writable `HKCU` overrides and checking protected system paths first.
+pub fn resolve_elevated_choco_program() -> Option<PathBuf> {
+    let mut candidates = Vec::new();
+    let mut seen = HashSet::new();
+    let env = read_fresh_windows_env();
+    push_unique(
+        &mut candidates,
+        &mut seen,
+        PathBuf::from(r"C:\ProgramData\chocolatey\bin\choco.exe"),
+    );
+    if let Some(pf) = env.get("PROGRAMFILES") {
+        push_unique(
+            &mut candidates,
+            &mut seen,
+            PathBuf::from(pf)
+                .join("Chocolatey")
+                .join("bin")
+                .join("choco.exe"),
+        );
+    }
+    if let Some(choco_install) = env.get("CHOCOLATEYINSTALL") {
+        let p = PathBuf::from(choco_install).join("bin").join("choco.exe");
+        let low = p.to_string_lossy().to_ascii_lowercase();
+        if low.starts_with(r"c:\programdata\") || low.starts_with(r"c:\program files\") {
+            push_unique(&mut candidates, &mut seen, p);
+        }
+    }
+    candidates.into_iter().next()
+}
+
+fn push_windowsapps_winget_candidates(
+    win_apps_dir: &Path,
+    out: &mut Vec<PathBuf>,
+    seen: &mut HashSet<String>,
+) {
+    if let Ok(entries) = std::fs::read_dir(win_apps_dir) {
+        let mut app_dirs: Vec<PathBuf> = entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| {
+                p.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.starts_with("Microsoft.DesktopAppInstaller_"))
+            })
+            .collect();
+        app_dirs.sort();
+        app_dirs.reverse();
+        for dir in app_dirs {
+            push_unique(out, seen, dir.join("winget.exe"));
+        }
+    }
+}
+
+/// Resolves trusted `winget.exe` for privileged/elevated execution, checking `WindowsApps`
+/// before `PATH` and ignoring user-supplied custom overrides.
+pub fn resolve_elevated_winget_program() -> Option<PathBuf> {
+    let mut candidates = Vec::new();
+    let mut seen = HashSet::new();
+    let env = read_fresh_windows_env();
+    if let Some(pf) = env.get("PROGRAMFILES") {
+        let win_apps = PathBuf::from(pf).join("WindowsApps");
+        push_windowsapps_winget_candidates(&win_apps, &mut candidates, &mut seen);
+    }
+    if let Some(local) = env.get("LOCALAPPDATA") {
+        let user_win_apps = PathBuf::from(local).join("Microsoft").join("WindowsApps");
+        push_unique(&mut candidates, &mut seen, user_win_apps.join("winget.exe"));
+        push_windowsapps_winget_candidates(&user_win_apps, &mut candidates, &mut seen);
+    }
+    candidates.into_iter().next()
 }
 
 #[cfg(test)]

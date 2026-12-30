@@ -36,6 +36,11 @@ name = "Essenciais para Windows"
 tagline = "Melhorias indispensáveis para todo Windows 11 novo"
 description = "Substitui padrões lentos por PowerToys, Everything, NanaZip, VLC, ShareX e LocalSend."
 
+[packs.i18n.uk-UA]
+name = "Базовий набір для нової Windows"
+tagline = "Незамінні покращення для кожної чистої Windows 11"
+description = "Замінює повільні стандартні засоби на Microsoft PowerToys, Everything, NanaZip, VLC, ShareX і LocalSend."
+
 [packs.i18n.zh-CN]
 name = "新装 Windows 必备包"
 tagline = "全新 Windows 11 装机必备的效率升级组合"
@@ -83,6 +88,11 @@ description = "LibreWolf、Bitwarden、Proton VPN、Signal、VeraCrypt で通信
 name = "Configuração com Privacidade"
 tagline = "Zero telemetria, segurança aberta e comunicação cifrada"
 description = "LibreWolf, Bitwarden, Proton VPN, Signal e VeraCrypt para proteção completa."
+
+[packs.i18n.uk-UA]
+name = "Захищене налаштування приватності"
+tagline = "Нуль телеметрії, відкритий захист і шифроване спілкування"
+description = "Браузер LibreWolf, менеджер паролів Bitwarden, Proton VPN, Signal і шифрування дисків із VeraCrypt."
 
 [packs.i18n.zh-CN]
 name = "隐私加固套装"
@@ -132,6 +142,11 @@ name = "Estação de Desenvolvimento"
 tagline = "Editores rápidos, Git, cliente API e contêineres"
 description = "Instala Windows Terminal, Git, Zed, VS Code, Bruno, ripgrep e Docker Desktop."
 
+[packs.i18n.uk-UA]
+name = "Робоча станція розробника"
+tagline = "Швидкі GPU-інструменти, Rust і офлайн API-клієнт"
+description = "Встановлює Windows Terminal, Git, Zed, Visual Studio Code, Bruno, ripgrep і Docker Desktop одним пакетом."
+
 [packs.i18n.zh-CN]
 name = "开发者工作站"
 tagline = "高性能编辑器、Git、离线 API 客户端与容器环境"
@@ -179,6 +194,11 @@ description = "OBS Studio、Audacity、Blender、Krita、Inkscape を無料で�
 name = "Estúdio de Criadores e Streamers"
 tagline = "Suíte aberta para gravação, 3D, áudio e pintura digital"
 description = "Pacote completo com OBS Studio, Audacity, Blender, Krita e Inkscape."
+
+[packs.i18n.uk-UA]
+name = "Студія творця та стрімера"
+tagline = "Відкритий запис відео, 3D, аудіо та малювання"
+description = "Повний набір із OBS Studio, Audacity, Blender, Krita та Inkscape — без жодних підписок."
 
 [packs.i18n.zh-CN]
 name = "创作与直播工作室"
@@ -228,6 +248,11 @@ name = "Pacote Rust e Terminal"
 tagline = "Utilitários CLI modernos em Rust para o terminal"
 description = "Windows Terminal com Starship, ripgrep, fd, bat, eza, zoxide, fzf e lazygit."
 
+[packs.i18n.uk-UA]
+name = "Набір Rust і термінала"
+tagline = "Сучасні швидкі CLI-утиліти на Rust замість застарілих команд"
+description = "Додає до Windows Terminal Starship, ripgrep, fd, bat, eza, zoxide, fzf і lazygit — швидко та без телеметрії."
+
 [packs.i18n.zh-CN]
 name = "Rust 与终端增强包"
 tagline = "以现代 Rust 命令行工具替换传统慢速终端组件"
@@ -276,6 +301,11 @@ name = "Diagnóstico e Ajuste de PC"
 tagline = "Sensores, saúde SMART, USB inicializável e controle de ventoinhas"
 description = "HWiNFO, CPU-Z, GPU-Z, CrystalDiskInfo, Fan Control, WizTree e Rufus."
 
+[packs.i18n.uk-UA]
+name = "Діагностика й тюнінг ПК"
+tagline = "Датчики, SMART дисків, завантажувальні USB та тихі вентилятори"
+description = "Набір для діагностики: HWiNFO, CPU-Z, GPU-Z, CrystalDiskInfo, Fan Control, WizTree і Rufus."
+
 [packs.i18n.zh-CN]
 name = "PC 硬件诊断与调优"
 tagline = "传感器监测、磁盘 SMART 健康、启动盘制作与风扇调速"
@@ -323,6 +353,11 @@ description = "Steam、Playnite、Heroic、Sunshine、Moonlight、Dolphin、PCSX
 name = "Setup de Jogos e Streaming"
 tagline = "Hub Playnite, streaming de baixa latência e emuladores abertos"
 description = "Combina Steam, Playnite, Heroic, Sunshine, Moonlight, Dolphin e PCSX2."
+
+[packs.i18n.uk-UA]
+name = "Ігрова та стрімінгова станція"
+tagline = "Playnite, стрімінг із низькою затримкою та відкриті емулятори"
+description = "Об'єднує Steam, Playnite, Heroic, Sunshine, Moonlight, Dolphin і PCSX2 для гри за столом чи з дивана."
 
 [packs.i18n.zh-CN]
 name = "游戏与串流套件"

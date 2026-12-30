@@ -14,7 +14,9 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 mod sections;
-use sections::{info_tile, related_repo_card, render_third_party_libraries_section};
+use sections::{
+    info_tile, related_repo_card, render_contributors_section, render_third_party_libraries_section,
+};
 
 pub fn render_about(state: &AltairState, view: Entity<AltairApp>, cx: &App) -> AnyElement {
     let primary = cx.theme().primary;
@@ -109,15 +111,7 @@ pub fn render_about(state: &AltairState, view: Entity<AltairApp>, cx: &App) -> A
                                         ),
                                 ),
                         )
-                        .child(render_self_update_actions(
-                            state,
-                            &state.self_update,
-                            channel,
-                            state.pending_self_update_after_queue,
-                            state.active_queue_count(),
-                            &view,
-                            cx,
-                        )),
+                        .child(render_self_update_actions(state, channel, &view, cx)),
                 )
                 .when_some(
                     match &state.self_update {
@@ -377,7 +371,7 @@ pub fn render_about(state: &AltairState, view: Entity<AltairApp>, cx: &App) -> A
                                     div()
                                         .text_xs()
                                         .text_color(cx.theme().muted_foreground)
-                                        .child(state.t("about-sha-verified")),
+                                        .child(state.t("about-sha256-verified")),
                                 ),
                         ),
                 )
@@ -502,13 +496,18 @@ pub fn render_about(state: &AltairState, view: Entity<AltairApp>, cx: &App) -> A
                 ),
         )
         // Expandable Release Changelog Section
-        .child(
+        .child({
+            let unread_changelog = state.has_unread_changelog();
             div()
                 .p_4()
                 .rounded(px(14.0))
                 .bg(cx.theme().popover)
                 .border_1()
-                .border_color(border)
+                .border_color(if unread_changelog {
+                    primary.opacity(0.65)
+                } else {
+                    border
+                })
                 .child(
                     v_flex()
                         .gap_3()
@@ -524,10 +523,11 @@ pub fn render_about(state: &AltairState, view: Entity<AltairApp>, cx: &App) -> A
                                     v_toggle_chg.update(cx, |app, cx| {
                                         app.state.about_changelog_expanded =
                                             !app.state.about_changelog_expanded;
-                                        if app.state.about_changelog_expanded
-                                            && app.state.remote_changelog.is_none()
-                                        {
-                                            app.refresh_remote_changelog(cx);
+                                        if app.state.about_changelog_expanded {
+                                            app.mark_current_changelog_read(cx);
+                                            if app.state.remote_changelog.is_none() {
+                                                app.refresh_remote_changelog(cx);
+                                            }
                                         }
                                         cx.notify();
                                     });
@@ -553,6 +553,23 @@ pub fn render_about(state: &AltairState, view: Entity<AltairApp>, cx: &App) -> A
                                                         .text_color(cx.theme().foreground)
                                                         .child(state.t("about-changelog-heading")),
                                                 )
+                                                .when(unread_changelog, |b| {
+                                                    b.child(
+                                                        div()
+                                                            .px_1p5()
+                                                            .py(px(2.0))
+                                                            .rounded_full()
+                                                            .bg(primary)
+                                                            .text_color(Hsla::from(rgb(0xFF_FF_FF)))
+                                                            .text_xs()
+                                                            .font_bold()
+                                                            .line_height(relative(1.0))
+                                                            .child(concat!(
+                                                                "NEW • v",
+                                                                env!("CARGO_PKG_VERSION")
+                                                            )),
+                                                    )
+                                                })
                                                 .child(badge_pill(
                                                     &state.tf(
                                                         "about-releases-count",
@@ -655,7 +672,7 @@ pub fn render_about(state: &AltairState, view: Entity<AltairApp>, cx: &App) -> A
                                                         .outline()
                                                         .xsmall()
                                                         .icon(IconName::ExternalLink)
-                                                        .label(state.t("about-gh-release"))
+                                                        .label(state.t("about-github-release"))
                                                         .on_click({
                                                             let ver = sec.version.clone();
                                                             move |_, _, cx| {
@@ -668,6 +685,8 @@ pub fn render_about(state: &AltairState, view: Entity<AltairApp>, cx: &App) -> A
                                             )
                                             .children(sec.groups.into_iter().map(|grp| {
                                                 let grp_color = match grp.title.as_str() {
+                                                    "Highlights" => cx.theme().accent,
+                                                    "Contributors" => cx.theme().success,
                                                     "Added" => cx.theme().success,
                                                     "Fixed" => cx.theme().accent,
                                                     "Removed" => cx.theme().warning,
@@ -700,9 +719,10 @@ pub fn render_about(state: &AltairState, view: Entity<AltairApp>, cx: &App) -> A
 
                             this.child(release_list)
                         }),
-                ),
-        )
-        // Expandable Third-Party Libraries & SDKs Panel
+                )
+        })
+        // Community Contributors Panel
+        .child(render_contributors_section(state, view.clone(), border, cx))
         // Expandable Third-Party Libraries & SDKs Panel
         .child(render_third_party_libraries_section(state, view.clone(), border, cx));
 
