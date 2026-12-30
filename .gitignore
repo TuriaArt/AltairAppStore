@@ -24,3 +24,6 @@ desktop.ini
 Docs/
 Docs/altair_app_store_product_engineering_plan.md
 **/altair_app_store_product_engineering_plan.md
+
+# Local build artifacts
+build/
