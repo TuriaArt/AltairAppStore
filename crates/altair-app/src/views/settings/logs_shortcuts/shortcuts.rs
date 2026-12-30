@@ -198,7 +198,7 @@ pub(in crate::views::settings) fn render_shortcuts_tab(
                                     app.state.capturing_shortcut = None;
                                     app.state.save_settings();
                                     app.audit_setting_change(
-                                        &"Keyboard Shortcuts",
+                                        "Keyboard Shortcuts",
                                         "Reset to Defaults",
                                     );
                                     cx.notify();

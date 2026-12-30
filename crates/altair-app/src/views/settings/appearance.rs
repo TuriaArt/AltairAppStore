@@ -135,7 +135,7 @@ pub(super) fn render_appearance_tab(
                                     &chip_label,
                                     active,
                                     is_local.then_some(IconName::Palette),
-                                    Some(&hint),
+                                    Some(hint),
                                     cx,
                                     move |window, cx| {
                                         let n = name.clone();
