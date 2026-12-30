@@ -122,7 +122,7 @@ pub fn render_settings(
                         ("Language & Region", "locale fluent language translation", SettingsTab::General),
                         ("Theme & Accent", "dark light accent color backdrop font density", SettingsTab::Appearance),
                         ("Update Schedule & Edge", "auto update schedule edge quiet hours battery metered", SettingsTab::UpdatesGuards),
-                        ("Package Sources", "winget scoop chocolatey msstore npm pipx uv cargo dotnet bun pip vcpkg github pat token", SettingsTab::PackagesHooks),
+                        (state.t("detail-tab-sources"), "winget scoop chocolatey msstore npm pipx uv cargo dotnet bun pip vcpkg github pat token", SettingsTab::PackagesHooks),
                         ("Install Defaults", "scope arch portable shortcut interactive hash clean uninstall parallel", SettingsTab::PackagesHooks),
                         ("Drives, Custom Folders & Locations", "drive disk folder path custom location preserve lock backup portable duplicate c d e usb", SettingsTab::PackagesHooks),
                         ("Cache & Storage", "cache limit clear disk usage", SettingsTab::PackagesHooks),
@@ -131,7 +131,7 @@ pub fn render_settings(
                         ("Runtime Paths & Repair", "repair winget pins dependencies git path", SettingsTab::PackagesHooks),
                         ("Activity Logs & Queue", "logs retention audit queue auto clear terminal", SettingsTab::LogsQueue),
                         ("Backups & Gist Sync", "backup schedule toml ubundle gist export import", SettingsTab::Backup),
-                        ("Keyboard Shortcuts", "shortcut hotkey keybind ctrl", SettingsTab::Shortcuts),
+                        (state.t("settings-shortcuts-section"), "shortcut hotkey keybind ctrl", SettingsTab::Shortcuts),
                         ("Self-Update", "altair self update channel", SettingsTab::UpdatesGuards),
                     ];
                     let hits: Vec<(&str, SettingsTab)> = index

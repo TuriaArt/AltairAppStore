@@ -684,7 +684,7 @@ pub fn render_app_detail(
                                                             .outline()
                                                             .small()
                                                             .icon(IconName::Terminal)
-                                                            .label("Copy CLI")
+                                                            .label(state.t("det-copy-cli"))
                                                             .tooltip(format!("Copy `{cmd_str}`"))
                                                             .on_click(move |_, _, cx| {
                                                                 cx.write_to_clipboard(

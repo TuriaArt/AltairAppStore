@@ -399,7 +399,7 @@ pub(super) fn render_detail_options_panel(
                                     )
                                     .children(
                                         [
-                                            ("Global Default", "det-scope-global", None),
+                                            (state.t("det-arch-global"), "det-scope-global", None),
                                             ("User", "det-scope-user", Some(InstallScope::User)),
                                             (
                                                 "Machine",
@@ -473,7 +473,7 @@ pub(super) fn render_detail_options_panel(
                                     )
                                     .children(
                                         [
-                                            ("Global Default", "det-arch-global", None),
+                                            (state.t("det-arch-global"), "det-arch-global", None),
                                             ("x64", "det-arch-x64", Some(TargetArch::X64)),
                                             ("arm64", "det-arch-arm64", Some(TargetArch::Arm64)),
                                         ]
@@ -848,7 +848,7 @@ pub(super) fn render_detail_options_panel(
                                             )
                                             .children(
                                                 [
-                                                    ("Global Default", None),
+                                                    (state.t("det-arch-global"), None),
                                                     ("Always Preserve", Some(true)),
                                                     ("Clean Overwrite", Some(false)),
                                                 ]
@@ -893,7 +893,7 @@ pub(super) fn render_detail_options_panel(
                                             )
                                             .children(
                                                 [
-                                                    ("Global Default", None),
+                                                    (state.t("det-arch-global"), None),
                                                     (
                                                         "Off",
                                                         Some(

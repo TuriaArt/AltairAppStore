@@ -133,7 +133,7 @@ pub(super) fn render_updates_guards_tab(
                                         app.state.settings.auto_update_on_detection =
                                             mode == UpdateMode::SilentAuto;
                                         app.state.save_settings();
-                                        app.audit_setting_change("Update Policy", &al);
+                                        app.audit_setting_change(state.t("settings-update-policy-label"), &al);
                                         if mode == UpdateMode::SilentAuto {
                                             app.maybe_apply_auto_update_policy(cx);
                                         }
@@ -184,7 +184,7 @@ pub(super) fn render_updates_guards_tab(
                                                 altair_pm::sync_background_scheduler(true, sched);
                                         }
                                         app.audit_setting_change(
-                                            "Check Schedule",
+                                            state.t("settings-check-schedule-label"),
                                             sched.display_label(),
                                         );
                                         cx.notify();
@@ -241,7 +241,7 @@ pub(super) fn render_updates_guards_tab(
                                         app.state.settings.self_update_mode = mode;
                                         app.state.save_settings();
                                         app.audit_setting_change(
-                                            "Altair Self-Update",
+                                            state.t("settings-self-update-label"),
                                             mode.display_label(),
                                         );
                                         cx.notify();

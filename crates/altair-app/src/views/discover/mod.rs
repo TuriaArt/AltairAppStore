@@ -240,7 +240,7 @@ pub fn render_discover(
                                             altair_core::FluentValue::from(pending_updates as i64),
                                         )],
                                     ))
-                                    .tooltip("Jump to Updates & Auto-Update Center")
+                                    .tooltip(state.t("discover-updates-pill-hint"))
                                     .on_click(move |_, _, cx| {
                                         v_go_upd.update(cx, |app, cx| {
                                             app.navigate(Screen::Updates, cx);
@@ -260,7 +260,7 @@ pub fn render_discover(
                     &state.t("discover-browse-all"),
                     false,
                     Some(IconName::LayoutGrid),
-                    Some("Open full catalog across all categories in Browse"),
+                    Some(&state.t("discover-all-hint")),
                     cx,
                     {
                         let v = view.clone();
@@ -332,7 +332,7 @@ pub fn render_discover(
                                 "discover-install-selected",
                                 &[("count", altair_core::FluentValue::from(count as i64))],
                             ))
-                            .tooltip("Queue silent installs/updates for all checked apps")
+                            .tooltip(state.t("discover-install-selected-hint"))
                             .on_click(move |_, window, cx| {
                                 v_inst.update(cx, |app, cx| {
                                     app.enqueue_selected_catalog_installs(window, cx);
@@ -345,7 +345,7 @@ pub fn render_discover(
                             .xsmall()
                             .icon(IconName::Package)
                             .label(state.t("discover-save-as-pack"))
-                            .tooltip("Open Pack Builder pre-filled with selected apps")
+                            .tooltip(state.t("discover-save-pack-hint"))
                             .on_click(move |_, _, cx| {
                                 v_pack.update(cx, |app, cx| {
                                     app.save_selected_catalog_as_pack(cx);

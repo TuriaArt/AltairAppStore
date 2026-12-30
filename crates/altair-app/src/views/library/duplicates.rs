@@ -67,13 +67,13 @@ pub(super) fn render_duplicates_body(
                                                 .text_sm()
                                                 .font_semibold()
                                                 .text_color(cx.theme().foreground)
-                                                .child("Duplicate Installations Advisor & AppData Safety"),
+                                                .child(state.t("lib-dup-advisor")),
                                         )
                                         .child(
                                             div()
                                                 .text_xs()
                                                 .text_color(cx.theme().muted_foreground)
-                                                .child("Choose which copy of each app to keep and whether shared %APPDATA% / user settings stay untouched when removing unwanted copies."),
+                                                .child(state.t("lib-dup-advisor-desc")),
                                         ),
                                 )
                                 .child(
@@ -83,10 +83,10 @@ pub(super) fn render_duplicates_body(
                                         .items_center()
                                         .child(filter_chip_with_hint(
                                             "dup-mode-preserve",
-                                            "Keep AppData & Settings Intact (Recommended)",
+                                            state.t("lib-dup-preserve"),
                                             preserve,
                                             None,
-                                            Some("Recommended: uninstalls the unwanted program binary only and skips deleting %APPDATA% / %LOCALAPPDATA% user settings needed by your kept copy"),
+                                            Some(&state.t("lib-dup-preserve-hint")),
                                             cx,
                                             move |_, cx| {
                                                 v_keep_data.update(cx, |app, cx| {
@@ -97,10 +97,10 @@ pub(super) fn render_duplicates_body(
                                         ))
                                         .child(filter_chip_with_hint(
                                             "dup-mode-clean",
-                                            "Scan & Review Leftovers After Uninstall",
+                                            state.t("lib-dup-scan"),
                                             !preserve,
                                             None,
-                                            Some("Runs Clean Uninstall leftover scan after non-admin removals, cross-checking the surviving kept copy so shared folders are marked SharedCaution"),
+                                            Some(&state.t("lib-dup-scan-hint")),
                                             cx,
                                             move |_, cx| {
                                                 v_scan_leftovers.update(cx, |app, cx| {
@@ -196,8 +196,8 @@ pub(super) fn render_duplicates_body(
                                     Button::new(SharedString::from(format!("dup-dismiss-{g_idx}")))
                                         .outline()
                                         .small()
-                                        .label("Not Duplicates")
-                                        .tooltip("Dismiss this group for the current session if these are separate apps")
+                                        .label(state.t("lib-not-dupes"))
+                                        .tooltip(state.t("lib-not-dupes-hint"))
                                         .on_click(move |_, _, cx| {
                                             v_dismiss.update(cx, |app, cx| {
                                                 app.dismiss_duplicate_group(&gk_dismiss, cx);
@@ -281,7 +281,7 @@ pub(super) fn render_duplicates_body(
                                                         ))
                                                         .when(is_rec, |row| {
                                                             row.child(badge_pill(
-                                                                "Recommended to Keep",
+                                                                state.t("lib-dup-badge-rec"),
                                                                 cx.theme().success,
                                                                 cx.theme().success.opacity(0.18),
                                                             ))
@@ -309,7 +309,7 @@ pub(super) fn render_duplicates_body(
                                                     .outline()
                                                     .small()
                                                     .label("Details")
-                                                    .tooltip("Inspect this copy's package info, source, and options")
+                                                    .tooltip(state.t("lib-dup-details-hint"))
                                                     .on_click(move |_, _, cx| {
                                                         let inst = app_for_det.clone();
                                                         v_det.update(cx, |this, cx| {
@@ -332,12 +332,12 @@ pub(super) fn render_duplicates_body(
                                                     .label(if active_task.is_some() {
                                                         "Queued"
                                                     } else {
-                                                        "Remove Copy"
+                                                        state.t("lib-dup-remove-copy")
                                                     })
                                                     .tooltip(if group_has_active {
-                                                        "An operation is already queued or running for this duplicate group"
+                                                        state.t("lib-dup-tip-active")
                                                     } else {
-                                                        "Uninstall only this copy while respecting your AppData safety mode above"
+                                                        state.t("lib-dup-tip-remove")
                                                     })
                                                     .on_click(move |_, window, cx| {
                                                         v_rem.update(cx, |app, cx| {
@@ -355,16 +355,16 @@ pub(super) fn render_duplicates_body(
                                                     .disabled(group_has_active)
                                                     .icon(IconName::Check)
                                                     .label(if group_has_active {
-                                                        "In Queue"
+                                                        state.t("det-in-queue")
                                                     } else {
-                                                        "Keep This & Remove Other(s)"
+                                                        state.t("lib-dup-keep-others")
                                                     })
                                                     .tooltip(if group_has_active {
-                                                        "An operation is already queued or running for this duplicate group"
+                                                        state.t("lib-dup-tip-active")
                                                     } else if preserve {
-                                                        "Keep this copy and uninstall the other(s) with AppData & settings intact"
+                                                        state.t("lib-dup-tip-keep-safe")
                                                     } else {
-                                                        "Keep this copy, uninstall the other(s), and review safe leftovers"
+                                                        state.t("lib-dup-tip-keep-review")
                                                     })
                                                     .on_click(move |_, window, cx| {
                                                         v_keep.update(cx, |app, cx| {

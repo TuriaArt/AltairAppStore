@@ -254,7 +254,7 @@ fn render_startup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &Ap
                                     let al = audit_lbl.clone();
                                     v.update(cx, |app, cx| {
                                         app.set_start_minimized(minimized, cx);
-                                        app.audit_setting_change("Startup Mode", &al);
+                                        app.audit_setting_change(state.t("settings-startup-mode"), &al);
                                     });
                                 },
                             )
@@ -438,7 +438,7 @@ fn render_startup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &Ap
                                 v.update(cx, |app, cx| {
                                     app.state.settings.notification_duration_secs = secs;
                                     app.state.save_settings();
-                                    app.audit_setting_change("Toast Duration", &format!("{secs}s"));
+                                    app.audit_setting_change(state.t("settings-toast-duration"), &format!("{secs}s"));
                                     cx.notify();
                                 });
                             },
@@ -484,7 +484,7 @@ fn render_startup_section(app_root: &AltairApp, view: Entity<AltairApp>, cx: &Ap
                                     v.update(cx, |app, cx| {
                                         app.state.settings.status_banner_duration_secs = secs;
                                         app.state.save_settings();
-                                        app.audit_setting_change("Top Banner Timer", &al);
+                                        app.audit_setting_change(state.t("settings-banner-timer"), &al);
                                         app.set_status_banner(banner_msg.clone(), cx);
                                     });
                                 },

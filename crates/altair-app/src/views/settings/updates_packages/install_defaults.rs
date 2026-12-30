@@ -280,7 +280,7 @@ pub(super) fn render_install_defaults_section(
                             move |_, cx| {
                                 v.update(cx, |app, cx| {
                                     app.set_cache_limit_mb(mb, cx);
-                                    app.audit_setting_change("Cache Limit", &format!("{mb} MB"));
+                                    app.audit_setting_change(state.t("settings-cache-limit-label"), &format!("{mb} MB"));
                                 });
                             },
                         )

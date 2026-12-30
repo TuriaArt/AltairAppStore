@@ -231,7 +231,7 @@ pub(super) fn render_appearance_tab(
                         .map(|(lbl, mode)| {
                             let v = view.clone();
                             let hint = if is_custom_active {
-                                "Switch window surface translucency style"
+                                state.t("settings-backdrop-chip-hint")
                             } else {
                                 "Locked to preset — changing forks to local Custom theme"
                             };
@@ -287,7 +287,7 @@ pub(super) fn render_appearance_tab(
                                     v.update(cx, |app, cx| {
                                         app.state.settings.card_density = d;
                                         app.state.save_settings();
-                                        app.audit_setting_change("Card Density", &al);
+                                        app.audit_setting_change(state.t("settings-density-label"), &al);
                                         cx.notify();
                                     });
                                 },
