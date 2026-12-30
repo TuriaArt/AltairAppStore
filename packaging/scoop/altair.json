@@ -6,7 +6,7 @@
   "architecture": {
     "64bit": {
       "url": "https://github.com/dcryptoniun/AltairAppStore/releases/download/v0.7.1/altair-v0.7.1-windows-x64-portable.zip",
-      "hash": "952f90490f9e7b0cebead5266ca4b9fd0f9632b0b2ac93c2734bbc110b1cf11a"
+      "hash": "ac9ff5764d26e0f3185e1794f97b3d328745e9367a6d00118c9a35d770529349"
     }
   },
   "bin": [
