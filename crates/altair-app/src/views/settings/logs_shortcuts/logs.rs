@@ -128,6 +128,7 @@ pub(in crate::views::settings) fn render_logs_queue_tab(
                             .into_iter()
                             .map(|(mins, lbl)| {
                                 let v = view.clone();
+                                let audit_lbl = lbl.clone();
                                 filter_chip_with_hint(
                                     &format!("q-autoclr-{mins}"),
                                     &lbl,
@@ -141,7 +142,7 @@ pub(in crate::views::settings) fn render_logs_queue_tab(
                                             app.state.save_settings();
                                             app.audit_setting_change(
                                                 "Queue Auto-Remove Interval",
-                                                &lbl,
+                                                &audit_lbl,
                                             );
                                             cx.notify();
                                         });
