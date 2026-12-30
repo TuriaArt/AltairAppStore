@@ -240,7 +240,7 @@ pub(super) fn render_appearance_tab(
                                 &lbl,
                                 effective_backdrop == mode,
                                 None,
-                                Some(hint),
+                                Some(&hint),
                                 cx,
                                 move |window, cx| {
                                     v.update(cx, |app, cx| app.set_backdrop(mode, window, cx));

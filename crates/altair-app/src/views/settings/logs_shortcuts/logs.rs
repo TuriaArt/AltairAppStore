@@ -141,7 +141,7 @@ pub(in crate::views::settings) fn render_logs_queue_tab(
                                             app.state.save_settings();
                                             app.audit_setting_change(
                                                 "Queue Auto-Remove Interval",
-                                                lbl,
+                                                &lbl,
                                             );
                                             cx.notify();
                                         });
