@@ -30,10 +30,22 @@ pub(super) fn render_apps(app_root: &AltairApp, view: Entity<AltairApp>, cx: &Ap
 
     let v_scope = view.clone();
     let filter_chips = [
-        (DebloatAppFilter::BloatOnly, state.t("debloat-apps-bloatware-candidates")),
-        (DebloatAppFilter::Optional, state.t("debloat-apps-optional-choices")),
-        (DebloatAppFilter::GamingXbox, state.t("debloat-apps-gaming-xbox")),
-        (DebloatAppFilter::Protected, state.t("debloat-apps-protected-system")),
+        (
+            DebloatAppFilter::BloatOnly,
+            state.t("debloat-apps-bloatware-candidates"),
+        ),
+        (
+            DebloatAppFilter::Optional,
+            state.t("debloat-apps-optional-choices"),
+        ),
+        (
+            DebloatAppFilter::GamingXbox,
+            state.t("debloat-apps-gaming-xbox"),
+        ),
+        (
+            DebloatAppFilter::Protected,
+            state.t("debloat-apps-protected-system"),
+        ),
         (DebloatAppFilter::All, state.t("debloat-apps-all-packages")),
     ];
 
@@ -112,32 +124,28 @@ pub(super) fn render_apps(app_root: &AltairApp, view: Entity<AltairApp>, cx: &Ap
         .collect();
 
     if filtered.is_empty() {
-        return v_flex()
-            .w_full()
-            .gap_3()
-            .child(toolbar)
-            .child(
-                EmptyState::new(
-                    "deb-apps-none",
-                    IconName::CircleCheck,
-                    if q.is_empty() {
-                        state.t("debloat-apps-nothing-in-this-category")
-                    } else {
-                        state.t("debloat-apps-no-matching-packages")
-                    },
-                    if scan.appx_apps.is_empty() {
-                        state.t("debloat-apps-appx-enumeration-returned-no")
-                    } else if !q.is_empty() {
-                        state.t("debloat-apps-try-clearing-your-search")
-                    } else {
-                        state.t("debloat-apps-no-installed-packages-match")
-                    },
-                )
-                .tone(EmptyStateTone::Success)
-                .variant(EmptyStateVariant::Compact)
-                .reduced_motion(app_root.state.effective_reduced_motion())
-                .render(cx),
-            );
+        return v_flex().w_full().gap_3().child(toolbar).child(
+            EmptyState::new(
+                "deb-apps-none",
+                IconName::CircleCheck,
+                if q.is_empty() {
+                    state.t("debloat-apps-nothing-in-this-category")
+                } else {
+                    state.t("debloat-apps-no-matching-packages")
+                },
+                if scan.appx_apps.is_empty() {
+                    state.t("debloat-apps-appx-enumeration-returned-no")
+                } else if !q.is_empty() {
+                    state.t("debloat-apps-try-clearing-your-search")
+                } else {
+                    state.t("debloat-apps-no-installed-packages-match")
+                },
+            )
+            .tone(EmptyStateTone::Success)
+            .variant(EmptyStateVariant::Compact)
+            .reduced_motion(app_root.state.effective_reduced_motion())
+            .render(cx),
+        );
     }
 
     let rows =

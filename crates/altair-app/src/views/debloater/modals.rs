@@ -125,18 +125,15 @@ pub(super) fn render_preview_modal(
                                             .child(state.t("debloat-modal-advisories")),
                                     ),
                             )
-                            .child(
-                                h_flex()
-                                    .gap_1p5()
-                                    .flex_wrap()
-                                    .children(plan.warnings.iter().map(|w| {
-                                        badge_pill(
-                                            w.label(),
-                                            rgb(0xD9_77_06).into(),
-                                            Hsla::from(rgb(0xD9_77_06)).opacity(0.14),
-                                        )
-                                    })),
-                            ),
+                            .child(h_flex().gap_1p5().flex_wrap().children(
+                                plan.warnings.iter().map(|w| {
+                                    badge_pill(
+                                        w.label(),
+                                        rgb(0xD9_77_06).into(),
+                                        Hsla::from(rgb(0xD9_77_06)).opacity(0.14),
+                                    )
+                                }),
+                            )),
                     )
                 })
                 .child(
@@ -183,7 +180,10 @@ pub(super) fn render_preview_modal(
                                     div()
                                         .text_xs()
                                         .text_color(cx.theme().muted_foreground)
-                                        .child(format!("{}  |  {}  →  {}", d.target, d.before, d.after)),
+                                        .child(format!(
+                                            "{}  |  {}  →  {}",
+                                            d.target, d.before, d.after
+                                        )),
                                 )
                         }))
                         .when(plan.diffs.is_empty(), |this| {
@@ -210,7 +210,10 @@ pub(super) fn render_preview_modal(
                                     .text_xs()
                                     .font_semibold()
                                     .text_color(cx.theme().muted_foreground)
-                                    .child(format!("Skipped {} item(s) for safety/compatibility:", plan.skipped.len())),
+                                    .child(format!(
+                                        "Skipped {} item(s) for safety/compatibility:",
+                                        plan.skipped.len()
+                                    )),
                             )
                             .child(
                                 v_flex()
@@ -237,7 +240,11 @@ pub(super) fn render_preview_modal(
                             .bg(cx.theme().primary.opacity(0.08))
                             .border_1()
                             .border_color(cx.theme().primary.opacity(0.28))
-                            .child(Icon::new(IconName::Info).xsmall().text_color(cx.theme().primary))
+                            .child(
+                                Icon::new(IconName::Info)
+                                    .xsmall()
+                                    .text_color(cx.theme().primary),
+                            )
                             .child(
                                 div()
                                     .text_xs()
@@ -258,12 +265,15 @@ pub(super) fn render_preview_modal(
                                 h_flex()
                                     .gap_2()
                                     .items_center()
-                                    .child(Icon::new(IconName::ShieldCheck).small().text_color(rgb(0x16_A3_4A)))
                                     .child(
-                                        div()
-                                            .text_xs()
-                                            .text_color(cx.theme().foreground)
-                                            .child(state.t("debloat-modal-create-windows-system-restore")),
+                                        Icon::new(IconName::ShieldCheck)
+                                            .small()
+                                            .text_color(rgb(0x16_A3_4A)),
+                                    )
+                                    .child(
+                                        div().text_xs().text_color(cx.theme().foreground).child(
+                                            state.t("debloat-modal-create-windows-system-restore"),
+                                        ),
                                     ),
                             )
                             .child(
@@ -295,12 +305,15 @@ pub(super) fn render_preview_modal(
                                 h_flex()
                                     .gap_2()
                                     .items_center()
-                                    .child(Icon::new(IconName::TriangleAlert).small().text_color(cx.theme().danger))
                                     .child(
-                                        div()
-                                            .text_xs()
-                                            .text_color(cx.theme().foreground)
-                                            .child(state.t("debloat-modal-includes-advanced-all-users")),
+                                        Icon::new(IconName::TriangleAlert)
+                                            .small()
+                                            .text_color(cx.theme().danger),
+                                    )
+                                    .child(
+                                        div().text_xs().text_color(cx.theme().foreground).child(
+                                            state.t("debloat-modal-includes-advanced-all-users"),
+                                        ),
                                     ),
                             )
                             .child(

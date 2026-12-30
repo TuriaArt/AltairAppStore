@@ -55,22 +55,18 @@ pub(super) fn render_snapshots(app_root: &AltairApp, view: Entity<AltairApp>, cx
         );
 
     if deb.snapshots.is_empty() {
-        return v_flex()
-            .w_full()
-            .gap_3()
-            .child(header_actions)
-            .child(
-                EmptyState::new(
-                    "deb-snap-empty",
-                    IconName::RotateCcw,
-                    state.t("debloat-snap-no-debloat-snapshots-yet"),
-                    state.t("debloat-snap-as-soon-as-you"),
-                )
-                .tone(EmptyStateTone::Neutral)
-                .variant(EmptyStateVariant::Compact)
-                .reduced_motion(app_root.state.effective_reduced_motion())
-                .render(cx),
-            );
+        return v_flex().w_full().gap_3().child(header_actions).child(
+            EmptyState::new(
+                "deb-snap-empty",
+                IconName::RotateCcw,
+                state.t("debloat-snap-no-debloat-snapshots-yet"),
+                state.t("debloat-snap-as-soon-as-you"),
+            )
+            .tone(EmptyStateTone::Neutral)
+            .variant(EmptyStateVariant::Compact)
+            .reduced_motion(app_root.state.effective_reduced_motion())
+            .render(cx),
+        );
     }
 
     let list = v_flex()

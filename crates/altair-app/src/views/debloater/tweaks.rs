@@ -34,10 +34,19 @@ pub(super) fn render_tweaks_tab(
     };
 
     let risk_chips = [
-        (DebloatRiskFilter::All, state.t("debloat-tweak-all-risk-tiers")),
+        (
+            DebloatRiskFilter::All,
+            state.t("debloat-tweak-all-risk-tiers"),
+        ),
         (DebloatRiskFilter::Safe, "Safe"),
-        (DebloatRiskFilter::Moderate, state.t("debloat-tweak-moderate")),
-        (DebloatRiskFilter::Advanced, state.t("debloat-tweak-advanced")),
+        (
+            DebloatRiskFilter::Moderate,
+            state.t("debloat-tweak-moderate"),
+        ),
+        (
+            DebloatRiskFilter::Advanced,
+            state.t("debloat-tweak-advanced"),
+        ),
     ];
 
     let toolbar = h_flex()

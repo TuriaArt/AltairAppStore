@@ -139,7 +139,10 @@ pub(in crate::views::settings) fn render_logs_queue_tab(
                                         v.update(cx, |app, cx| {
                                             app.state.settings.queue_auto_clear_minutes = mins;
                                             app.state.save_settings();
-                                            app.audit_setting_change("Queue Auto-Remove Interval", lbl);
+                                            app.audit_setting_change(
+                                                "Queue Auto-Remove Interval",
+                                                lbl,
+                                            );
                                             cx.notify();
                                         });
                                     },
@@ -309,7 +312,8 @@ pub(in crate::views::settings) fn render_logs_queue_tab(
                                 .label(state.t("settings-btn-export-audit"))
                                 .tooltip(state.t("settings-btn-export-audit-hint"))
                                 .on_click(move |_, window, cx| {
-                                    v_exp_logs.update(cx, |app, cx| app.export_audit_logs(window, cx));
+                                    v_exp_logs
+                                        .update(cx, |app, cx| app.export_audit_logs(window, cx));
                                 }),
                         )
                         .child(

@@ -47,32 +47,31 @@ pub(super) fn render_overview(app_root: &AltairApp, view: Entity<AltairApp>, cx:
         cx.theme().primary
     };
 
-    let metric_card =
-        |id: &'static str, title: String, val: String, sub: String, tint: Hsla| {
-            v_flex()
-                .id(id)
-                .flex_1()
-                .min_w(px(160.0))
-                .gap_1()
-                .p_3p5()
-                .rounded(px(12.0))
-                .bg(cx.theme().secondary.opacity(0.45))
-                .border_1()
-                .border_color(cx.theme().border)
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(cx.theme().muted_foreground)
-                        .child(title),
-                )
-                .child(div().text_2xl().font_bold().text_color(tint).child(val))
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(cx.theme().muted_foreground)
-                        .child(sub),
-                )
-        };
+    let metric_card = |id: &'static str, title: String, val: String, sub: String, tint: Hsla| {
+        v_flex()
+            .id(id)
+            .flex_1()
+            .min_w(px(160.0))
+            .gap_1()
+            .p_3p5()
+            .rounded(px(12.0))
+            .bg(cx.theme().secondary.opacity(0.45))
+            .border_1()
+            .border_color(cx.theme().border)
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(title),
+            )
+            .child(div().text_2xl().font_bold().text_color(tint).child(val))
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(sub),
+            )
+    };
 
     let score_row = h_flex()
         .w_full()
@@ -135,7 +134,11 @@ pub(super) fn render_overview(app_root: &AltairApp, view: Entity<AltairApp>, cx:
                 h_flex()
                     .gap_2()
                     .items_center()
-                    .child(Icon::new(IconName::TriangleAlert).small().text_color(rgb(0xD9_77_06)))
+                    .child(
+                        Icon::new(IconName::TriangleAlert)
+                            .small()
+                            .text_color(rgb(0xD9_77_06)),
+                    )
                     .child(
                         v_flex()
                             .gap_0p5()
@@ -144,7 +147,9 @@ pub(super) fn render_overview(app_root: &AltairApp, view: Entity<AltairApp>, cx:
                                     .text_sm()
                                     .font_semibold()
                                     .text_color(cx.theme().foreground)
-                                    .child(format!("{count} setting(s) drifted after a Windows Update")),
+                                    .child(format!(
+                                        "{count} setting(s) drifted after a Windows Update"
+                                    )),
                             )
                             .child(
                                 div()
