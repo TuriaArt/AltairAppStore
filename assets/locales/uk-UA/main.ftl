@@ -1697,3 +1697,9 @@ lib-update-from-to = Update from v{ $from } to v{ $to } via { $source }
 # --- Follow-up keys discovered while merging (incl. upstream reference without a dictionary entry) ---
 cleaner-cleaning = Cleaning...
 lib-menu-hide-folder = Hide / Ignore Detected Folder
+
+# --- New upstream v0.7.1 CLI cards (Shortcuts tab) ---
+settings-cli-list-title = List Installed Apps
+settings-cli-list-desc = Inspect installed apps filtered by updates/source with optional JSON output
+settings-cli-favorites-title = Favorites & Export
+settings-cli-favorites-desc = Print starred favorites or export them to a reusable TOML file

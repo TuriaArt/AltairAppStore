@@ -178,6 +178,7 @@ pub(in crate::views::settings) fn render_shortcuts_tab(
                     ShortcutAction::NavigateBack,
                     &s.shortcuts.navigate_back,
                     state.capturing_shortcut,
+                    state,
                     view.clone(),
                     cx,
                 ))
@@ -305,15 +306,15 @@ fn render_headless_cli_card(app_root: &AltairApp, view: Entity<AltairApp>, cx: &
         ),
         (
             "cli-list",
-            "List Installed Apps",
+            state.t("settings-cli-list-title"),
             "altair list --updates --json",
-            "Inspect installed apps filtered by updates/source with optional JSON output",
+            state.t("settings-cli-list-desc"),
         ),
         (
             "cli-favorites",
-            "Favorites & Export",
+            state.t("settings-cli-favorites-title"),
             "altair favorites --export favorites.toml",
-            "Print starred favorites or export them to a reusable TOML file",
+            state.t("settings-cli-favorites-desc"),
         ),
         (
             "cli-sync",
