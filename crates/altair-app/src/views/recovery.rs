@@ -100,7 +100,7 @@ pub fn render_recovery(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) 
                                 .loading(state.loading_restore_points)
                                 .disabled(state.loading_restore_points)
                                 .label(if is_elevated {
-                                    "Refresh"
+                                    state.t("sc-hud-refresh")
                                 } else {
                                     state.t("rec-refresh-admin")
                                 })

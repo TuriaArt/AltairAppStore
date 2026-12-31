@@ -1159,7 +1159,9 @@ pub fn render_updates(
                                                 .text_xs()
                                                 .font_semibold()
                                                 .text_color(cx.theme().foreground)
-                                                .child(state.tf("upd-health-title", &[("count", altair_core::FluentValue::from( as i64))])),
+                                                .child(state.tf("upd-health-title", &[("count", altair_core::FluentValue::from(
+                                                    checked_entries.len() as i64,
+                                                ))])),
                                         )
                                         .child(badge_pill(
                                             &status_text,
