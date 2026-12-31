@@ -68,10 +68,7 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
         .gap_3()
         .w_full()
         .when(state.scanning_inventory, |this| {
-            this.child(loading_banner(
-                &state.t("lib-scan-banner"),
-                cx,
-            ))
+            this.child(loading_banner(&state.t("lib-scan-banner"), cx))
         })
         .child(
             h_flex()
@@ -94,7 +91,23 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                 .text_xs()
                                 .text_color(cx.theme().muted_foreground)
                                 .child(if is_ignore_view {
-                                    state.tf("lib-managed-note", &[("ignored", altair_core::FluentValue::from(state.settings.ignored_packages.len() as i64)), ("skipped", altair_core::FluentValue::from(state.settings.skipped_versions.len() as i64))])
+                                    state.tf(
+                                        "lib-managed-note",
+                                        &[
+                                            (
+                                                "ignored",
+                                                altair_core::FluentValue::from(
+                                                    state.settings.ignored_packages.len() as i64,
+                                                ),
+                                            ),
+                                            (
+                                                "skipped",
+                                                altair_core::FluentValue::from(
+                                                    state.settings.skipped_versions.len() as i64,
+                                                ),
+                                            ),
+                                        ],
+                                    )
                                 } else {
                                     format!(
                                         "{}{}",
@@ -118,7 +131,13 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                         state
                                             .last_refresh_at
                                             .as_deref()
-                                            .map(|t| state.tf("lib-last-refreshed-suffix", &[("time", altair_core::FluentValue::from(t.to_string()))]))
+                                            .map(|t| state.tf(
+                                                "lib-last-refreshed-suffix",
+                                                &[(
+                                                    "time",
+                                                    altair_core::FluentValue::from(t.to_string())
+                                                )]
+                                            ))
                                             .unwrap_or_default()
                                     )
                                 }),
@@ -201,9 +220,15 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                             let lbl = if open {
                                 state.t("lib-hide-external")
                             } else if upd_count > 0 {
-                                state.tf("lib-external-sources-up", &[("count", altair_core::FluentValue::from(upd_count as i64))])
+                                state.tf(
+                                    "lib-external-sources-up",
+                                    &[("count", altair_core::FluentValue::from(upd_count as i64))],
+                                )
                             } else if total > 0 {
-                                state.tf("lib-external-sources-total", &[("count", altair_core::FluentValue::from(total as i64))])
+                                state.tf(
+                                    "lib-external-sources-total",
+                                    &[("count", altair_core::FluentValue::from(total as i64))],
+                                )
                             } else {
                                 state.t("lib-external-sources")
                             };
@@ -350,73 +375,90 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                             view.clone(),
                             cx,
                         ))
-                        .when(!is_ignore_view && state.library_filter != LibraryFilter::Duplicates, |this| {
-                            this.child(div().w(px(1.0)).h(px(18.0)).bg(cx.theme().border))
-                                .children(
-                                    [
-                                        (LibrarySort::NameAsc, state.t("footprint-sort-name")),
-                                        (LibrarySort::SizeDesc, state.t("footprint-sort-size-desc")),
-                                        (LibrarySort::SizeAsc, state.t("footprint-sort-size-asc")),
-                                        (LibrarySort::CacheDesc, state.t("footprint-sort-cache-desc")),
-                                    ]
-                                    .into_iter()
-                                    .map(|(sort_mode, lbl)| {
-                                        let v_sort = view.clone();
-                                        filter_chip_with_hint(
-                                            &format!("lib-sort-{sort_mode:?}"),
-                                            &lbl,
-                                            state.library_sort == sort_mode,
-                                            None,
-                                            Some(&state.t("lib-sort-library-apps")),
-                                            cx,
-                                            move |_, cx| {
-                                                v_sort.update(cx, |app, cx| {
-                                                    app.state.library_sort = sort_mode;
-                                                    cx.notify();
-                                                });
+                        .when(
+                            !is_ignore_view && state.library_filter != LibraryFilter::Duplicates,
+                            |this| {
+                                this.child(div().w(px(1.0)).h(px(18.0)).bg(cx.theme().border))
+                                    .children(
+                                        [
+                                            (LibrarySort::NameAsc, state.t("footprint-sort-name")),
+                                            (
+                                                LibrarySort::SizeDesc,
+                                                state.t("footprint-sort-size-desc"),
+                                            ),
+                                            (
+                                                LibrarySort::SizeAsc,
+                                                state.t("footprint-sort-size-asc"),
+                                            ),
+                                            (
+                                                LibrarySort::CacheDesc,
+                                                state.t("footprint-sort-cache-desc"),
+                                            ),
+                                        ]
+                                        .into_iter()
+                                        .map(
+                                            |(sort_mode, lbl)| {
+                                                let v_sort = view.clone();
+                                                filter_chip_with_hint(
+                                                    &format!("lib-sort-{sort_mode:?}"),
+                                                    &lbl,
+                                                    state.library_sort == sort_mode,
+                                                    None,
+                                                    Some(&state.t("lib-sort-library-apps")),
+                                                    cx,
+                                                    move |_, cx| {
+                                                        v_sort.update(cx, |app, cx| {
+                                                            app.state.library_sort = sort_mode;
+                                                            cx.notify();
+                                                        });
+                                                    },
+                                                )
                                             },
-                                        )
-                                    }),
-                                )
-                                .child(div().w(px(1.0)).h(px(18.0)).bg(cx.theme().border))
-                                .children(
-                                    [
-                                        (
-                                            SourceScopeFilter::All,
-                                            state.t("lib-scope-all"),
-                                            state.t("lib-scope-all-hint"),
                                         ),
-                                        (
-                                            SourceScopeFilter::Desktop,
-                                            state.t("lib-scope-desktop"),
-                                            state.t("lib-scope-desktop-hint"),
-                                        ),
-                                        (
-                                            SourceScopeFilter::DevTools,
-                                            state.t("lib-scope-devtools"),
-                                            state.t("lib-scope-devtools-hint"),
-                                        ),
-                                    ]
-                                    .into_iter()
-                                    .map(|(scope_f, lbl, hint)| {
-                                        let v_sc = view.clone();
-                                        filter_chip_with_hint(
-                                            &format!("lib-scope-{scope_f:?}"),
-                                            &lbl,
-                                            state.library_scope_filter == scope_f,
-                                            None,
-                                            Some(&hint),
-                                            cx,
-                                            move |_, cx| {
-                                                v_sc.update(cx, |app, cx| {
-                                                    app.state.library_scope_filter = scope_f;
-                                                    cx.notify();
-                                                });
+                                    )
+                                    .child(div().w(px(1.0)).h(px(18.0)).bg(cx.theme().border))
+                                    .children(
+                                        [
+                                            (
+                                                SourceScopeFilter::All,
+                                                state.t("lib-scope-all"),
+                                                state.t("lib-scope-all-hint"),
+                                            ),
+                                            (
+                                                SourceScopeFilter::Desktop,
+                                                state.t("lib-scope-desktop"),
+                                                state.t("lib-scope-desktop-hint"),
+                                            ),
+                                            (
+                                                SourceScopeFilter::DevTools,
+                                                state.t("lib-scope-devtools"),
+                                                state.t("lib-scope-devtools-hint"),
+                                            ),
+                                        ]
+                                        .into_iter()
+                                        .map(
+                                            |(scope_f, lbl, hint)| {
+                                                let v_sc = view.clone();
+                                                filter_chip_with_hint(
+                                                    &format!("lib-scope-{scope_f:?}"),
+                                                    &lbl,
+                                                    state.library_scope_filter == scope_f,
+                                                    None,
+                                                    Some(&hint),
+                                                    cx,
+                                                    move |_, cx| {
+                                                        v_sc.update(cx, |app, cx| {
+                                                            app.state.library_scope_filter =
+                                                                scope_f;
+                                                            cx.notify();
+                                                        });
+                                                    },
+                                                )
                                             },
-                                        )
-                                    }),
-                                )
-                        })
+                                        ),
+                                    )
+                            },
+                        )
                         .when(
                             !is_ignore_view && state.library_filter != LibraryFilter::Duplicates,
                             |this| {
@@ -483,132 +525,141 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                             },
                         ),
                 )
-                .when(!is_ignore_view && !state.selected_library_ids.is_empty(), |this| {
-                    let count = state.selected_library_ids.len();
-                    let v_clr = view.clone();
-                    let v_bupd = view.clone();
-                    let v_bexp = view.clone();
-                    let v_bexp_wg = view.clone();
-                    let v_bexp_ps1 = view.clone();
-                    let v_bign = view.clone();
-                    let v_buninst = view.clone();
-                    this.child(animate_pop_in(
-                        "lib-sel-bar-anim",
-                        state.effective_reduced_motion(),
-                        h_flex()
-                            .gap_1p5()
-                            .flex_wrap()
-                            .items_center()
-                            .child(badge_pill(
-                                &state.tf(
-                                    "lib-count-selected",
-                                    &[("count", altair_core::FluentValue::from(count as i64))],
+                .when(
+                    !is_ignore_view && !state.selected_library_ids.is_empty(),
+                    |this| {
+                        let count = state.selected_library_ids.len();
+                        let v_clr = view.clone();
+                        let v_bupd = view.clone();
+                        let v_bexp = view.clone();
+                        let v_bexp_wg = view.clone();
+                        let v_bexp_ps1 = view.clone();
+                        let v_bign = view.clone();
+                        let v_buninst = view.clone();
+                        this.child(animate_pop_in(
+                            "lib-sel-bar-anim",
+                            state.effective_reduced_motion(),
+                            h_flex()
+                                .gap_1p5()
+                                .flex_wrap()
+                                .items_center()
+                                .child(badge_pill(
+                                    &state.tf(
+                                        "lib-count-selected",
+                                        &[("count", altair_core::FluentValue::from(count as i64))],
+                                    ),
+                                    cx.theme().primary,
+                                    cx.theme().primary.opacity(0.16),
+                                ))
+                                .child(
+                                    Button::new("lib-sel-upd")
+                                        .primary()
+                                        .xsmall()
+                                        .label(state.t("lib-update-sel"))
+                                        .tooltip(state.t("lib-update-sel-hint"))
+                                        .on_click(move |_, window, cx| {
+                                            v_bupd.update(cx, |app, cx| {
+                                                app.enqueue_selected_updates(window, cx)
+                                            });
+                                        }),
+                                )
+                                .child(
+                                    Button::new("lib-sel-export")
+                                        .outline()
+                                        .xsmall()
+                                        .label(state.t("lib-export-sel"))
+                                        .tooltip(state.t("lib-export-sel-hint"))
+                                        .on_click(move |_, window, cx| {
+                                            v_bexp.update(cx, |app, cx| {
+                                                app.export_pc_bundle(true, window, cx)
+                                            });
+                                        }),
+                                )
+                                .child(
+                                    Button::new("lib-sel-wg")
+                                        .outline()
+                                        .small()
+                                        .label(state.t("lib-wgjson"))
+                                        .tooltip(state.t("lib-export-wgjson-hint"))
+                                        .on_click(move |_, window, cx| {
+                                            v_bexp_wg.update(cx, |app, cx| {
+                                                app.export_winget_json(true, window, cx)
+                                            });
+                                        }),
+                                )
+                                .child(
+                                    Button::new("lib-sel-ps1")
+                                        .outline()
+                                        .small()
+                                        .label(state.t("lib-ps1"))
+                                        .tooltip(state.t("lib-export-ps-hint"))
+                                        .on_click(move |_, window, cx| {
+                                            v_bexp_ps1.update(cx, |app, cx| {
+                                                app.export_powershell_script(true, window, cx)
+                                            });
+                                        }),
+                                )
+                                .child(
+                                    Button::new("lib-sel-ign")
+                                        .outline()
+                                        .small()
+                                        .label(state.t("lib-ignore-sel"))
+                                        .tooltip(state.t("lib-ignore-sel-hint"))
+                                        .on_click(move |_, _window, cx| {
+                                            v_bign.update(cx, |app, cx| {
+                                                app.ignore_selected_library(cx)
+                                            });
+                                        }),
+                                )
+                                .child(
+                                    Button::new("lib-sel-uninst")
+                                        .danger()
+                                        .outline()
+                                        .small()
+                                        .label(state.t("lib-uninstall-sel"))
+                                        .tooltip(state.t("lib-uninstall-sel-hint"))
+                                        .on_click(move |_, window, cx| {
+                                            v_buninst.update(cx, |app, cx| {
+                                                app.enqueue_selected_uninstalls(window, cx)
+                                            });
+                                        }),
+                                )
+                                .child({
+                                    let v_deep_sel = view.clone();
+                                    Button::new("lib-sel-deep-uninst")
+                                        .danger()
+                                        .small()
+                                        .icon(IconName::TriangleAlert)
+                                        .label(state.tf(
+                                            "lib-deep-uninstall-count",
+                                            &[(
+                                                "count",
+                                                altair_core::FluentValue::from(count as i64),
+                                            )],
+                                        ))
+                                        .tooltip(state.t("lib-open-pre-uninstall-wizard-with"))
+                                        .on_click(move |_, _, cx| {
+                                            v_deep_sel.update(cx, |app, cx| {
+                                                app.open_deep_uninstall_for_selected(cx)
+                                            });
+                                        })
+                                })
+                                .child(
+                                    Button::new("lib-sel-clear")
+                                        .outline()
+                                        .small()
+                                        .label(state.t("settings-btn-clear-path"))
+                                        .tooltip(state.t("lib-clear-sel-hint"))
+                                        .on_click(move |_, _, cx| {
+                                            v_clr.update(cx, |app, cx| {
+                                                app.state.selected_library_ids.clear();
+                                                cx.notify();
+                                            });
+                                        }),
                                 ),
-                                cx.theme().primary,
-                                cx.theme().primary.opacity(0.16),
-                            ))
-                            .child(
-                                Button::new("lib-sel-upd")
-                                    .primary()
-                                    .xsmall()
-                                    .label(state.t("lib-update-sel"))
-                                    .tooltip(state.t("lib-update-sel-hint"))
-                                    .on_click(move |_, window, cx| {
-                                        v_bupd.update(cx, |app, cx| {
-                                            app.enqueue_selected_updates(window, cx)
-                                        });
-                                    }),
-                            )
-                            .child(
-                                Button::new("lib-sel-export")
-                                    .outline()
-                                    .xsmall()
-                                    .label(state.t("lib-export-sel"))
-                                    .tooltip(state.t("lib-export-sel-hint"))
-                                    .on_click(move |_, window, cx| {
-                                        v_bexp.update(cx, |app, cx| {
-                                            app.export_pc_bundle(true, window, cx)
-                                        });
-                                    }),
-                            )
-                            .child(
-                                Button::new("lib-sel-wg")
-                                    .outline()
-                                    .small()
-                                    .label(state.t("lib-wgjson"))
-                                    .tooltip(state.t("lib-export-wgjson-hint"))
-                                    .on_click(move |_, window, cx| {
-                                        v_bexp_wg.update(cx, |app, cx| {
-                                            app.export_winget_json(true, window, cx)
-                                        });
-                                    }),
-                            )
-                            .child(
-                                Button::new("lib-sel-ps1")
-                                    .outline()
-                                    .small()
-                                    .label(state.t("lib-ps1"))
-                                    .tooltip(state.t("lib-export-ps-hint"))
-                                    .on_click(move |_, window, cx| {
-                                        v_bexp_ps1.update(cx, |app, cx| {
-                                            app.export_powershell_script(true, window, cx)
-                                        });
-                                    }),
-                            )
-                            .child(
-                                Button::new("lib-sel-ign")
-                                    .outline()
-                                    .small()
-                                    .label(state.t("lib-ignore-sel"))
-                                    .tooltip(state.t("lib-ignore-sel-hint"))
-                                    .on_click(move |_, _window, cx| {
-                                        v_bign.update(cx, |app, cx| {
-                                            app.ignore_selected_library(cx)
-                                        });
-                                    }),
-                            )
-                            .child(
-                                Button::new("lib-sel-uninst")
-                                    .danger()
-                                    .outline()
-                                    .small()
-                                    .label(state.t("lib-uninstall-sel"))
-                                    .tooltip(state.t("lib-uninstall-sel-hint"))
-                                    .on_click(move |_, window, cx| {
-                                        v_buninst.update(cx, |app, cx| {
-                                            app.enqueue_selected_uninstalls(window, cx)
-                                        });
-                                    }),
-                            )
-                            .child({
-                                let v_deep_sel = view.clone();
-                                Button::new("lib-sel-deep-uninst")
-                                    .danger()
-                                    .small()
-                                    .icon(IconName::TriangleAlert)
-                                    .label(state.tf("lib-deep-uninstall-count", &[("count", altair_core::FluentValue::from(count as i64))]))
-                                    .tooltip(state.t("lib-open-pre-uninstall-wizard-with"))
-                                    .on_click(move |_, _, cx| {
-                                        v_deep_sel.update(cx, |app, cx| {
-                                            app.open_deep_uninstall_for_selected(cx)
-                                        });
-                                    })
-                            })
-                            .child(
-                                Button::new("lib-sel-clear")
-                                    .outline()
-                                    .small()
-                                    .label(state.t("settings-btn-clear-path"))
-                                    .tooltip(state.t("lib-clear-sel-hint"))
-                                    .on_click(move |_, _, cx| {
-                                        v_clr.update(cx, |app, cx| {
-                                            app.state.selected_library_ids.clear();
-                                            cx.notify();
-                                        });
-                                    }),
-                            ),
-                    ))
-                }),
+                        ))
+                    },
+                ),
         );
 
     let cleanup_panel: Option<AnyElement> = state.cleanup_preview.as_ref().map(|(app_name, entries)| {
@@ -1265,7 +1316,13 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                     .text_xs()
                                     .font_semibold()
                                     .text_color(cx.theme().foreground)
-                                    .child(state.tf("lib-fav-missing-count", &[("count", altair_core::FluentValue::from(missing_n as i64))])),
+                                    .child(state.tf(
+                                        "lib-fav-missing-count",
+                                        &[(
+                                            "count",
+                                            altair_core::FluentValue::from(missing_n as i64),
+                                        )],
+                                    )),
                             )
                             .child(
                                 h_flex()
@@ -1389,7 +1446,13 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                 .gap_2()
                                 .items_center()
                                 .child(badge_pill(
-                                    &state.tf("lib-duplicate-count", &[("count", altair_core::FluentValue::from(dup_group_count as i64))]),
+                                    &state.tf(
+                                        "lib-duplicate-count",
+                                        &[(
+                                            "count",
+                                            altair_core::FluentValue::from(dup_group_count as i64),
+                                        )],
+                                    ),
                                     cx.theme().warning,
                                     cx.theme().warning.opacity(0.18),
                                 ))

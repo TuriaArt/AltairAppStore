@@ -124,7 +124,13 @@ pub fn render_queue(
                                     .primary()
                                     .small()
                                     .icon(IconName::TriangleAlert)
-                                    .label(state.tf("que-run-interactively", &[("count", altair_core::FluentValue::from(fb_count as i64))]))
+                                    .label(state.tf(
+                                        "que-run-interactively",
+                                        &[(
+                                            "count",
+                                            altair_core::FluentValue::from(fb_count as i64),
+                                        )],
+                                    ))
                                     .tooltip(state.t("que-run-failed-silent-uninstallers-visibly"))
                                     .on_click(move |_, window, cx| {
                                         v_fb.update(cx, |app, cx| {

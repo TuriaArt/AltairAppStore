@@ -153,7 +153,11 @@ pub fn render_debloater(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App)
                     .border_1()
                     .border_color(Hsla::from(rgb(0xD9_77_06)).opacity(0.35))
                     .items_center()
-                    .child(Icon::new(IconName::TriangleAlert).small().text_color(rgb(0xD9_77_06)))
+                    .child(
+                        Icon::new(IconName::TriangleAlert)
+                            .small()
+                            .text_color(rgb(0xD9_77_06)),
+                    )
                     .child(
                         div()
                             .text_xs()
@@ -178,7 +182,11 @@ pub fn render_debloater(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App)
                         h_flex()
                             .gap_2()
                             .items_center()
-                            .child(Icon::new(IconName::ShieldCheck).small().text_color(cx.theme().danger))
+                            .child(
+                                Icon::new(IconName::ShieldCheck)
+                                    .small()
+                                    .text_color(cx.theme().danger),
+                            )
                             .child(
                                 div()
                                     .text_xs()
@@ -213,7 +221,11 @@ pub fn render_debloater(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App)
                         h_flex()
                             .gap_2()
                             .items_center()
-                            .child(Icon::new(IconName::Info).small().text_color(cx.theme().primary))
+                            .child(
+                                Icon::new(IconName::Info)
+                                    .small()
+                                    .text_color(cx.theme().primary),
+                            )
                             .child(
                                 div()
                                     .text_xs()
@@ -243,7 +255,8 @@ pub fn render_debloater(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App)
                                     .icon(IconName::RotateCcw)
                                     .label(state.t("debloat-restart-explorer"))
                                     .on_click(move |_, _, cx| {
-                                        v_restart.update(cx, |app, cx| app.restart_explorer_now(cx));
+                                        v_restart
+                                            .update(cx, |app, cx| app.restart_explorer_now(cx));
                                     }),
                             ),
                     ),
@@ -261,9 +274,16 @@ pub fn render_debloater(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App)
             let active = deb.active_tab == tab;
             let v_tab = view.clone();
             let lbl = match tab {
-                DebloaterTab::Overview if drift_count > 0 => {
-                    state.tf("deb-tab-drift", &[("label", altair_core::FluentValue::from(tab.label().to_string())), ("count", altair_core::FluentValue::from(drift_count as i64))])
-                }
+                DebloaterTab::Overview if drift_count > 0 => state.tf(
+                    "deb-tab-drift",
+                    &[
+                        (
+                            "label",
+                            altair_core::FluentValue::from(tab.label().to_string()),
+                        ),
+                        ("count", altair_core::FluentValue::from(drift_count as i64)),
+                    ],
+                ),
                 DebloaterTab::Snapshots if !deb.snapshots.is_empty() => {
                     format!("{} ({})", tab.label(), deb.snapshots.len())
                 }
@@ -341,23 +361,41 @@ pub fn render_debloater(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App)
                             .text_sm()
                             .font_semibold()
                             .text_color(cx.theme().foreground)
-                            .child(state.tf("deb-staged-count", &[("count", altair_core::FluentValue::from(staged_count as i64))])),
+                            .child(state.tf(
+                                "deb-staged-count",
+                                &[("count", altair_core::FluentValue::from(staged_count as i64))],
+                            )),
                     )
                     .child(badge_pill(
-                        &state.tf("deb-user-count", &[("count", altair_core::FluentValue::from(user_tweak_count as i64))]),
+                        &state.tf(
+                            "deb-user-count",
+                            &[(
+                                "count",
+                                altair_core::FluentValue::from(user_tweak_count as i64),
+                            )],
+                        ),
                         rgb(0x16_A3_4A).into(),
                         Hsla::from(rgb(0x16_A3_4A)).opacity(0.14),
                     ))
                     .when(admin_tweak_count > 0, |this| {
                         this.child(badge_pill(
-                            &state.tf("deb-admin-count", &[("count", altair_core::FluentValue::from(admin_tweak_count as i64))]),
+                            &state.tf(
+                                "deb-admin-count",
+                                &[(
+                                    "count",
+                                    altair_core::FluentValue::from(admin_tweak_count as i64),
+                                )],
+                            ),
                             rgb(0xD9_77_06).into(),
                             Hsla::from(rgb(0xD9_77_06)).opacity(0.14),
                         ))
                     })
                     .when(app_count > 0, |this| {
                         this.child(badge_pill(
-                            &state.tf("deb-app-count", &[("count", altair_core::FluentValue::from(app_count as i64))]),
+                            &state.tf(
+                                "deb-app-count",
+                                &[("count", altair_core::FluentValue::from(app_count as i64))],
+                            ),
                             cx.theme().primary,
                             cx.theme().primary.opacity(0.14),
                         ))

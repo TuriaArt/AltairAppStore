@@ -36,83 +36,80 @@ pub fn render_recovery(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) 
     let v_open_q = view.clone();
     let v_audit = view.clone();
 
-    let header = v_flex()
-        .gap_2()
-        .w_full()
-        .child(
-            h_flex()
-                .justify_between()
-                .items_center()
-                .flex_wrap()
-                .gap_3()
-                .child(
-                    v_flex()
-                        .gap_0p5()
-                        .child(
-                            div()
-                                .text_xl()
-                                .font_bold()
-                                .text_color(cx.theme().foreground)
-                                .child(state.t("recovery-title")),
-                        )
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(cx.theme().muted_foreground)
-                                .child(state.t("recovery-subtitle")),
-                        ),
-                )
-                .child(
-                    h_flex()
-                        .gap_2()
-                        .flex_wrap()
-                        .child(
-                            Button::new("rec-open-rstrui")
-                                .outline()
-                                .small()
-                                .icon(IconName::RotateCcw)
-                                .label(state.t("recovery-open-rstrui"))
-                                .tooltip(state.t("rec-launch-microsoft-s-official-system"))
-                                .on_click(move |_, _, cx| {
-                                    v_rstrui.update(cx, |app, cx| {
-                                        app.open_rstrui_wizard(cx);
-                                    });
-                                }),
-                        )
-                        .child(
-                            Button::new("rec-open-prot")
-                                .outline()
-                                .small()
-                                .icon(IconName::Settings)
-                                .label(state.t("deb-system-protection"))
-                                .tooltip(state.t("rec-configure-system-restore-drives-enablement"))
-                                .on_click(move |_, _, cx| {
-                                    v_prot.update(cx, |app, cx| {
-                                        app.open_system_protection(cx);
-                                    });
-                                }),
-                        )
-                        .child(
-                            Button::new("rec-refresh")
-                                .primary()
-                                .small()
-                                .icon(IconName::RefreshCw)
-                                .loading(state.loading_restore_points)
-                                .disabled(state.loading_restore_points)
-                                .label(if is_elevated {
-                                    state.t("sc-hud-refresh")
-                                } else {
-                                    state.t("rec-refresh-admin")
-                                })
-                                .tooltip(state.t("rec-query-existing-windows-system-restore"))
-                                .on_click(move |_, _, cx| {
-                                    v_refresh.update(cx, |app, cx| {
-                                        app.refresh_restore_points(cx);
-                                    });
-                                }),
-                        ),
-                ),
-        );
+    let header = v_flex().gap_2().w_full().child(
+        h_flex()
+            .justify_between()
+            .items_center()
+            .flex_wrap()
+            .gap_3()
+            .child(
+                v_flex()
+                    .gap_0p5()
+                    .child(
+                        div()
+                            .text_xl()
+                            .font_bold()
+                            .text_color(cx.theme().foreground)
+                            .child(state.t("recovery-title")),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(state.t("recovery-subtitle")),
+                    ),
+            )
+            .child(
+                h_flex()
+                    .gap_2()
+                    .flex_wrap()
+                    .child(
+                        Button::new("rec-open-rstrui")
+                            .outline()
+                            .small()
+                            .icon(IconName::RotateCcw)
+                            .label(state.t("recovery-open-rstrui"))
+                            .tooltip(state.t("rec-launch-microsoft-s-official-system"))
+                            .on_click(move |_, _, cx| {
+                                v_rstrui.update(cx, |app, cx| {
+                                    app.open_rstrui_wizard(cx);
+                                });
+                            }),
+                    )
+                    .child(
+                        Button::new("rec-open-prot")
+                            .outline()
+                            .small()
+                            .icon(IconName::Settings)
+                            .label(state.t("deb-system-protection"))
+                            .tooltip(state.t("rec-configure-system-restore-drives-enablement"))
+                            .on_click(move |_, _, cx| {
+                                v_prot.update(cx, |app, cx| {
+                                    app.open_system_protection(cx);
+                                });
+                            }),
+                    )
+                    .child(
+                        Button::new("rec-refresh")
+                            .primary()
+                            .small()
+                            .icon(IconName::RefreshCw)
+                            .loading(state.loading_restore_points)
+                            .disabled(state.loading_restore_points)
+                            .label(if is_elevated {
+                                state.t("sc-hud-refresh")
+                            } else {
+                                state.t("rec-refresh-admin")
+                            })
+                            .tooltip(state.t("rec-query-existing-windows-system-restore"))
+                            .on_click(move |_, _, cx| {
+                                v_refresh.update(cx, |app, cx| {
+                                    app.refresh_restore_points(cx);
+                                });
+                            }),
+                    ),
+            ),
+    );
 
     let protection_card = {
         let (state_lbl, state_fg, state_bg) = match status {
@@ -143,7 +140,12 @@ pub fn render_recovery(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) 
         };
         let freq_note = status
             .and_then(|s| s.frequency_minutes)
-            .map(|m| state.tf("rec-os-freq-limit", &[("minutes", altair_core::FluentValue::from(m as i64))]))
+            .map(|m| {
+                state.tf(
+                    "rec-os-freq-limit",
+                    &[("minutes", altair_core::FluentValue::from(m as i64))],
+                )
+            })
             .unwrap_or_else(|| state.t("rec-default-throttle"));
 
         h_flex()
@@ -160,15 +162,33 @@ pub fn render_recovery(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) 
             .child(summary_card(
                 &state.t("nav-recovery"),
                 &total_points.to_string(),
-                &state.tf("rec-created-by-altair", &[("count", altair_core::FluentValue::from(altair_points as i64))]),
+                &state.tf(
+                    "rec-created-by-altair",
+                    &[(
+                        "count",
+                        altair_core::FluentValue::from(altair_points as i64),
+                    )],
+                ),
                 cx.theme().accent,
                 cx.theme().accent.opacity(0.15),
                 cx,
             ))
             .child(summary_card(
                 &state.t("rec-uninstall-quarantine"),
-                &state.tf("rec-quarantine-sessions", &[("count", altair_core::FluentValue::from(quarantine_count as i64))]),
-                &state.tf("rec-quarantine-recoverable", &[("mb", altair_core::FluentValue::from(format!("{quarantine_mb:.2}")))]),
+                &state.tf(
+                    "rec-quarantine-sessions",
+                    &[(
+                        "count",
+                        altair_core::FluentValue::from(quarantine_count as i64),
+                    )],
+                ),
+                &state.tf(
+                    "rec-quarantine-recoverable",
+                    &[(
+                        "mb",
+                        altair_core::FluentValue::from(format!("{quarantine_mb:.2}")),
+                    )],
+                ),
                 cx.theme().primary,
                 cx.theme().primary.opacity(0.14),
                 cx,
@@ -250,7 +270,10 @@ pub fn render_recovery(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) 
                         .text_sm()
                         .font_semibold()
                         .text_color(cx.theme().foreground)
-                        .child(state.tf("rec-existing-points", &[("count", altair_core::FluentValue::from(total_points as i64))])),
+                        .child(state.tf(
+                            "rec-existing-points",
+                            &[("count", altair_core::FluentValue::from(total_points as i64))],
+                        )),
                 )
                 .when_some(status.and_then(|s| s.error.as_deref()), |h, err| {
                     let short: String = err.chars().take(72).collect();
@@ -354,7 +377,15 @@ pub fn render_recovery(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) 
                                         .child(if rp.creation_time.is_empty() {
                                             state.t("rec-no-timestamp")
                                         } else {
-                                            state.tf("rec-created-at", &[("time", altair_core::FluentValue::from(rp.creation_time.clone()))])
+                                            state.tf(
+                                                "rec-created-at",
+                                                &[(
+                                                    "time",
+                                                    altair_core::FluentValue::from(
+                                                        rp.creation_time.clone(),
+                                                    ),
+                                                )],
+                                            )
                                         }),
                                 ),
                         )
@@ -367,7 +398,9 @@ pub fn render_recovery(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) 
                                         .outline()
                                         .xsmall()
                                         .label(state.t("rec-restore"))
-                                        .tooltip(state.t("rec-open-microsoft-system-restore-wizard"))
+                                        .tooltip(
+                                            state.t("rec-open-microsoft-system-restore-wizard"),
+                                        )
                                         .on_click(move |_, _, cx| {
                                             v_wiz.update(cx, |app, cx| {
                                                 app.open_rstrui_wizard(cx);
@@ -450,7 +483,21 @@ pub fn render_recovery(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) 
                             div()
                                 .text_xs()
                                 .text_color(cx.theme().muted_foreground)
-                                .child(state.tf("rec-quarantine-stored", &[("count", altair_core::FluentValue::from(quarantine_count as i64)), ("mb", altair_core::FluentValue::from(format!("{quarantine_mb:.2}")))])),
+                                .child(state.tf(
+                                    "rec-quarantine-stored",
+                                    &[
+                                        (
+                                            "count",
+                                            altair_core::FluentValue::from(quarantine_count as i64),
+                                        ),
+                                        (
+                                            "mb",
+                                            altair_core::FluentValue::from(format!(
+                                                "{quarantine_mb:.2}"
+                                            )),
+                                        ),
+                                    ],
+                                )),
                         ),
                 ),
         )

@@ -66,7 +66,15 @@ pub(super) fn render_appearance_tab(
                                     )
                                     .child(if is_custom_active {
                                         badge_pill(
-                                            &state.tf("set-app-custom-with-base", &[("base", altair_core::FluentValue::from(base_label.clone()))]),
+                                            &state.tf(
+                                                "set-app-custom-with-base",
+                                                &[(
+                                                    "base",
+                                                    altair_core::FluentValue::from(
+                                                        base_label.clone(),
+                                                    ),
+                                                )],
+                                            ),
                                             cx.theme().accent,
                                             cx.theme().accent.opacity(0.16),
                                         )
@@ -88,7 +96,9 @@ pub(super) fn render_appearance_tab(
                                             .small()
                                             .icon(IconName::Download)
                                             .label(state.t("set-app-export-toml"))
-                                            .tooltip(state.t("set-app-export-the-active-theme-with"))
+                                            .tooltip(
+                                                state.t("set-app-export-the-active-theme-with"),
+                                            )
                                             .on_click(move |_, window, cx| {
                                                 v_exp.update(cx, |app, cx| {
                                                     app.export_active_theme_file(window, cx)
@@ -148,7 +158,10 @@ pub(super) fn render_appearance_tab(
                         let v_save = view.clone();
                         let v_exp_c = view.clone();
                         let v_reset = view.clone();
-                        let reset_lbl = state.tf("set-app-reset-to", &[("base", altair_core::FluentValue::from(base_label.clone()))]);
+                        let reset_lbl = state.tf(
+                            "set-app-reset-to",
+                            &[("base", altair_core::FluentValue::from(base_label.clone()))],
+                        );
                         box_el.child(
                             h_flex()
                                 .gap_2()
@@ -164,14 +177,11 @@ pub(super) fn render_appearance_tab(
                                     cx.theme().border
                                 })
                                 .child(
-                                    div()
-                                        .flex_1()
-                                        .min_w(px(200.0))
-                                        .child(
-                                            Input::new(&app_root.custom_theme_name_input)
-                                                .small()
-                                                .cleanable(true),
-                                        ),
+                                    div().flex_1().min_w(px(200.0)).child(
+                                        Input::new(&app_root.custom_theme_name_input)
+                                            .small()
+                                            .cleanable(true),
+                                    ),
                                 )
                                 .child(
                                     Button::new("set-save-custom-theme")
