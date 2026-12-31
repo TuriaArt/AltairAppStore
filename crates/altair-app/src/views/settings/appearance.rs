@@ -231,16 +231,16 @@ pub(super) fn render_appearance_tab(
                         .map(|(lbl, mode)| {
                             let v = view.clone();
                             let hint = if is_custom_active {
-                                "Switch window surface translucency style"
+                                state.t("settings-backdrop-chip-hint")
                             } else {
-                                "Locked to preset — changing forks to local Custom theme"
+                                state.t("settings-backdrop-chip-locked")
                             };
                             filter_chip_with_hint(
                                 &format!("bd-{mode:?}"),
                                 &lbl,
                                 effective_backdrop == mode,
                                 None,
-                                Some(hint),
+                                Some(&hint),
                                 cx,
                                 move |window, cx| {
                                     v.update(cx, |app, cx| app.set_backdrop(mode, window, cx));

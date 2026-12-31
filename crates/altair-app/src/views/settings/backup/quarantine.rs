@@ -26,7 +26,7 @@ pub(super) fn render_uninstall_quarantine_section(
     let retention = s.uninstall_quarantine_retention_days;
 
     settings_section(
-        "Uninstall Safety Backups & Quarantine",
+        &state.t("uninst-quarantine-title"),
         v_flex()
             .gap_3()
             .child(
@@ -97,7 +97,7 @@ pub(super) fn render_uninstall_quarantine_section(
                             .outline()
                             .small()
                             .icon(IconName::Trash)
-                            .label("Purge Expired")
+                            .label(state.t("uninst-quarantine-purge"))
                             .on_click(move |_, _, cx| {
                                 v_purge.update(cx, |app, cx| {
                                     app.purge_expired_uninstall_backups(cx);
@@ -136,7 +136,7 @@ pub(super) fn render_uninstall_quarantine_section(
                             .outline()
                             .small()
                             .icon(IconName::ScanSearch)
-                            .label("Audit Program Files")
+                            .label(state.t("uninst-audit-program-files"))
                             .tooltip("Scan Program Files for empty or unreferenced orphaned folders")
                             .on_click(move |_, _, cx| {
                                 v_audit.update(cx, |app, cx| {

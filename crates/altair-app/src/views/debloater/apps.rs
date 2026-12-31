@@ -11,14 +11,15 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 pub(super) fn render_apps(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -> Div {
+    let state = &app_root.state;
     let deb = &app_root.state.debloat;
     let Some(scan) = deb.scan.as_ref() else {
         return v_flex().w_full().child(
             EmptyState::new(
                 "deb-apps-empty",
                 IconName::Package,
-                "No scan data yet",
-                "Click Scan System above to inspect installed Microsoft Store & inbox AppX packages.",
+                state.t("debloat-apps-no-scan-data-yet"),
+                state.t("debloat-apps-click-scan-system-above"),
             )
             .tone(EmptyStateTone::Neutral)
             .variant(EmptyStateVariant::Compact)
@@ -29,11 +30,23 @@ pub(super) fn render_apps(app_root: &AltairApp, view: Entity<AltairApp>, cx: &Ap
 
     let v_scope = view.clone();
     let filter_chips = [
-        (DebloatAppFilter::BloatOnly, "Bloatware Candidates"),
-        (DebloatAppFilter::Optional, "Optional Choices"),
-        (DebloatAppFilter::GamingXbox, "Gaming / Xbox"),
-        (DebloatAppFilter::Protected, "Protected System"),
-        (DebloatAppFilter::All, "All Packages"),
+        (
+            DebloatAppFilter::BloatOnly,
+            state.t("debloat-apps-bloatware-candidates"),
+        ),
+        (
+            DebloatAppFilter::Optional,
+            state.t("debloat-apps-optional-choices"),
+        ),
+        (
+            DebloatAppFilter::GamingXbox,
+            state.t("debloat-apps-gaming-xbox"),
+        ),
+        (
+            DebloatAppFilter::Protected,
+            state.t("debloat-apps-protected-system"),
+        ),
+        (DebloatAppFilter::All, state.t("debloat-apps-all-packages")),
     ];
 
     let toolbar = h_flex()
@@ -69,7 +82,7 @@ pub(super) fn render_apps(app_root: &AltairApp, view: Entity<AltairApp>, cx: &Ap
                     div()
                         .text_xs()
                         .text_color(cx.theme().muted_foreground)
-                        .child("Remove for All Users + Deprovision (Admin)"),
+                        .child(state.t("debloat-apps-remove-for-all-users")),
                 )
                 .child(
                     Switch::new("deb-app-all-users")
@@ -111,32 +124,28 @@ pub(super) fn render_apps(app_root: &AltairApp, view: Entity<AltairApp>, cx: &Ap
         .collect();
 
     if filtered.is_empty() {
-        return v_flex()
-            .w_full()
-            .gap_3()
-            .child(toolbar)
-            .child(
-                EmptyState::new(
-                    "deb-apps-none",
-                    IconName::CircleCheck,
-                    if q.is_empty() {
-                        "Nothing in this category"
-                    } else {
-                        "No matching packages"
-                    },
-                    if scan.appx_apps.is_empty() {
-                        "AppX enumeration returned no packages (normal on non-Windows preview)."
-                    } else if !q.is_empty() {
-                        "Try clearing your search query or switching package filter chips."
-                    } else {
-                        "No installed packages match the selected filter — your system looks clean here."
-                    },
-                )
-                .tone(EmptyStateTone::Success)
-                .variant(EmptyStateVariant::Compact)
-                .reduced_motion(app_root.state.effective_reduced_motion())
-                .render(cx),
-            );
+        return v_flex().w_full().gap_3().child(toolbar).child(
+            EmptyState::new(
+                "deb-apps-none",
+                IconName::CircleCheck,
+                if q.is_empty() {
+                    state.t("debloat-apps-nothing-in-this-category")
+                } else {
+                    state.t("debloat-apps-no-matching-packages")
+                },
+                if scan.appx_apps.is_empty() {
+                    state.t("debloat-apps-appx-enumeration-returned-no")
+                } else if !q.is_empty() {
+                    state.t("debloat-apps-try-clearing-your-search")
+                } else {
+                    state.t("debloat-apps-no-installed-packages-match")
+                },
+            )
+            .tone(EmptyStateTone::Success)
+            .variant(EmptyStateVariant::Compact)
+            .reduced_motion(app_root.state.effective_reduced_motion())
+            .render(cx),
+        );
     }
 
     let rows =
@@ -160,7 +169,7 @@ pub(super) fn render_apps(app_root: &AltairApp, view: Entity<AltairApp>, cx: &Ap
                                 .as_ref()
                                 .map(|m| format!("Reinstall: Store {m}"))
                         })
-                        .unwrap_or_else(|| "Reinstall".to_string());
+                        .unwrap_or_else(|| state.t("debloat-apps-reinstall"));
                     (
                         label,
                         app.display_name.clone(),
@@ -272,7 +281,7 @@ pub(super) fn render_apps(app_root: &AltairApp, view: Entity<AltairApp>, cx: &Ap
                                 div()
                                     .text_xs()
                                     .text_color(cx.theme().muted_foreground)
-                                    .child("Protected"),
+                                    .child(state.t("debloat-apps-protected")),
                             )
                             .into_any_element()
                     } else {
@@ -288,9 +297,9 @@ pub(super) fn render_apps(app_root: &AltairApp, view: Entity<AltairApp>, cx: &Ap
                             IconName::Trash
                         })
                         .label(if staged {
-                            "Staged for Removal"
+                            state.t("debloat-apps-staged-for-removal")
                         } else {
-                            "Remove"
+                            state.t("debloat-apps-remove")
                         })
                         .on_click(move |_, _, cx| {
                             let f = full.clone();

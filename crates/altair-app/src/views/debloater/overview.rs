@@ -10,6 +10,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 pub(super) fn render_overview(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -> Div {
+    let state = &app_root.state;
     let deb = &app_root.state.debloat;
     let Some(scan) = deb.scan.as_ref() else {
         let v_scan = view.clone();
@@ -17,8 +18,8 @@ pub(super) fn render_overview(app_root: &AltairApp, view: Entity<AltairApp>, cx:
             EmptyState::new(
                 "deb-empty-scan",
                 IconName::Sparkles,
-                "Scan your Windows configuration",
-                "Altair performs a read-only check of privacy, AI, ads, services, and preinstalled apps before suggesting any changes.",
+                state.t("debloat-overview-scan-your-windows-configuration"),
+                state.t("debloat-overview-altair-performs-a-read"),
             )
             .tone(EmptyStateTone::Primary)
             .variant(EmptyStateVariant::Compact)
@@ -28,7 +29,7 @@ pub(super) fn render_overview(app_root: &AltairApp, view: Entity<AltairApp>, cx:
                     .primary()
                     .small()
                     .icon(IconName::RefreshCw)
-                    .label("Scan System Now")
+                    .label(state.t("debloat-overview-scan-system-now"))
                     .on_click(move |_, _, cx| {
                         v_scan.update(cx, |app, cx| app.refresh_debloat_scan(cx));
                     }),
@@ -46,32 +47,31 @@ pub(super) fn render_overview(app_root: &AltairApp, view: Entity<AltairApp>, cx:
         cx.theme().primary
     };
 
-    let metric_card =
-        |id: &'static str, title: &'static str, val: String, sub: String, tint: Hsla| {
-            v_flex()
-                .id(id)
-                .flex_1()
-                .min_w(px(160.0))
-                .gap_1()
-                .p_3p5()
-                .rounded(px(12.0))
-                .bg(cx.theme().secondary.opacity(0.45))
-                .border_1()
-                .border_color(cx.theme().border)
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(cx.theme().muted_foreground)
-                        .child(title),
-                )
-                .child(div().text_2xl().font_bold().text_color(tint).child(val))
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(cx.theme().muted_foreground)
-                        .child(sub),
-                )
-        };
+    let metric_card = |id: &'static str, title: String, val: String, sub: String, tint: Hsla| {
+        v_flex()
+            .id(id)
+            .flex_1()
+            .min_w(px(160.0))
+            .gap_1()
+            .p_3p5()
+            .rounded(px(12.0))
+            .bg(cx.theme().secondary.opacity(0.45))
+            .border_1()
+            .border_color(cx.theme().border)
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(title),
+            )
+            .child(div().text_2xl().font_bold().text_color(tint).child(val))
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(sub),
+            )
+    };
 
     let score_row = h_flex()
         .w_full()
@@ -79,7 +79,7 @@ pub(super) fn render_overview(app_root: &AltairApp, view: Entity<AltairApp>, cx:
         .flex_wrap()
         .child(metric_card(
             "deb-m-score",
-            "Cleanliness Score",
+            state.t("debloat-overview-cleanliness-score"),
             format!("{}/100", sum.cleanliness_score),
             format!(
                 "{} of {} tweaks applied",
@@ -89,26 +89,26 @@ pub(super) fn render_overview(app_root: &AltairApp, view: Entity<AltairApp>, cx:
         ))
         .child(metric_card(
             "deb-m-privacy",
-            "Privacy & Telemetry",
+            state.t("debloat-overview-privacy-telemetry"),
             format!(
                 "{}/{}",
                 sum.privacy_telemetry_applied, sum.privacy_telemetry_total
             ),
-            "Hardened policies".into(),
+            state.t("debloat-overview-hardened-policies"),
             cx.theme().primary,
         ))
         .child(metric_card(
             "deb-m-ai",
-            "Windows AI & Copilot",
+            state.t("debloat-overview-windows-ai-copilot"),
             format!("{}/{}", sum.ai_suppressed, sum.ai_total),
-            "Suppressed surfaces".into(),
+            state.t("debloat-overview-suppressed-surfaces"),
             rgb(0x8B_5C_F6).into(),
         ))
         .child(metric_card(
             "deb-m-bloat",
-            "Bloat Candidates",
+            state.t("debloat-overview-bloat-candidates"),
             sum.bloat_candidates_installed.to_string(),
-            "Removable promo apps".into(),
+            state.t("debloat-overview-removable-promo-apps"),
             if sum.bloat_candidates_installed == 0 {
                 rgb(0x16_A3_4A).into()
             } else {
@@ -134,7 +134,11 @@ pub(super) fn render_overview(app_root: &AltairApp, view: Entity<AltairApp>, cx:
                 h_flex()
                     .gap_2()
                     .items_center()
-                    .child(Icon::new(IconName::TriangleAlert).small().text_color(rgb(0xD9_77_06)))
+                    .child(
+                        Icon::new(IconName::TriangleAlert)
+                            .small()
+                            .text_color(rgb(0xD9_77_06)),
+                    )
                     .child(
                         v_flex()
                             .gap_0p5()
@@ -143,13 +147,15 @@ pub(super) fn render_overview(app_root: &AltairApp, view: Entity<AltairApp>, cx:
                                     .text_sm()
                                     .font_semibold()
                                     .text_color(cx.theme().foreground)
-                                    .child(format!("{count} setting(s) drifted after a Windows Update")),
+                                    .child(format!(
+                                        "{count} setting(s) drifted after a Windows Update"
+                                    )),
                             )
                             .child(
                                 div()
                                     .text_xs()
                                     .text_color(cx.theme().muted_foreground)
-                                    .child("Re-apply your previously chosen settings with a single snapshot & diff preview."),
+                                    .child(state.t("debloat-overview-re-apply-your-previously")),
                             ),
                     ),
             )
@@ -158,7 +164,7 @@ pub(super) fn render_overview(app_root: &AltairApp, view: Entity<AltairApp>, cx:
                     .primary()
                     .small()
                     .icon(IconName::RotateCcw)
-                    .label("Review Drift & Re-apply")
+                    .label(state.t("debloat-overview-review-drift-re-apply"))
                     .on_click(move |_, _, cx| {
                         v_drift.update(cx, |app, cx| app.stage_debloat_drift_reapply(cx));
                     }),
@@ -174,7 +180,7 @@ pub(super) fn render_overview(app_root: &AltairApp, view: Entity<AltairApp>, cx:
                 .text_sm()
                 .font_semibold()
                 .text_color(cx.theme().foreground)
-                .child("One-Click Safe Presets"),
+                .child(state.t("debloat-overview-one-click-safe-presets")),
         )
         .child(
             h_flex()
@@ -186,7 +192,7 @@ pub(super) fn render_overview(app_root: &AltairApp, view: Entity<AltairApp>, cx:
                     let pid = preset.id.clone();
                     let v_apply = view.clone();
                     let meta = if preset.id == "windows-defaults" {
-                        "Reverts managed tweaks".to_string()
+                        state.t("debloat-overview-reverts-managed-tweaks")
                     } else if preset.bloat_app_patterns.is_empty() {
                         format!("{} tweaks · 0 apps removed", preset.tweak_ids.len())
                     } else {
@@ -247,7 +253,7 @@ pub(super) fn render_overview(app_root: &AltairApp, view: Entity<AltairApp>, cx:
                                     }
                                 })
                                 .small()
-                                .label("Stage & Preview Diff")
+                                .label(state.t("debloat-overview-stage-preview-diff"))
                                 .on_click(move |_, _, cx| {
                                     let id = pid.clone();
                                     v_apply.update(cx, |app, cx| {
@@ -270,7 +276,7 @@ pub(super) fn render_overview(app_root: &AltairApp, view: Entity<AltairApp>, cx:
                 .outline()
                 .small()
                 .icon(IconName::Trash)
-                .label("Review Bloatware Apps")
+                .label(state.t("debloat-overview-review-bloatware-apps"))
                 .on_click(move |_, _, cx| {
                     v_apps.update(cx, |app, cx| {
                         app.state.debloat.active_tab = DebloaterTab::Apps;
@@ -283,7 +289,7 @@ pub(super) fn render_overview(app_root: &AltairApp, view: Entity<AltairApp>, cx:
                 .outline()
                 .small()
                 .icon(IconName::Rocket)
-                .label("Manage Startup Apps")
+                .label(state.t("debloat-overview-manage-startup-apps"))
                 .on_click(move |_, _, cx| {
                     v_startup.update(cx, |app, cx| app.navigate(Screen::Startup, cx));
                 }),
@@ -293,7 +299,7 @@ pub(super) fn render_overview(app_root: &AltairApp, view: Entity<AltairApp>, cx:
                 .outline()
                 .small()
                 .icon(IconName::ShieldCheck)
-                .label("Windows Restore Points")
+                .label(state.t("debloat-overview-windows-restore-points"))
                 .on_click(move |_, _, cx| {
                     v_recovery.update(cx, |app, cx| app.navigate(Screen::Recovery, cx));
                 }),

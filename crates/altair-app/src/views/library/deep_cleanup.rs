@@ -285,7 +285,7 @@ pub(super) fn render_deep_cleanup_panel(
                                         Button::new("deep-safe-only")
                                             .outline()
                                             .small()
-                                            .label("Safe Only")
+                                            .label(state.t("lib-safe-only"))
                                             .on_click(move |_, _, cx| {
                                                 v_safe.update(cx, |app, cx| {
                                                     app.select_deep_leftovers_safe_only(cx);
@@ -296,7 +296,7 @@ pub(super) fn render_deep_cleanup_panel(
                                         Button::new("deep-none")
                                             .outline()
                                             .small()
-                                            .label("Uncheck All")
+                                            .label(state.t("lib-uncheck-all"))
                                             .on_click(move |_, _, cx| {
                                                 v_none.update(cx, |app, cx| {
                                                     app.select_deep_leftovers_none(cx);

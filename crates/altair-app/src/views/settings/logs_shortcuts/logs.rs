@@ -86,7 +86,7 @@ pub(in crate::views::settings) fn render_logs_queue_tab(
                     "q-always-show-term",
                     &state.t("settings-always-show-terminal"),
                     s.always_show_queue_terminal,
-                    Some("On by default. Keeps the bottom Terminal Output drawer open whenever viewing Activity Queue."),
+                    Some(&state.t("settings-always-show-terminal-hint")),
                     cx,
                     {
                         let v = view.clone();
@@ -118,28 +118,32 @@ pub(in crate::views::settings) fn render_logs_queue_tab(
                         .child(field_label(&state.t("settings-auto-remove-label"), cx))
                         .children(
                             [
-                                (0u32, "Off (Manual)"),
-                                (5, "5 min"),
-                                (15, "15 min"),
-                                (30, "30 min"),
-                                (60, "1 hour"),
-                                (1440, "24 hours"),
+                                (0u32, state.t("settings-q-autoclr-off")),
+                                (5, state.t("settings-q-autoclr-5m")),
+                                (15, state.t("settings-q-autoclr-15m")),
+                                (30, state.t("settings-q-autoclr-30m")),
+                                (60, state.t("settings-q-autoclr-1h")),
+                                (1440, state.t("settings-q-autoclr-24h")),
                             ]
                             .into_iter()
                             .map(|(mins, lbl)| {
                                 let v = view.clone();
+                                let audit_lbl = lbl.clone();
                                 filter_chip_with_hint(
                                     &format!("q-autoclr-{mins}"),
-                                    lbl,
+                                    &lbl,
                                     s.queue_auto_clear_minutes == mins,
                                     None,
-                                    Some("Prune finished Activity Queue entries once older than this duration"),
+                                    Some(&state.t("settings-q-autoclr-hint")),
                                     cx,
                                     move |_, cx| {
                                         v.update(cx, |app, cx| {
                                             app.state.settings.queue_auto_clear_minutes = mins;
                                             app.state.save_settings();
-                                            app.audit_setting_change("Queue Auto-Remove Interval", lbl);
+                                            app.audit_setting_change(
+                                                "Queue Auto-Remove Interval",
+                                                &audit_lbl,
+                                            );
                                             cx.notify();
                                         });
                                     },
@@ -166,7 +170,7 @@ pub(in crate::views::settings) fn render_logs_queue_tab(
                                     scope.display_label(),
                                     s.queue_auto_clear_scope == scope,
                                     None,
-                                    Some("Choose whether failed/cancelled queue entries are also auto-pruned"),
+                                    Some(&state.t("settings-q-clrscope-hint")),
                                     cx,
                                     move |_, cx| {
                                         v.update(cx, |app, cx| {
@@ -188,7 +192,7 @@ pub(in crate::views::settings) fn render_logs_queue_tab(
                                 .small()
                                 .icon(IconName::Trash)
                                 .label(state.t("settings-btn-clear-queue-now"))
-                                .tooltip("Immediately remove all finished entries from Activity Queue")
+                                .tooltip(state.t("settings-btn-clear-queue-now-hint"))
                                 .on_click(move |_, _, cx| {
                                     v_clr_q.update(cx, |app, cx| {
                                         app.state.queue.retain(|t| t.status.is_active());
@@ -227,21 +231,21 @@ pub(in crate::views::settings) fn render_logs_queue_tab(
                         .child(field_label(&state.t("settings-audit-retention-label"), cx))
                         .children(
                             [
-                                (0u16, "Manual (Keep)"),
-                                (3, "3 days"),
-                                (7, "7 days"),
-                                (15, "15 days"),
-                                (30, "30 days"),
+                                (0u16, state.t("settings-days-manual")),
+                                (3, state.t("settings-days-3")),
+                                (7, state.t("settings-days-7")),
+                                (15, state.t("settings-days-15")),
+                                (30, state.t("settings-days-30")),
                             ]
                             .into_iter()
                             .map(|(days, lbl)| {
                                 let v = view.clone();
                                 filter_chip_with_hint(
                                     &format!("audit-ret-{days}"),
-                                    lbl,
+                                    &lbl,
                                     s.audit_log_retention_days == days,
                                     None,
-                                    Some("Automatically prune persistent Activity Logs older than this many days (default: 15 days)"),
+                                    Some(&state.t("settings-audit-retention-hint")),
                                     cx,
                                     move |_, cx| {
                                         v.update(cx, |app, cx| {
@@ -257,23 +261,23 @@ pub(in crate::views::settings) fn render_logs_queue_tab(
                         .gap_2()
                         .items_center()
                         .flex_wrap()
-                        .child(field_label("Diagnostic Logs:", cx))
+                        .child(field_label(&state.t("settings-diagnostic-logs-label"), cx))
                         .children(
                             [
-                                (0u16, "Manual (Keep)"),
-                                (7, "7 days"),
-                                (14, "14 days (Recommended)"),
-                                (30, "30 days"),
+                                (0u16, state.t("settings-days-manual")),
+                                (7, state.t("settings-days-7")),
+                                (14, state.t("settings-days-14-rec")),
+                                (30, state.t("settings-days-30")),
                             ]
                             .into_iter()
                             .map(|(days, lbl)| {
                                 let v = view.clone();
                                 filter_chip_with_hint(
                                     &format!("diag-ret-{days}"),
-                                    lbl,
+                                    &lbl,
                                     s.diagnostic_log_retention_days == days,
                                     None,
-                                    Some("Rotate & auto-prune local altair-diag-YYYY-MM-DD.log files older than this many days (14 days recommended)"),
+                                    Some(&state.t("settings-diag-retention-hint")),
                                     cx,
                                     move |_, cx| {
                                         v.update(cx, |app, cx| {
@@ -294,7 +298,7 @@ pub(in crate::views::settings) fn render_logs_queue_tab(
                                 .small()
                                 .icon(IconName::ScrollText)
                                 .label(state.t("settings-btn-open-logs-page"))
-                                .tooltip("Browse, filter, and search recorded application & package history")
+                                .tooltip(state.t("settings-btn-open-logs-page-hint"))
                                 .on_click(move |_, _, cx| {
                                     v_open_logs.update(cx, |app, cx| {
                                         app.navigate(Screen::Logs, cx);
@@ -307,9 +311,10 @@ pub(in crate::views::settings) fn render_logs_queue_tab(
                                 .small()
                                 .icon(IconName::Download)
                                 .label(state.t("settings-btn-export-audit"))
-                                .tooltip("Save audit log history to a .txt or .jsonl file")
+                                .tooltip(state.t("settings-btn-export-audit-hint"))
                                 .on_click(move |_, window, cx| {
-                                    v_exp_logs.update(cx, |app, cx| app.export_audit_logs(window, cx));
+                                    v_exp_logs
+                                        .update(cx, |app, cx| app.export_audit_logs(window, cx));
                                 }),
                         )
                         .child(
@@ -318,14 +323,14 @@ pub(in crate::views::settings) fn render_logs_queue_tab(
                                 .small()
                                 .icon(IconName::Copy)
                                 .label(state.t("settings-btn-copy-diag"))
-                                .tooltip("Copy Altair version, PM status, and recent errors to paste into a GitHub issue")
+                                .tooltip(state.t("settings-btn-copy-diag-hint"))
                                 .on_click(move |_, _, cx| {
                                     v_diag_cp.update(cx, |app, cx| {
                                         let diag = app.state.build_diagnostic_summary();
                                         cx.write_to_clipboard(ClipboardItem::new_string(diag));
                                         app.push_toast(
                                             None,
-                                            "Copied local diagnostic summary to clipboard",
+                                            app.state.t("settings-diag-copied"),
                                             Some(ToastLevel::Success),
                                             cx,
                                         );
@@ -338,7 +343,7 @@ pub(in crate::views::settings) fn render_logs_queue_tab(
                                 .small()
                                 .icon(IconName::FolderOpen)
                                 .label(state.t("settings-btn-open-logs-folder"))
-                                .tooltip("Open local logs directory containing audit.jsonl and altair-diag-*.log files")
+                                .tooltip(state.t("settings-btn-open-logs-folder-hint"))
                                 .on_click(move |_, _, cx| {
                                     if let Err(err) = std::fs::create_dir_all(&logs_dir) {
                                         let msg = format!(
@@ -366,7 +371,7 @@ pub(in crate::views::settings) fn render_logs_queue_tab(
                                 .small()
                                 .icon(IconName::Trash)
                                 .label(state.t("settings-btn-clear-audit"))
-                                .tooltip("Erase stored audit history from disk")
+                                .tooltip(state.t("settings-btn-clear-audit-hint"))
                                 .on_click(move |_, _, cx| {
                                     v_clr_logs.update(cx, |app, cx| app.clear_audit_logs(cx));
                                 }),

@@ -42,14 +42,14 @@ fn render_app_settings_backup_section(
     let v_import = view.clone();
     let v_open = view;
     settings_section(
-        "App Settings Backup, Export & Import",
+        &state.t("settings-cfg-backup-section"),
         v_flex()
             .gap_3()
             .child(
                 div()
                     .text_xs()
                     .text_color(cx.theme().muted_foreground)
-                    .child("Back up, export, or restore your Altair configuration (`settings.toml`) — including theme, layout, update policy, Smart Guards, enabled providers, pinned/ignored apps, and shortcuts. Importing automatically saves a safety backup of your current settings first. GitHub tokens stored in Windows Credential Manager are never exported."),
+                    .child(state.t("settings-cfg-backup-desc")),
             )
             .child(
                 h_flex()
@@ -62,10 +62,10 @@ fn render_app_settings_backup_section(
                         cx.theme().secondary,
                     ))
                     .child(badge_pill(
-                        if state.paths.is_portable {
-                            "Portable Profile"
+                        &if state.paths.is_portable {
+                            state.t("settings-profile-portable")
                         } else {
-                            "Standard Profile"
+                            state.t("settings-profile-standard")
                         },
                         cx.theme().accent,
                         cx.theme().accent.opacity(0.14),
@@ -80,8 +80,8 @@ fn render_app_settings_backup_section(
                             .primary()
                             .small()
                             .icon(IconName::Archive)
-                            .label("Backup Settings Now")
-                            .tooltip("Save a timestamped altair-settings-*.toml snapshot in the backups folder")
+                            .label(state.t("settings-btn-backup-now"))
+                            .tooltip(state.t("settings-btn-backup-now-hint"))
                             .on_click(move |_, _, cx| {
                                 v_backup.update(cx, |app, cx| {
                                     app.backup_settings_now(cx);
@@ -93,8 +93,8 @@ fn render_app_settings_backup_section(
                             .outline()
                             .small()
                             .icon(IconName::Download)
-                            .label("Export Settings (.toml)...")
-                            .tooltip("Export your current Altair settings to a chosen .toml file")
+                            .label(state.t("settings-btn-export-settings"))
+                            .tooltip(state.t("settings-btn-export-settings-hint"))
                             .on_click(move |_, window, cx| {
                                 v_export.update(cx, |app, cx| {
                                     app.export_settings_file(window, cx);
@@ -106,8 +106,8 @@ fn render_app_settings_backup_section(
                             .outline()
                             .small()
                             .icon(IconName::Upload)
-                            .label("Import Settings (.toml)...")
-                            .tooltip("Load a saved .toml settings file (backs up current settings automatically first)")
+                            .label(state.t("settings-btn-import-settings"))
+                            .tooltip(state.t("settings-btn-import-settings-hint"))
                             .on_click(move |_, window, cx| {
                                 v_import.update(cx, |app, cx| {
                                     app.import_settings_file(window, cx);
@@ -119,8 +119,8 @@ fn render_app_settings_backup_section(
                             .outline()
                             .small()
                             .icon(IconName::FolderOpen)
-                            .label("Open Backups Folder")
-                            .tooltip("Open local backups folder containing package and settings snapshots")
+                            .label(state.t("settings-btn-open-backups"))
+                            .tooltip(state.t("settings-btn-open-backups-hint"))
                             .on_click(move |_, _, cx| {
                                 v_open.update(cx, |app, cx| {
                                     app.open_backup_directory(cx);

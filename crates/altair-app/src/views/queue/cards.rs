@@ -217,7 +217,7 @@ pub(super) fn render_queue_task_card(
                                             .xsmall()
                                             .icon(IconName::ExternalLink)
                                             .label("Launch")
-                                            .tooltip("Launch installed app")
+                                            .tooltip(state.t("queue-launch-hint"))
                                             .on_click(move |_, window, cx| {
                                                 let nm = app_nm.clone();
                                                 let l = loc.clone();
@@ -264,7 +264,7 @@ pub(super) fn render_queue_task_card(
                                             } else {
                                                 "Cancel"
                                             })
-                                            .tooltip("Cancel this queued or running task")
+                                            .tooltip(state.t("queue-cancel-hint"))
                                             .on_click(move |_, _, cx| {
                                                 v_cancel.update(cx, |app, cx| {
                                                     app.cancel_task(tid, cx);
@@ -295,8 +295,8 @@ pub(super) fn render_queue_task_card(
                                                     .primary()
                                                     .xsmall()
                                                     .icon(IconName::Terminal)
-                                                    .label("Upgrade via Choco")
-                                                    .tooltip("Upgrade Chocolatey natively via `choco upgrade chocolatey` instead of WinGet")
+                                                    .label(state.t("queue-upgrade-choco"))
+                                                    .tooltip(state.t("queue-upgrade-choco-hint"))
                                                     .on_click(move |_, window, cx| {
                                                         v_choco.update(cx, |app, cx| {
                                                             app.upgrade_chocolatey_via_choco(
@@ -312,8 +312,8 @@ pub(super) fn render_queue_task_card(
                                                     .outline()
                                                     .xsmall()
                                                     .icon(IconName::EyeOff)
-                                                    .label("Ignore in WinGet")
-                                                    .tooltip("Hide future Chocolatey.Chocolatey WinGet update prompts")
+                                                    .label(state.t("queue-ignore-winget"))
+                                                    .tooltip(state.t("queue-ignore-winget-hint"))
                                                     .on_click(move |_, _, cx| {
                                                         let pid = pkg_for_ign.clone();
                                                         v_ign.update(cx, |app, cx| {
@@ -370,9 +370,9 @@ pub(super) fn render_queue_task_card(
                                             .outline()
                                             .xsmall()
                                             .label(if is_tech_mismatch {
-                                                "Clean Upgrade (Preserves Settings)"
+                                                state.t("queue-clean-upgrade")
                                             } else {
-                                                "Retry"
+                                                state.t("queue-retry")
                                             })
                                             .on_click(move |_, window, cx| {
                                                 v_retry.update(cx, |app, cx| {
@@ -434,11 +434,11 @@ pub(super) fn render_queue_task_card(
                                                 .xsmall()
                                                 .icon(IconName::ShieldCheck)
                                                 .label(if is_tech_mismatch {
-                                                    "Clean Upgrade (Admin)"
+                                                    state.t("queue-clean-upgrade-admin")
                                                 } else {
-                                                    "Retry as Admin"
+                                                    state.t("queue-retry-as-admin")
                                                 })
-                                                .tooltip("Retry operation with one-shot UAC elevation")
+                                                .tooltip(state.t("queue-retry-uac-hint"))
                                                 .on_click(move |_, window, cx| {
                                                     v_admin.update(cx, |app, cx| {
                                                         app.retry_task_as_admin(tid, window, cx);
@@ -457,7 +457,7 @@ pub(super) fn render_queue_task_card(
                                             .ghost()
                                             .xsmall()
                                             .icon(IconName::Info)
-                                            .tooltip("Open App Detail page")
+                                            .tooltip(state.t("ign-details-hint"))
                                             .on_click(move |_, _, cx| {
                                                 let s = slug.clone();
                                                 let p = pkg.clone();
@@ -482,7 +482,7 @@ pub(super) fn render_queue_task_card(
                                         .when(!focused, |b| b.ghost())
                                         .xsmall()
                                         .icon(IconName::Terminal)
-                                        .tooltip("Show only this task's output in the sticky terminal drawer")
+                                        .tooltip(state.t("queue-focus-hint"))
                                         .on_click(move |_, _, cx| {
                                             v_log_focus.update(cx, |app, cx| {
                                                 app.state.terminal_drawer_open = true;
@@ -506,8 +506,8 @@ pub(super) fn render_queue_task_card(
                                         Button::new(SharedString::from(format!("q-clrlog-{tid}")))
                                             .outline()
                                             .xsmall()
-                                            .label("Clear Log")
-                                            .tooltip("Clear captured terminal lines for this queue item")
+                                            .label(state.t("queue-clear-log"))
+                                            .tooltip(state.t("queue-clear-log-hint"))
                                             .on_click(move |_, _, cx| {
                                                 v_clr.update(cx, |app, cx| {
                                                     app.clear_task_logs(tid, cx);
@@ -522,7 +522,7 @@ pub(super) fn render_queue_task_card(
                                             .ghost()
                                             .xsmall()
                                             .icon(IconName::X)
-                                            .tooltip("Remove this entry from Activity Queue")
+                                            .tooltip(state.t("queue-remove-hint"))
                                             .on_click(move |_, _, cx| {
                                                 v_rm.update(cx, |app, cx| {
                                                     app.remove_queue_task(tid, cx);
@@ -585,9 +585,9 @@ pub(super) fn render_queue_task_card(
                                             .outline()
                                             .xsmall()
                                             .label(if expanded {
-                                                "Hide Details"
+                                                state.t("queue-hide-details")
                                             } else {
-                                                "Full Error"
+                                                state.t("queue-full-error")
                                             })
                                             .on_click(move |_, _, cx| {
                                                 v_err_toggle.update(cx, |app, cx| {
@@ -611,7 +611,7 @@ pub(super) fn render_queue_task_card(
                                     div()
                                         .text_xs()
                                         .text_color(cx.theme().muted_foreground)
-                                        .child("Chocolatey.Chocolatey disables WinGet in-place upgrades (0x8A150114). Click 'Upgrade via Choco' to update safely using Chocolatey itself, or 'Ignore in WinGet' to mute this WinGet prompt."),
+                                        .child(state.t("queue-choco-conflict-note")),
                                 )
                             })
                             .when(is_tech_mismatch, |b| {
@@ -619,7 +619,7 @@ pub(super) fn render_queue_task_card(
                                     div()
                                         .text_xs()
                                         .text_color(cx.theme().muted_foreground)
-                                        .child("Clean Upgrade removes the previous installer first and installs the new release cleanly. Your app settings & %AppData% files are preserved (leftover cleanup is skipped)."),
+                                        .child(state.t("queue-clean-upgrade-note")),
                                 )
                             }),
                     )
