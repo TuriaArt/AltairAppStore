@@ -56,6 +56,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Browse now clears stale results when a local catalog query fails and offers a retry without resetting the search or filters.
 - Browse now switches sources for WinGet retries, hides unavailable search actions, and offers Clear search when a query alone returns no results.
 
+## [0.7.2] - 2026-12-31
+
+### Highlights
+- **Russian UI completed:** the 113 user-facing strings that upstream still shipped hardcoded are now Fluent keys — Recovery status cards and all four restore-point empty states, the Folders & Drives panel, Library filter chips and tooltips, Queue interactive-fallback actions, the Updates provider-health strip, Appearance theme actions, Debloater tab/staging counters and the Detail option labels. The embedded dictionary is **1830 keys × 10 locales**, of which **1821 `ru-RU` values are Russian** (the 9 remaining are product/architecture terms: Mica, Acrylic, Gist, WinGet JSON, arm64, x64, and three placeholder-only formats).
+- **CI builds are complete again:** every Windows build artifact now carries `altair-elevator.exe` alongside `altair.exe` and `altair-cli.exe`, so a CI build can perform elevated installs/updates/uninstalls, startup edits and Debloater changes instead of showing the critical `Helper binary 'altair-elevator.exe' was not found beside Altair` banner.
+- **Fork version moved ahead of upstream v0.7.1:** self-update compares SemVer, so a fork build is no longer offered the official upstream binary (which would overwrite the fork's translations), and the "downloaded & verified — restart now" banner no longer reappears after a restart.
+
+### Changed
+- Full itemized notes for everything shipping in this build are listed under [Unreleased] above: the upstream v0.7.1 sync (Debloater, Storage Cleaner, Storage Footprint, deep Uninstaller, Smart Share Links, Live Contributors), the rebuilt Russian dictionary, the 181 + 96 + 73 + 113-key localization passes, and the build-artifact fix.
+- `packaging/{winget,scoop,chocolatey}` manifests are intentionally left at the upstream v0.7.1 release: they describe upstream's published assets, and the release workflow rewrites them from the new `SHA256SUMS.txt` when a release is cut.
+
+### Fixed
+- Locale parity: `python3 .github/scripts/i18n_check.py --strict` reports **1830/1830 keys for all 10 locales (100%)**, and every key referenced by `state.t()` / `state.tf()` in the crate resolves in `en-US`.
+
 ## [0.7.1] - 2026-12-28
 
 ### Highlights
