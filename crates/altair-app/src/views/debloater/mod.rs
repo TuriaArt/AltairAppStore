@@ -183,14 +183,14 @@ pub fn render_debloater(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App)
                                 div()
                                     .text_xs()
                                     .text_color(cx.theme().foreground)
-                                    .child("System Restore is disabled on this PC. Altair still saves .reg snapshots, or you can enable System Protection."),
+                                    .child(state.t("deb-restore-disabled-note")),
                             ),
                     )
                     .child(
                         Button::new("deb-open-sysprot")
                             .outline()
                             .xsmall()
-                            .label("System Protection…")
+                            .label(state.t("deb-system-protection"))
                             .on_click(move |_, _, cx| {
                                 v_prot.update(cx, |app, cx| app.open_system_protection(cx));
                             }),
@@ -262,7 +262,7 @@ pub fn render_debloater(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App)
             let v_tab = view.clone();
             let lbl = match tab {
                 DebloaterTab::Overview if drift_count > 0 => {
-                    format!("{} ({drift_count} drift)", tab.label())
+                    state.tf("deb-tab-drift", &[("label", altair_core::FluentValue::from(tab.label().to_string())), ("count", altair_core::FluentValue::from(drift_count as i64))])
                 }
                 DebloaterTab::Snapshots if !deb.snapshots.is_empty() => {
                     format!("{} ({})", tab.label(), deb.snapshots.len())
@@ -341,23 +341,23 @@ pub fn render_debloater(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App)
                             .text_sm()
                             .font_semibold()
                             .text_color(cx.theme().foreground)
-                            .child(format!("{staged_count} staged change(s)")),
+                            .child(state.tf("deb-staged-count", &[("count", altair_core::FluentValue::from(staged_count as i64))])),
                     )
                     .child(badge_pill(
-                        &format!("{user_tweak_count} user"),
+                        &state.tf("deb-user-count", &[("count", altair_core::FluentValue::from(user_tweak_count as i64))]),
                         rgb(0x16_A3_4A).into(),
                         Hsla::from(rgb(0x16_A3_4A)).opacity(0.14),
                     ))
                     .when(admin_tweak_count > 0, |this| {
                         this.child(badge_pill(
-                            &format!("{admin_tweak_count} admin"),
+                            &state.tf("deb-admin-count", &[("count", altair_core::FluentValue::from(admin_tweak_count as i64))]),
                             rgb(0xD9_77_06).into(),
                             Hsla::from(rgb(0xD9_77_06)).opacity(0.14),
                         ))
                     })
                     .when(app_count > 0, |this| {
                         this.child(badge_pill(
-                            &format!("{app_count} app(s)"),
+                            &state.tf("deb-app-count", &[("count", altair_core::FluentValue::from(app_count as i64))]),
                             cx.theme().primary,
                             cx.theme().primary.opacity(0.14),
                         ))
@@ -382,7 +382,7 @@ pub fn render_debloater(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App)
                             .icon(IconName::Eye)
                             .loading(deb.applying)
                             .disabled(deb.applying)
-                            .label("Preview Diff & Apply…")
+                            .label(state.t("deb-preview-diff-apply"))
                             .on_click(move |_, _, cx| {
                                 v_preview.update(cx, |app, cx| app.open_debloat_preview(cx));
                             }),

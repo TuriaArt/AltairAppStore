@@ -94,11 +94,7 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                 .text_xs()
                                 .text_color(cx.theme().muted_foreground)
                                 .child(if is_ignore_view {
-                                    format!(
-                                        "{} ignored app(s) • {} skipped version(s) • Managed in Library",
-                                        state.settings.ignored_packages.len(),
-                                        state.settings.skipped_versions.len(),
-                                    )
+                                    state.tf("lib-managed-note", &[("ignored", altair_core::FluentValue::from(state.settings.ignored_packages.len() as i64)), ("skipped", altair_core::FluentValue::from(state.settings.skipped_versions.len() as i64))])
                                 } else {
                                     format!(
                                         "{}{}",
@@ -122,7 +118,7 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                         state
                                             .last_refresh_at
                                             .as_deref()
-                                            .map(|t| format!(" • Last refreshed {t}"))
+                                            .map(|t| state.tf("lib-last-refreshed-suffix", &[("time", altair_core::FluentValue::from(t.to_string()))]))
                                             .unwrap_or_default()
                                     )
                                 }),
@@ -179,11 +175,11 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                 .small()
                                 .icon(IconName::FolderOpen)
                                 .label(if open {
-                                    "Hide Folders"
+                                    state.t("lib-hide-folders")
                                 } else {
-                                    "Folders & Drives"
+                                    state.t("lib-folders-drives")
                                 })
-                                .tooltip("Manage multi-drive scanning, add custom scan folders, or pin a standalone portable app folder")
+                                .tooltip(state.t("lib-manage-multi-drive-scanning-add"))
                                 .on_click(move |_, _, cx| {
                                     v_fld.update(cx, |app, cx| {
                                         app.state.library_folders_panel_open =
@@ -203,20 +199,20 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                 .count();
                             let total = state.settings.tracked_external_apps.len();
                             let lbl = if open {
-                                "Hide External".to_string()
+                                state.t("lib-hide-external")
                             } else if upd_count > 0 {
-                                format!("External Sources ({upd_count}↑)")
+                                state.tf("lib-external-sources-up", &[("count", altair_core::FluentValue::from(upd_count as i64))])
                             } else if total > 0 {
-                                format!("External Sources ({total})")
+                                state.tf("lib-external-sources-total", &[("count", altair_core::FluentValue::from(total as i64))])
                             } else {
-                                "External Sources".to_string()
+                                state.t("lib-external-sources")
                             };
                             Button::new("lib-external-btn")
                                 .outline()
                                 .small()
                                 .icon(IconName::Globe)
                                 .label(lbl)
-                                .tooltip("Track & update releases from GitLab, Gitea / Codeberg, itch.io, and Dolphin Emulator")
+                                .tooltip(state.t("lib-track-update-releases-from-gitlab"))
                                 .on_click(move |_, _, cx| {
                                     v_ext.update(cx, |app, cx| {
                                         app.state.library_external_panel_open =
@@ -348,7 +344,7 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                             } else {
                                 state.t("footprint-filter-large-cache")
                             },
-                            "Show apps whose rebuildable cache exceeds 250 MB or 30% of total footprint",
+                            &state.t("lib-show-apps-whose-rebuildable-cache"),
                             LibraryFilter::LargeCache,
                             state,
                             view.clone(),
@@ -371,7 +367,7 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                             &lbl,
                                             state.library_sort == sort_mode,
                                             None,
-                                            Some("Sort Library apps"),
+                                            Some(&state.t("lib-sort-library-apps")),
                                             cx,
                                             move |_, cx| {
                                                 v_sort.update(cx, |app, cx| {
@@ -438,10 +434,10 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                 this.child(div().w(px(1.0)).h(px(18.0)).bg(cx.theme().border))
                                     .child(filter_chip_with_hint(
                                         "lib-drv-all",
-                                        "All Drives",
+                                        &state.t("lib-all-drives"),
                                         state.library_drive_filter.is_none(),
                                         None,
-                                        Some("Show apps from every detected drive"),
+                                        Some(&state.t("lib-show-apps-from-every-detected")),
                                         cx,
                                         move |_, cx| {
                                             v_all_drv.update(cx, |app, cx| {
@@ -462,7 +458,7 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                             &drv,
                                             active,
                                             None,
-                                            Some("Filter Library apps installed on this drive"),
+                                            Some(&state.t("lib-filter-library-apps-installed-on")),
                                             cx,
                                             move |_, cx| {
                                                 let d = drv_click.clone();
@@ -590,8 +586,8 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                     .danger()
                                     .small()
                                     .icon(IconName::TriangleAlert)
-                                    .label(format!("Deep Uninstall ({count})"))
-                                    .tooltip("Open pre-uninstall wizard with Restore Point, dry-run, and deep leftover options")
+                                    .label(state.tf("lib-deep-uninstall-count", &[("count", altair_core::FluentValue::from(count as i64))]))
+                                    .tooltip(state.t("lib-open-pre-uninstall-wizard-with"))
                                     .on_click(move |_, _, cx| {
                                         v_deep_sel.update(cx, |app, cx| {
                                             app.open_deep_uninstall_for_selected(cx)
@@ -684,7 +680,7 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                                     .text_xs()
                                                     .text_color(cx.theme().muted_foreground)
                                                     .child(
-                                                        "Cross-checked against still-installed apps and active processes. Choose what to remove safely:",
+                                                        state.t("lib-orphans-note"),
                                                     ),
                                             ),
                                     )
@@ -1269,9 +1265,7 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                     .text_xs()
                                     .font_semibold()
                                     .text_color(cx.theme().foreground)
-                                    .child(format!(
-                                        "{missing_n} favorited app(s) are not installed on this PC"
-                                    )),
+                                    .child(state.tf("lib-fav-missing-count", &[("count", altair_core::FluentValue::from(missing_n as i64))])),
                             )
                             .child(
                                 h_flex()
@@ -1395,7 +1389,7 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                                 .gap_2()
                                 .items_center()
                                 .child(badge_pill(
-                                    &format!("{dup_group_count} Duplicate(s)"),
+                                    &state.tf("lib-duplicate-count", &[("count", altair_core::FluentValue::from(dup_group_count as i64))]),
                                     cx.theme().warning,
                                     cx.theme().warning.opacity(0.18),
                                 ))
@@ -1498,7 +1492,7 @@ pub fn render_library(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) -
                         .disabled(state.footprint_scanning)
                         .icon(IconName::RefreshCw)
                         .label(state.t("footprint-rescan-all"))
-                        .tooltip("Force a full background rescan of every installed app's 3-bucket disk footprint")
+                        .tooltip(state.t("lib-force-a-full-background-rescan"))
                         .on_click(move |_, _, cx| {
                             v_fp_rescan.update(cx, |app, cx| {
                                 let keys: Vec<String> = app

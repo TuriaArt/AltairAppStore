@@ -66,13 +66,13 @@ pub(super) fn render_appearance_tab(
                                     )
                                     .child(if is_custom_active {
                                         badge_pill(
-                                            &format!("Custom (This Device) • {base_label}"),
+                                            &state.tf("set-app-custom-with-base", &[("base", altair_core::FluentValue::from(base_label.clone()))]),
                                             cx.theme().accent,
                                             cx.theme().accent.opacity(0.16),
                                         )
                                     } else {
                                         badge_pill(
-                                            "Preset • Locked",
+                                            &state.t("set-app-preset-locked"),
                                             cx.theme().muted_foreground,
                                             cx.theme().secondary,
                                         )
@@ -87,8 +87,8 @@ pub(super) fn render_appearance_tab(
                                             .outline()
                                             .small()
                                             .icon(IconName::Download)
-                                            .label("Export .toml")
-                                            .tooltip("Export the active theme (with current accent & backdrop) as a .toml file")
+                                            .label(state.t("set-app-export-toml"))
+                                            .tooltip(state.t("set-app-export-the-active-theme-with"))
                                             .on_click(move |_, window, cx| {
                                                 v_exp.update(cx, |app, cx| {
                                                     app.export_active_theme_file(window, cx)
@@ -102,7 +102,7 @@ pub(super) fn render_appearance_tab(
                                             .small()
                                             .icon(IconName::Upload)
                                             .label(state.t("settings-import-theme"))
-                                            .tooltip("Import a custom .toml color theme as a locked preset")
+                                            .tooltip(state.t("set-app-import-a-custom-toml-color"))
                                             .on_click(move |_, window, cx| {
                                                 v_imp_thm.update(cx, |app, cx| {
                                                     app.import_custom_theme_file(window, cx)
@@ -148,7 +148,7 @@ pub(super) fn render_appearance_tab(
                         let v_save = view.clone();
                         let v_exp_c = view.clone();
                         let v_reset = view.clone();
-                        let reset_lbl = format!("Reset to {base_label}");
+                        let reset_lbl = state.tf("set-app-reset-to", &[("base", altair_core::FluentValue::from(base_label.clone()))]);
                         box_el.child(
                             h_flex()
                                 .gap_2()
@@ -178,8 +178,8 @@ pub(super) fn render_appearance_tab(
                                         .primary()
                                         .xsmall()
                                         .icon(IconName::Check)
-                                        .label("Save to Themes")
-                                        .tooltip("Save your device-local Custom theme as a reusable preset in your Themes folder")
+                                        .label(state.t("set-app-save-to-themes"))
+                                        .tooltip(state.t("set-app-save-your-device-local-custom"))
                                         .on_click(move |_, window, cx| {
                                             v_save.update(cx, |app, cx| {
                                                 app.save_local_custom_theme_as_preset(window, cx);
@@ -191,8 +191,8 @@ pub(super) fn render_appearance_tab(
                                         .outline()
                                         .xsmall()
                                         .icon(IconName::Download)
-                                        .label("Export…")
-                                        .tooltip("Export your device-local Custom theme as a standalone .toml file")
+                                        .label(state.t("set-app-export"))
+                                        .tooltip(state.t("set-app-export-your-device-local-custom"))
                                         .on_click(move |_, window, cx| {
                                             v_exp_c.update(cx, |app, cx| {
                                                 app.export_active_theme_file(window, cx);
@@ -205,7 +205,7 @@ pub(super) fn render_appearance_tab(
                                         .xsmall()
                                         .icon(IconName::RotateCcw)
                                         .label(reset_lbl)
-                                        .tooltip("Discard the device-local Custom theme and restore the base preset")
+                                        .tooltip(state.t("set-app-discard-the-device-local-custom"))
                                         .on_click(move |_, window, cx| {
                                             v_reset.update(cx, |app, cx| {
                                                 app.discard_local_custom_theme(window, cx);

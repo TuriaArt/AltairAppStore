@@ -72,7 +72,7 @@ pub fn render_recovery(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) 
                                 .small()
                                 .icon(IconName::RotateCcw)
                                 .label(state.t("recovery-open-rstrui"))
-                                .tooltip("Launch Microsoft's official System Restore wizard (rstrui.exe)")
+                                .tooltip(state.t("rec-launch-microsoft-s-official-system"))
                                 .on_click(move |_, _, cx| {
                                     v_rstrui.update(cx, |app, cx| {
                                         app.open_rstrui_wizard(cx);
@@ -84,8 +84,8 @@ pub fn render_recovery(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) 
                                 .outline()
                                 .small()
                                 .icon(IconName::Settings)
-                                .label("System Protection…")
-                                .tooltip("Configure System Restore drives, enablement, and disk quota")
+                                .label(state.t("deb-system-protection"))
+                                .tooltip(state.t("rec-configure-system-restore-drives-enablement"))
                                 .on_click(move |_, _, cx| {
                                     v_prot.update(cx, |app, cx| {
                                         app.open_system_protection(cx);
@@ -102,9 +102,9 @@ pub fn render_recovery(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) 
                                 .label(if is_elevated {
                                     "Refresh"
                                 } else {
-                                    "Refresh (Admin)"
+                                    state.t("rec-refresh-admin")
                                 })
-                                .tooltip("Query existing Windows System Restore Points (uses a single UAC prompt if not elevated)")
+                                .tooltip(state.t("rec-query-existing-windows-system-restore"))
                                 .on_click(move |_, _, cx| {
                                     v_refresh.update(cx, |app, cx| {
                                         app.refresh_restore_points(cx);
@@ -117,25 +117,25 @@ pub fn render_recovery(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) 
     let protection_card = {
         let (state_lbl, state_fg, state_bg) = match status {
             Some(s) if !s.enabled => (
-                "System Restore Disabled",
+                state.t("rec-status-disabled"),
                 cx.theme().danger,
                 cx.theme().danger.opacity(0.15),
             ),
             Some(s) if s.requires_admin => (
-                "Admin Required to List",
+                state.t("rec-status-admin-list"),
                 cx.theme().warning,
                 cx.theme().warning.opacity(0.15),
             ),
             Some(_) => (
-                "Protection Active",
+                state.t("rec-status-active"),
                 cx.theme().success,
                 cx.theme().success.opacity(0.15),
             ),
             None => (
                 if is_elevated {
-                    "Not Scanned Yet"
+                    state.t("rec-status-not-scanned")
                 } else {
-                    "Click Refresh (Admin) to List"
+                    state.t("rec-status-click-refresh")
                 },
                 cx.theme().muted_foreground,
                 cx.theme().secondary,
@@ -143,32 +143,32 @@ pub fn render_recovery(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) 
         };
         let freq_note = status
             .and_then(|s| s.frequency_minutes)
-            .map(|m| format!("OS frequency limit: 1 point / {m} min"))
-            .unwrap_or_else(|| "Windows default throttle: 1 point / 24h".to_string());
+            .map(|m| state.tf("rec-os-freq-limit", &[("minutes", altair_core::FluentValue::from(m as i64))]))
+            .unwrap_or_else(|| state.t("rec-default-throttle"));
 
         h_flex()
             .gap_3()
             .flex_wrap()
             .child(summary_card(
-                "Protection Status",
-                state_lbl,
+                &state.t("rec-protection-status"),
+                &state_lbl,
                 &freq_note,
                 state_fg,
                 state_bg,
                 cx,
             ))
             .child(summary_card(
-                "Restore Points",
+                &state.t("nav-recovery"),
                 &total_points.to_string(),
-                &format!("{altair_points} created by Altair"),
+                &state.tf("rec-created-by-altair", &[("count", altair_core::FluentValue::from(altair_points as i64))]),
                 cx.theme().accent,
                 cx.theme().accent.opacity(0.15),
                 cx,
             ))
             .child(summary_card(
-                "Uninstall Quarantine",
-                &format!("{quarantine_count} session(s)"),
-                &format!("{quarantine_mb:.2} MB recoverable"),
+                &state.t("rec-uninstall-quarantine"),
+                &state.tf("rec-quarantine-sessions", &[("count", altair_core::FluentValue::from(quarantine_count as i64))]),
+                &state.tf("rec-quarantine-recoverable", &[("mb", altair_core::FluentValue::from(format!("{quarantine_mb:.2}")))]),
                 cx.theme().primary,
                 cx.theme().primary.opacity(0.14),
                 cx,
@@ -195,7 +195,7 @@ pub fn render_recovery(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) 
                 )
                 .when(!is_elevated, |h| {
                     h.child(badge_pill(
-                        "Requests UAC",
+                        &state.t("rec-requests-uac"),
                         cx.theme().warning,
                         cx.theme().warning.opacity(0.15),
                     ))
@@ -250,7 +250,7 @@ pub fn render_recovery(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) 
                         .text_sm()
                         .font_semibold()
                         .text_color(cx.theme().foreground)
-                        .child(format!("Existing System Restore Points ({total_points})")),
+                        .child(state.tf("rec-existing-points", &[("count", altair_core::FluentValue::from(total_points as i64))])),
                 )
                 .when_some(status.and_then(|s| s.error.as_deref()), |h, err| {
                     let short: String = err.chars().take(72).collect();
@@ -264,20 +264,20 @@ pub fn render_recovery(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) 
         .child(if points.is_empty() {
             let (title, desc) = match status {
                 Some(s) if s.requires_admin => (
-                    "Administrator permission needed",
-                    "Click 'Refresh (Admin)' above to inspect Windows System Restore Points through altair-elevator.exe.",
+                    state.t("rec-empty-admin-title"),
+                    state.t("rec-empty-admin-desc"),
                 ),
                 Some(s) if !s.enabled => (
-                    "Windows System Restore is disabled",
-                    "Click 'System Protection…' to enable System Restore on your Windows drive and allocate disk space.",
+                    state.t("rec-empty-disabled-title"),
+                    state.t("rec-empty-disabled-desc"),
                 ),
                 Some(_) => (
-                    "No restore points found",
-                    "Create a manual restore point above before making large package or system changes.",
+                    state.t("rec-empty-none-title"),
+                    state.t("rec-empty-none-desc"),
                 ),
                 None => (
-                    "Load your Windows Restore Points",
-                    "Click 'Refresh' (or 'Refresh (Admin)' if not elevated) to view, create, or remove Windows System Restore Points.",
+                    state.t("rec-empty-init-title"),
+                    state.t("rec-empty-init-desc"),
                 ),
             };
             EmptyState::new("rec-empty-points", IconName::ShieldCheck, title, desc)
@@ -352,9 +352,9 @@ pub fn render_recovery(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) 
                                         .text_xs()
                                         .text_color(cx.theme().muted_foreground)
                                         .child(if rp.creation_time.is_empty() {
-                                            "Timestamp unavailable".to_string()
+                                            state.t("rec-no-timestamp")
                                         } else {
-                                            format!("Created: {}", rp.creation_time)
+                                            state.tf("rec-created-at", &[("time", altair_core::FluentValue::from(rp.creation_time.clone()))])
                                         }),
                                 ),
                         )
@@ -366,8 +366,8 @@ pub fn render_recovery(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) 
                                     Button::new(SharedString::from(format!("rp-wiz-{seq}")))
                                         .outline()
                                         .xsmall()
-                                        .label("Restore…")
-                                        .tooltip("Open Microsoft System Restore wizard (rstrui.exe) to safely roll back to this point")
+                                        .label(state.t("rec-restore"))
+                                        .tooltip(state.t("rec-open-microsoft-system-restore-wizard"))
                                         .on_click(move |_, _, cx| {
                                             v_wiz.update(cx, |app, cx| {
                                                 app.open_rstrui_wizard(cx);
@@ -381,7 +381,7 @@ pub fn render_recovery(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) 
                                             .xsmall()
                                             .icon(IconName::Trash)
                                             .disabled(is_deleting)
-                                            .tooltip("Delete this restore point via SRRemoveRestorePoint")
+                                            .tooltip(state.t("rec-delete-this-restore-point-via"))
                                             .on_click(move |_, _, cx| {
                                                 v_ask.update(cx, |app, cx| {
                                                     app.state.confirm_delete_rp = Some(seq);
@@ -396,7 +396,7 @@ pub fn render_recovery(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) 
                                             .danger()
                                             .xsmall()
                                             .loading(is_deleting)
-                                            .label("Confirm Delete")
+                                            .label(state.t("rec-confirm-delete"))
                                             .on_click(move |_, _, cx| {
                                                 v_del.update(cx, |app, cx| {
                                                     app.delete_restore_point_seq(seq, cx);
@@ -450,9 +450,7 @@ pub fn render_recovery(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) 
                             div()
                                 .text_xs()
                                 .text_color(cx.theme().muted_foreground)
-                                .child(format!(
-                                    "{quarantine_count} session(s) stored ({quarantine_mb:.2} MB) — restore deleted leftover files or open .reg registry exports."
-                                )),
+                                .child(state.tf("rec-quarantine-stored", &[("count", altair_core::FluentValue::from(quarantine_count as i64)), ("mb", altair_core::FluentValue::from(format!("{quarantine_mb:.2}")))])),
                         ),
                 ),
         )
@@ -464,7 +462,7 @@ pub fn render_recovery(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) 
                         .outline()
                         .small()
                         .icon(IconName::ScanSearch)
-                        .label("Audit Program Files")
+                        .label(state.t("uninst-audit-program-files"))
                         .on_click(move |_, _, cx| {
                             v_audit.update(cx, |app, cx| {
                                 app.state.screen = crate::state::Screen::Library;
@@ -477,7 +475,7 @@ pub fn render_recovery(app_root: &AltairApp, view: Entity<AltairApp>, cx: &App) 
                         .primary()
                         .small()
                         .icon(IconName::FolderOpen)
-                        .label("Open Quarantine Manager")
+                        .label(state.t("rec-open-quarantine-manager"))
                         .on_click(move |_, _, cx| {
                             v_open_q.update(cx, |app, cx| {
                                 app.state.settings_tab = SettingsTab::Backup;
