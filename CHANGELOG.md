@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Complete Companion Binaries in CI Build Artifacts (`.github/workflows/{ci,rust}.yml`):** The Windows build artifacts now upload `altair-elevator.exe` together with `altair.exe` and `altair-cli.exe` (all three `[[bin]]` targets of `altair-app`). Previously the PR/debug artifacts shipped without the elevation helper, so running a CI build showed the `Helper binary 'altair-elevator.exe' was not found beside Altair` banner and elevated installs, updates, uninstalls, startup edits and debloater changes were unavailable — only the packaged release ZIP/setup contained it.
+
 - **Remaining Hardcoded UI Copy Localized (`assets/locales/*/main.ftl`, `crates/altair-app/src/views/{library,recovery,queue,updates,settings,debloater,detail}`):** wrapped the user-facing strings upstream still had hardcoded — the Recovery status cards and all four restore-point empty states, Library filter chips and tooltips, the Folders & Drives panel, the Queue interactive-fallback buttons, the Updates provider-health strip, Appearance theme actions and the Debloater tab/staging counters — in `state.t()` / `state.tf()` and added **113 new keys × 10 locales** (Russian copy authored for `ru-RU`, English parity values for the community locales). Audit-log labels, `&'static str` tab names, package IDs and technical path samples stay English. Parity: **1830 keys × 10 locales (100%)**.
 - Batch WinGet search index updates to avoid scanning the full index for every imported package.
 
