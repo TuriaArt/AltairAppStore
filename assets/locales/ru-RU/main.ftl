@@ -1914,3 +1914,9 @@ upd-more-count =  +{ $count } ещё
 upd-self-downloading = Самообновление Altair (загрузка)
 upd-self-wait-queue = Самообновление Altair (ожидание очереди)
 upd-view-details = Показать подробности
+
+# --- v0.7.2 follow-up 2: detail-option labels ---
+det-opt-preserve-data = Сохранить данные:
+det-opt-pre-update-backup = Резервная копия перед обновлением:
+det-opt-location-locked = Папка закреплена
+det-opt-lock-location = Закрепить папку

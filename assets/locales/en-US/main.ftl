@@ -1920,3 +1920,9 @@ upd-more-count =  +{ $count } more
 upd-self-downloading = Altair Self-Update (Downloading)
 upd-self-wait-queue = Altair Self-Update (Waiting for queue)
 upd-view-details = View details
+
+# --- v0.7.2 follow-up 2: detail-option labels ---
+det-opt-preserve-data = Preserve Data:
+det-opt-pre-update-backup = Pre-Update Backup:
+det-opt-location-locked = Location Locked
+det-opt-lock-location = Lock Location
