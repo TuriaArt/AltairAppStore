@@ -170,6 +170,7 @@ jobs:
           path: |
             target/release/altair.exe
             target/release/altair-cli.exe
+            target/release/altair-elevator.exe
           if-no-files-found: error
           retention-days: 30
 

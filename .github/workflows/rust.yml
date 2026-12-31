@@ -53,5 +53,6 @@ jobs:
         path: |
           target/debug/altair.exe
           target/debug/altair-cli.exe
+          target/debug/altair-elevator.exe
         if-no-files-found: error
         retention-days: 10
