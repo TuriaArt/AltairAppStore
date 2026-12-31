@@ -124,8 +124,14 @@ pub fn render_queue(
                                     .primary()
                                     .small()
                                     .icon(IconName::TriangleAlert)
-                                    .label(format!("Run {fb_count} Interactively"))
-                                    .tooltip("Run failed silent uninstallers visibly using their raw UninstallString")
+                                    .label(state.tf(
+                                        "que-run-interactively",
+                                        &[(
+                                            "count",
+                                            altair_core::FluentValue::from(fb_count as i64),
+                                        )],
+                                    ))
+                                    .tooltip(state.t("que-run-failed-silent-uninstallers-visibly"))
                                     .on_click(move |_, window, cx| {
                                         v_fb.update(cx, |app, cx| {
                                             app.run_interactive_fallback_batch(window, cx);
@@ -137,7 +143,7 @@ pub fn render_queue(
                                     .ghost()
                                     .small()
                                     .icon(IconName::X)
-                                    .tooltip("Dismiss interactive fallback list")
+                                    .tooltip(state.t("que-dismiss-interactive-fallback-list"))
                                     .on_click(move |_, _, cx| {
                                         v_fb_dis.update(cx, |app, cx| {
                                             app.dismiss_interactive_fallback(cx);

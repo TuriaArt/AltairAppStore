@@ -124,7 +124,7 @@ pub fn render_updates(
                                         .font_bold()
                                         .text_color(cx.theme().foreground)
                                         .child(if all_updates.is_empty() && queued_updates_count > 0 {
-                                            format!("{queued_updates_count} update(s) in Activity Queue")
+                                            state.tf("upd-activity-queue-count", &[("count", altair_core::FluentValue::from(queued_updates_count as i64))])
                                         } else if all_updates.is_empty() {
                                             state.t("updates-all-up-to-date")
                                         } else {
@@ -888,16 +888,19 @@ pub fn render_updates(
             .saturating_sub(preview_parts.len());
         let mut summary_names = preview_parts.join(", ");
         if extra > 0 {
-            summary_names.push_str(&format!(" +{extra} more"));
+            summary_names.push_str(&state.tf(
+                "upd-more-count",
+                &[("count", altair_core::FluentValue::from(extra as i64))],
+            ));
         }
         if altair_self_active {
             let altair_note = if state.pending_self_update_after_queue {
-                "Altair Self-Update (Waiting for queue)"
+                state.t("upd-self-wait-queue")
             } else {
-                "Altair Self-Update (Downloading)"
+                state.t("upd-self-downloading")
             };
             if summary_names.is_empty() {
-                summary_names = altair_note.to_string();
+                summary_names = altair_note.clone();
             } else {
                 summary_names.push_str(&format!(", {altair_note}"));
             }
@@ -1096,17 +1099,43 @@ pub fn render_updates(
             .len()
             .saturating_sub(failed_entries_count + degraded_entries_count);
         let status_text = if failed_entries_count > 0 {
-            format!(
-                "{failed_entries_count} failed · {operational_count}/{} operational",
-                checked_entries.len()
+            state.tf(
+                "upd-health-failed",
+                &[
+                    (
+                        "failed",
+                        altair_core::FluentValue::from(failed_entries_count as i64),
+                    ),
+                    (
+                        "operational",
+                        altair_core::FluentValue::from(operational_count as i64),
+                    ),
+                    (
+                        "total",
+                        altair_core::FluentValue::from(checked_entries.len() as i64),
+                    ),
+                ],
             )
         } else if degraded_entries_count > 0 {
-            format!(
-                "{degraded_entries_count} unavailable/offline · {operational_count}/{} operational",
-                checked_entries.len()
+            state.tf(
+                "upd-health-degraded",
+                &[
+                    (
+                        "degraded",
+                        altair_core::FluentValue::from(degraded_entries_count as i64),
+                    ),
+                    (
+                        "operational",
+                        altair_core::FluentValue::from(operational_count as i64),
+                    ),
+                    (
+                        "total",
+                        altair_core::FluentValue::from(checked_entries.len() as i64),
+                    ),
+                ],
             )
         } else {
-            "All operational".to_string()
+            state.t("upd-health-all-ok")
         };
         let (status_color, border_color) = if failed_entries_count > 0 {
             (cx.theme().danger, cx.theme().danger.opacity(0.5))
@@ -1165,9 +1194,14 @@ pub fn render_updates(
                                                 .text_xs()
                                                 .font_semibold()
                                                 .text_color(cx.theme().foreground)
-                                                .child(format!(
-                                                    "Package source health · {} providers checked",
-                                                    checked_entries.len()
+                                                .child(state.tf(
+                                                    "upd-health-title",
+                                                    &[(
+                                                        "count",
+                                                        altair_core::FluentValue::from(
+                                                            checked_entries.len() as i64,
+                                                        ),
+                                                    )],
                                                 )),
                                         )
                                         .child(badge_pill(
@@ -1177,7 +1211,15 @@ pub fn render_updates(
                                         ))
                                         .when(disabled_entries_count > 0, |this| {
                                             this.child(badge_pill(
-                                                &format!("{disabled_entries_count} disabled"),
+                                                &state.tf(
+                                                    "upd-health-disabled",
+                                                    &[(
+                                                        "count",
+                                                        altair_core::FluentValue::from(
+                                                            disabled_entries_count as i64,
+                                                        ),
+                                                    )],
+                                                ),
                                                 cx.theme().muted_foreground,
                                                 cx.theme().secondary,
                                             ))
@@ -1222,9 +1264,9 @@ pub fn render_updates(
                                                     IconName::ChevronRight
                                                 })
                                                 .label(if expanded {
-                                                    "Hide details"
+                                                    state.t("upd-hide-details")
                                                 } else {
-                                                    "View details"
+                                                    state.t("upd-view-details")
                                                 })
                                                 .on_click(move |_, _, cx| {
                                                     v_toggle_health.update(cx, |app, cx| {
@@ -1296,7 +1338,17 @@ pub fn render_updates(
                                                     let time_part = entry
                                                         .last_checked_hms
                                                         .as_deref()
-                                                        .map(|t| format!(" • Checked {t}"))
+                                                        .map(|t| {
+                                                            state.tf(
+                                                                "upd-checked-suffix",
+                                                                &[(
+                                                                    "time",
+                                                                    altair_core::FluentValue::from(
+                                                                        t.to_string(),
+                                                                    ),
+                                                                )],
+                                                            )
+                                                        })
                                                         .unwrap_or_default();
                                                     let detail_line = entry
                                                 .error_summary

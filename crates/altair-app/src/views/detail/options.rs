@@ -733,7 +733,7 @@ pub(super) fn render_detail_options_panel(
                                                         .outline()
                                                         .small()
                                                         .icon(IconName::FolderOpen)
-                                                        .tooltip("Browse for a custom install folder and lock updates to it")
+                                                        .tooltip(state.t("det-opt-browse-for-a-custom-install"))
                                                         .on_click(move |_, window, cx| {
                                                             let p = pid_browse.clone();
                                                             v_browse.update(cx, |this, cx| {
@@ -762,11 +762,12 @@ pub(super) fn render_detail_options_panel(
                                         .flex_wrap()
                                         .child(filter_chip(
                                             "det-opt-lock-loc",
-                                            if is_locked {
-                                                "Location Locked"
+                                            (if is_locked {
+                                                state.t("det-opt-location-locked")
                                             } else {
-                                                "Lock Location"
-                                            },
+                                                state.t("det-opt-lock-location")
+                                            })
+                                            .as_str(),
                                             is_locked,
                                             Some(IconName::Lock),
                                             cx,
@@ -800,7 +801,7 @@ pub(super) fn render_detail_options_panel(
                                                     .ghost()
                                                     .xsmall()
                                                     .icon(IconName::Folder)
-                                                    .label("Use Current Folder")
+                                                    .label(state.t("det-opt-use-current-folder"))
                                                     .tooltip(SharedString::from(format!(
                                                         "Lock updates to detected folder: {cur_disp}"
                                                     )))
@@ -844,7 +845,7 @@ pub(super) fn render_detail_options_panel(
                                                 div()
                                                     .text_xs()
                                                     .text_color(cx.theme().muted_foreground)
-                                                    .child("Preserve Data:"),
+                                                    .child(state.t("det-opt-preserve-data")),
                                             )
                                             .children(
                                                 [
@@ -889,7 +890,7 @@ pub(super) fn render_detail_options_panel(
                                                 div()
                                                     .text_xs()
                                                     .text_color(cx.theme().muted_foreground)
-                                                    .child("Pre-Update Backup:"),
+                                                    .child(state.t("det-opt-pre-update-backup")),
                                             )
                                             .children(
                                                 [

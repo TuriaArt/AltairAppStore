@@ -53,11 +53,7 @@ pub(super) fn render_library_folders_panel(
                                             .text_sm()
                                             .font_semibold()
                                             .text_color(cx.theme().foreground)
-                                            .child(format!(
-                                                "Drives & Custom Folders ({} folder(s), {} pinned app(s))",
-                                                s.custom_scan_folders.len(),
-                                                s.custom_apps.len()
-                                            )),
+                                            .child(state.tf("lib-folders-counts", &[("folders", altair_core::FluentValue::from(s.custom_scan_folders.len() as i64)), ("pinned", altair_core::FluentValue::from(s.custom_apps.len() as i64))])),
                                     ),
                             )
                             .child(
@@ -69,8 +65,8 @@ pub(super) fn render_library_folders_panel(
                                             .primary()
                                             .xsmall()
                                             .icon(IconName::FolderPlus)
-                                            .label("Add Scan Folder…")
-                                            .tooltip("Choose any folder on any drive to auto-detect portable & custom apps")
+                                            .label(state.t("lib-fold-add-scan"))
+                                            .tooltip(state.t("lib-fold-add-scan-tip"))
                                             .on_click(move |_, window, cx| {
                                                 v_add_scan.update(cx, |app, cx| {
                                                     app.pick_and_add_custom_scan_folder(window, cx);
@@ -82,8 +78,8 @@ pub(super) fn render_library_folders_panel(
                                             .outline()
                                             .xsmall()
                                             .icon(IconName::Plus)
-                                            .label("Pin Single App…")
-                                            .tooltip("Register a specific portable or custom app folder directly in Library")
+                                            .label(state.t("lib-fold-pin-app"))
+                                            .tooltip(state.t("lib-fold-pin-app-tip"))
                                             .on_click(move |_, window, cx| {
                                                 v_add_app.update(cx, |app, cx| {
                                                     app.pick_and_add_custom_app_folder(window, cx);
@@ -95,7 +91,7 @@ pub(super) fn render_library_folders_panel(
                                             .outline()
                                             .xsmall()
                                             .icon(IconName::Settings)
-                                            .label("Full Storage Settings")
+                                            .label(state.t("lib-fold-storage-settings"))
                                             .on_click(move |_, _, cx| {
                                                 v_settings.update(cx, |app, cx| {
                                                     app.state.settings_tab =
@@ -109,7 +105,7 @@ pub(super) fn render_library_folders_panel(
                                             .ghost()
                                             .xsmall()
                                             .icon(IconName::RefreshCw)
-                                            .tooltip("Rescan drives and custom folders now")
+                                            .tooltip(state.t("lib-fold-rescan-tip"))
                                             .on_click(move |_, _, cx| {
                                                 v_rescan.update(cx, |app, cx| {
                                                     app.refresh_installed_inventory(true, cx);
@@ -156,14 +152,14 @@ pub(super) fn render_library_folders_panel(
                                     let label = if on {
                                         drv.display_summary()
                                     } else {
-                                        format!("{} (paused)", drv.display_summary())
+                                        state.tf("lib-drive-paused", &[("drive", altair_core::FluentValue::from(drv.display_summary()))])
                                     };
                                     filter_chip_with_hint(
                                         &format!("lib-panel-drv-{}", drv.letter),
                                         &label,
                                         active_filter,
                                         None,
-                                        Some("Click to filter Library to apps on this drive (click again to clear)"),
+                                        Some(state.t("lib-fold-drive-filter-tip").as_str()),
                                         cx,
                                         move |_, cx| {
                                             let d = drv_lt.clone();
@@ -262,7 +258,7 @@ pub(super) fn render_library_folders_panel(
                                             .ghost()
                                             .xsmall()
                                             .icon(IconName::FolderOpen)
-                                            .tooltip("Open folder in Explorer")
+                                            .tooltip(state.t("lib-fold-open-tip"))
                                             .on_click(move |_, _, cx| {
                                                 cx.open_with_system(Path::new(&p_open));
                                             }),
@@ -272,7 +268,7 @@ pub(super) fn render_library_folders_panel(
                                             .ghost()
                                             .xsmall()
                                             .icon(IconName::Trash)
-                                            .tooltip("Remove folder from scanning (keeps files on disk)")
+                                            .tooltip(state.t("lib-fold-remove-tip"))
                                             .on_click(move |_, _, cx| {
                                                 let p = p_rm.clone();
                                                 v_rm.update(cx, |app, cx| {
@@ -312,11 +308,11 @@ pub(super) fn render_library_folders_panel(
                                         .min_w_0()
                                         .flex_1()
                                         .child(badge_pill(
-                                            if is_missing {
-                                                "Disconnected"
+                                            (if is_missing {
+                                                state.t("lib-fold-disconnected")
                                             } else {
-                                                "Pinned App"
-                                            },
+                                                state.t("lib-fold-pinned-app")
+                                            }).as_str(),
                                             if is_missing {
                                                 cx.theme().warning
                                             } else {
@@ -349,7 +345,7 @@ pub(super) fn render_library_folders_panel(
                                             .ghost()
                                             .xsmall()
                                             .icon(IconName::FolderOpen)
-                                            .tooltip("Open app folder in Explorer")
+                                            .tooltip(state.t("lib-fold-open-app-tip"))
                                             .on_click(move |_, _, cx| {
                                                 cx.open_with_system(Path::new(&p_open));
                                             }),
@@ -361,7 +357,7 @@ pub(super) fn render_library_folders_panel(
                                             .ghost()
                                             .xsmall()
                                             .icon(IconName::Trash)
-                                            .tooltip("Unpin from Library (keeps files on disk)")
+                                            .tooltip(state.t("lib-fold-unpin-tip"))
                                             .on_click(move |_, _, cx| {
                                                 let id = id_rm.clone();
                                                 let nm = nm_rm.clone();
@@ -370,9 +366,7 @@ pub(super) fn render_library_folders_panel(
                                                         app.state.save_settings();
                                                         app.push_toast(
                                                             None,
-                                                            format!(
-                                                                "Unpinned '{nm}' from Library (files kept on disk)."
-                                                            ),
+                                                            app.state.tf("lib-fold-unpinned-toast", &[("name", altair_core::FluentValue::from(nm.clone()))]),
                                                             Some(crate::toasts::ToastLevel::Info),
                                                             cx,
                                                         );
