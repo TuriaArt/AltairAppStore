@@ -23,13 +23,14 @@ pub(super) struct MissingDependencyNotice {
     pub(super) critical: bool,
     pub(super) dismissible: bool,
     pub(super) action: Option<MissingDepAction>,
-    pub(super) action_label: Option<&'static str>,
-    pub(super) action_tooltip: Option<&'static str>,
+    pub(super) action_label: Option<String>,
+    pub(super) action_tooltip: Option<String>,
     pub(super) installing: bool,
     pub(super) show_view_deps: bool,
 }
 
 /// Computes actionable missing-dependency banners for required or explicitly enabled runtimes.
+/// `tr` resolves Fluent message IDs so banner copy follows the active UI language.
 /// Pure function so every branch is unit-tested cross-platform.
 pub(super) fn compute_missing_dependencies(
     settings: &AltairSettings,
@@ -37,6 +38,7 @@ pub(super) fn compute_missing_dependencies(
     installing_pm_dep: Option<PackageManagerKind>,
     dismissed: &HashSet<String>,
     elevator_missing: bool,
+    tr: &dyn Fn(&str) -> String,
 ) -> Vec<MissingDependencyNotice> {
     let mut out = Vec::new();
     let find_dep = |kind: PackageManagerKind| pm_dependencies.iter().find(|d| d.kind == kind);
@@ -44,12 +46,12 @@ pub(super) fn compute_missing_dependencies(
     if elevator_missing && !dismissed.contains("elevator") {
         out.push(MissingDependencyNotice {
             id: "elevator",
-            message: "Helper binary 'altair-elevator.exe' was not found beside Altair — elevated installs, updates, uninstalls, startup edits, and debloater changes require it. Re-extract the full portable ZIP or check antivirus quarantine.".to_string(),
+            message: tr("deps-banner-elevator"),
             critical: true,
             dismissible: true,
             action: Some(MissingDepAction::OpenAppFolder),
-            action_label: Some("Open App Folder"),
-            action_tooltip: Some("Open the folder containing altair.exe to verify altair-elevator.exe is present"),
+            action_label: Some(tr("deps-btn-open-folder")),
+            action_tooltip: Some(tr("deps-banner-elevator-hint")),
             installing: false,
             show_view_deps: false,
         });
@@ -60,12 +62,12 @@ pub(super) fn compute_missing_dependencies(
     {
         out.push(MissingDependencyNotice {
             id: "winget",
-            message: "WinGet (Microsoft App Installer) was not found on this system — installs and updates for WinGet and Microsoft Store require WinGet.".to_string(),
+            message: tr("deps-banner-winget"),
             critical: true,
             dismissible: false,
             action: Some(MissingDepAction::InstallPm(PackageManagerKind::Winget)),
-            action_label: Some("Install WinGet"),
-            action_tooltip: Some("Download and install Microsoft App Installer (WinGet)"),
+            action_label: Some(tr("deps-btn-install-winget")),
+            action_tooltip: Some(tr("deps-banner-winget-hint")),
             installing: installing_pm_dep == Some(PackageManagerKind::Winget),
             show_view_deps: true,
         });
@@ -78,12 +80,12 @@ pub(super) fn compute_missing_dependencies(
     {
         out.push(MissingDependencyNotice {
             id: "git",
-            message: "Git is not installed — Scoop is enabled and needs Git to add buckets and pull package updates.".to_string(),
+            message: tr("deps-banner-git"),
             critical: false,
             dismissible: true,
             action: Some(MissingDepAction::InstallPm(PackageManagerKind::Git)),
-            action_label: Some("Install Git"),
-            action_tooltip: Some("Install Git for Windows so Scoop bucket updates work"),
+            action_label: Some(tr("deps-btn-install-git")),
+            action_tooltip: Some(tr("deps-banner-git-hint")),
             installing: installing_pm_dep == Some(PackageManagerKind::Git),
             show_view_deps: true,
         });
@@ -95,14 +97,12 @@ pub(super) fn compute_missing_dependencies(
     {
         out.push(MissingDependencyNotice {
             id: "choco",
-            message:
-                "Chocolatey is enabled in Settings, but choco.exe was not found on this system."
-                    .to_string(),
+            message: tr("deps-banner-choco"),
             critical: false,
             dismissible: true,
             action: Some(MissingDepAction::InstallPm(PackageManagerKind::Chocolatey)),
-            action_label: Some("Install Chocolatey"),
-            action_tooltip: Some("Install Chocolatey package manager or disable it in Settings"),
+            action_label: Some(tr("deps-btn-install-chocolatey")),
+            action_tooltip: Some(tr("deps-banner-choco-hint")),
             installing: installing_pm_dep == Some(PackageManagerKind::Chocolatey),
             show_view_deps: true,
         });
@@ -241,6 +241,7 @@ impl AltairApp {
             self.state.installing_pm_dep,
             &self.state.dismissed_dep_banners,
             elevator_missing,
+            &|key| self.state.t(key),
         );
 
         notices
@@ -308,8 +309,8 @@ impl AltairApp {
                                     )))
                                     .outline()
                                     .xsmall()
-                                    .label("View Dependencies")
-                                    .tooltip("Open Settings → Packages & Dependencies")
+                                    .label(self.state.t("deps-btn-view"))
+                                    .tooltip(self.state.t("deps-btn-view-hint"))
                                     .on_click(
                                         move |_, _, cx| {
                                             v_open_deps.update(cx, |app, cx| {
@@ -324,15 +325,21 @@ impl AltairApp {
                             .when_some(action, |row, act| {
                                 let label = if installing {
                                     match act {
-                                        MissingDepAction::InstallPm(k) => {
-                                            format!("Installing {}...", k.short_name())
-                                        }
-                                        MissingDepAction::OpenAppFolder => {
-                                            action_label.unwrap_or("Open Folder").to_string()
-                                        }
+                                        MissingDepAction::InstallPm(k) => self.state.tf(
+                                            "deps-btn-installing",
+                                            &[(
+                                                "pm",
+                                                altair_core::FluentValue::from(k.short_name()),
+                                            )],
+                                        ),
+                                        MissingDepAction::OpenAppFolder => action_label
+                                            .clone()
+                                            .unwrap_or_else(|| self.state.t("deps-btn-open-folder")),
                                     }
                                 } else {
-                                    action_label.unwrap_or("Fix").to_string()
+                                    action_label
+                                        .clone()
+                                        .unwrap_or_else(|| self.state.t("deps-btn-fix"))
                                 };
                                 let icon = match act {
                                     MissingDepAction::InstallPm(_) => IconName::Download,
@@ -367,7 +374,7 @@ impl AltairApp {
                                     .ghost()
                                     .xsmall()
                                     .icon(IconName::X)
-                                    .tooltip("Dismiss for this session")
+                                    .tooltip(self.state.t("deps-btn-dismiss-hint"))
                                     .on_click(
                                         move |_, _, cx| {
                                             v_dismiss.update(cx, |app, cx| {
@@ -394,12 +401,9 @@ impl AltairApp {
         {
             Some(d) => d,
             None => {
-                self.push_toast(
-                    Some("Folder Error"),
-                    "Could not determine Altair's executable folder.".to_string(),
-                    Some(ToastLevel::Error),
-                    cx,
-                );
+                let title = self.state.t("deps-folder-error-title");
+                let message = self.state.t("deps-folder-error");
+                self.push_toast(Some(title.as_str()), message, Some(ToastLevel::Error), cx);
                 return;
             }
         };
@@ -411,16 +415,25 @@ impl AltairApp {
             "File Explorer is only available on Windows",
         ));
         if let Err(err) = spawn_res {
-            let msg = format!("Could not open folder {}: {err}", dir.display());
-            tracing::warn!("{msg}");
-            self.push_toast(Some("Folder Error"), msg, Some(ToastLevel::Error), cx);
-        } else {
-            self.push_toast(
-                None,
-                format!("Opened app folder: {}", dir.display()),
-                Some(ToastLevel::Info),
-                cx,
+            let title = self.state.t("deps-folder-error-title");
+            let path_txt = dir.display().to_string();
+            let err_txt = err.to_string();
+            let msg = self.state.tf(
+                "deps-folder-open-failed",
+                &[
+                    ("path", altair_core::FluentValue::from(path_txt.as_str())),
+                    ("error", altair_core::FluentValue::from(err_txt.as_str())),
+                ],
             );
+            tracing::warn!("{msg}");
+            self.push_toast(Some(title.as_str()), msg, Some(ToastLevel::Error), cx);
+        } else {
+            let path_txt = dir.display().to_string();
+            let msg = self.state.tf(
+                "deps-folder-opened",
+                &[("path", altair_core::FluentValue::from(path_txt.as_str()))],
+            );
+            self.push_toast(None, msg, Some(ToastLevel::Info), cx);
         }
     }
 }
@@ -460,14 +473,20 @@ mod tests {
             status(PackageManagerKind::Chocolatey, false),
         ];
 
-        let notices = compute_missing_dependencies(&settings, &deps, None, &HashSet::new(), true);
+        let tr = |key: &str| key.to_string();
+        let notices =
+            compute_missing_dependencies(&settings, &deps, None, &HashSet::new(), true, &tr);
         let ids: Vec<&str> = notices.iter().map(|n| n.id).collect();
         assert_eq!(ids, vec!["elevator", "git", "choco"]);
+        assert_eq!(notices[0].message, "deps-banner-elevator");
+        assert_eq!(notices[0].action_label.as_deref(), Some("deps-btn-open-folder"));
+        assert_eq!(notices[1].action_label.as_deref(), Some("deps-btn-install-git"));
 
         let mut dismissed = HashSet::new();
         dismissed.insert("git".to_string());
         settings.enable_winget = true;
-        let notices2 = compute_missing_dependencies(&settings, &deps, None, &dismissed, false);
+        let notices2 =
+            compute_missing_dependencies(&settings, &deps, None, &dismissed, false, &tr);
         let ids2: Vec<&str> = notices2.iter().map(|n| n.id).collect();
         assert_eq!(ids2, vec!["winget", "choco"]);
     }

@@ -1150,18 +1150,46 @@ pub fn find_elevator_executable() -> Option<PathBuf> {
     candidate.is_file().then_some(candidate)
 }
 
+/// True when `dir` sits under the user's `%TEMP%` tree — the fingerprint of Altair being
+/// launched straight from an archive preview, where the file manager unpacked only the single
+/// executable the user double-clicked and left every companion binary behind in the ZIP.
+fn runs_from_temp_dir(dir: &Path) -> bool {
+    let norm = |path: &Path| -> String {
+        path.to_string_lossy()
+            .replace('\\', "/")
+            .trim_end_matches('/')
+            .to_lowercase()
+    };
+    let temp = altair_core::strip_verbatim_prefix(&std::env::temp_dir());
+    let cleaned = altair_core::strip_verbatim_prefix(dir);
+    let (temp_txt, dir_txt) = (norm(&temp), norm(&cleaned));
+    !temp_txt.is_empty()
+        && (dir_txt == temp_txt
+            || dir_txt
+                .strip_prefix(temp_txt.as_str())
+                .is_some_and(|rest| rest.starts_with('/')))
+}
+
 /// Returns an actionable error message when `altair-elevator.exe` is absent next to `altair.exe`.
 pub fn missing_elevator_message() -> String {
-    let dir_hint = std::env::current_exe()
+    let exe = std::env::current_exe()
         .ok()
-        .and_then(|p| {
-            let clean = altair_core::strip_verbatim_prefix(&p);
-            clean.parent().map(|d| d.display().to_string())
-        })
-        .map(|d| format!(" (expected in '{d}')"))
+        .map(|p| altair_core::strip_verbatim_prefix(&p));
+    let dir_hint = exe
+        .as_deref()
+        .and_then(|p| p.parent())
+        .map(|d| format!(" (expected in '{}')", d.display()))
         .unwrap_or_default();
+    let temp_hint = exe
+        .as_deref()
+        .and_then(|p| p.parent())
+        .filter(|d| runs_from_temp_dir(*d))
+        .map(|_| {
+            " Altair is running from a temporary folder, so it was started from inside the archive instead of an extracted copy."
+        })
+        .unwrap_or("");
     format!(
-        "altair-elevator.exe helper binary was not found alongside Altair{dir_hint}. If you use the portable ZIP, make sure all files were extracted (do not launch altair.exe directly from inside the ZIP) and check that antivirus/Windows Defender did not quarantine altair-elevator.exe."
+        "altair-elevator.exe helper binary was not found alongside Altair{dir_hint}.{temp_hint} If you use the portable ZIP, make sure all files were extracted (do not launch altair.exe directly from inside the ZIP) and check that antivirus/Windows Defender did not quarantine altair-elevator.exe."
     )
 }
 
