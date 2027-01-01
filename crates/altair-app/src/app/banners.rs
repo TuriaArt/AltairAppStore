@@ -332,9 +332,11 @@ impl AltairApp {
                                                 altair_core::FluentValue::from(k.short_name()),
                                             )],
                                         ),
-                                        MissingDepAction::OpenAppFolder => action_label
-                                            .clone()
-                                            .unwrap_or_else(|| self.state.t("deps-btn-open-folder")),
+                                        MissingDepAction::OpenAppFolder => {
+                                            action_label.clone().unwrap_or_else(|| {
+                                                self.state.t("deps-btn-open-folder")
+                                            })
+                                        }
                                     }
                                 } else {
                                     action_label
@@ -479,14 +481,19 @@ mod tests {
         let ids: Vec<&str> = notices.iter().map(|n| n.id).collect();
         assert_eq!(ids, vec!["elevator", "git", "choco"]);
         assert_eq!(notices[0].message, "deps-banner-elevator");
-        assert_eq!(notices[0].action_label.as_deref(), Some("deps-btn-open-folder"));
-        assert_eq!(notices[1].action_label.as_deref(), Some("deps-btn-install-git"));
+        assert_eq!(
+            notices[0].action_label.as_deref(),
+            Some("deps-btn-open-folder")
+        );
+        assert_eq!(
+            notices[1].action_label.as_deref(),
+            Some("deps-btn-install-git")
+        );
 
         let mut dismissed = HashSet::new();
         dismissed.insert("git".to_string());
         settings.enable_winget = true;
-        let notices2 =
-            compute_missing_dependencies(&settings, &deps, None, &dismissed, false, &tr);
+        let notices2 = compute_missing_dependencies(&settings, &deps, None, &dismissed, false, &tr);
         let ids2: Vec<&str> = notices2.iter().map(|n| n.id).collect();
         assert_eq!(ids2, vec!["winget", "choco"]);
     }
