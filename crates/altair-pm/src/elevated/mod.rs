@@ -1183,7 +1183,7 @@ pub fn missing_elevator_message() -> String {
     let temp_hint = exe
         .as_deref()
         .and_then(|p| p.parent())
-        .filter(runs_from_temp_dir)
+        .filter(|d| runs_from_temp_dir(d))
         .map(|_| {
             " Altair is running from a temporary folder, so it was started from inside the archive instead of an extracted copy."
         })
