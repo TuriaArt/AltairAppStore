@@ -643,6 +643,30 @@ impl AltairApp {
         };
         let active_q = self.state.active_queue_count();
         let deferred = self.state.pending_self_update_after_queue && active_q > 0;
+        let ver = release.tag_name.as_str();
+        let tasks = active_q.to_string();
+        let banner_text = if deferred {
+            self.state.tf(
+                "su-banner-deferred",
+                &[
+                    ("version", altair_core::FluentValue::from(ver)),
+                    ("tasks", altair_core::FluentValue::from(tasks.as_str())),
+                ],
+            )
+        } else if active_q > 0 {
+            self.state.tf(
+                "su-banner-queued",
+                &[
+                    ("version", altair_core::FluentValue::from(ver)),
+                    ("tasks", altair_core::FluentValue::from(tasks.as_str())),
+                ],
+            )
+        } else {
+            self.state.tf(
+                "su-banner-ready",
+                &[("version", altair_core::FluentValue::from(ver))],
+            )
+        };
         let v_inst = view.clone();
         let v_cancel = view.clone();
         let v_chg = view.clone();
@@ -660,22 +684,7 @@ impl AltairApp {
                     .text_xs()
                     .font_semibold()
                     .text_color(cx.theme().foreground)
-                    .child(if deferred {
-                        format!(
-                            "Altair {} is verified & ready — waiting for {active_q} active queue task(s) to finish before restarting.",
-                            release.tag_name
-                        )
-                    } else if active_q > 0 {
-                        format!(
-                            "Altair {} is downloaded & SHA-256 verified. Queue restart to apply automatically after {active_q} active task(s) finish.",
-                            release.tag_name
-                        )
-                    } else {
-                        format!(
-                            "Altair {} is downloaded & SHA-256 verified. Restart now to apply the update.",
-                            release.tag_name
-                        )
-                    }),
+                    .child(banner_text),
             )
             .child(
                 h_flex()
@@ -684,7 +693,7 @@ impl AltairApp {
                         Button::new("su-banner-notes")
                             .outline()
                             .xsmall()
-                            .label("Changelog")
+                            .label(self.state.t("su-btn-changelog"))
                             .on_click(move |_, _, cx| {
                                 v_chg.update(cx, |app, cx| {
                                     app.state.about_changelog_expanded = true;
@@ -697,7 +706,7 @@ impl AltairApp {
                             .outline()
                             .xsmall()
                             .icon(IconName::X)
-                            .label("Cancel Auto-Restart")
+                            .label(self.state.t("su-btn-cancel-restart"))
                             .on_click(move |_, _, cx| {
                                 v_cancel.update(cx, |app, cx| {
                                     app.cancel_deferred_self_update(cx);
@@ -709,9 +718,15 @@ impl AltairApp {
                             .xsmall()
                             .icon(IconName::Rocket)
                             .label(if active_q > 0 {
-                                format!("Queue Restart ({})", release.tag_name)
+                                self.state.tf(
+                                    "su-btn-queue-restart",
+                                    &[("version", altair_core::FluentValue::from(ver))],
+                                )
                             } else {
-                                format!("Install {} & Restart", release.tag_name)
+                                self.state.tf(
+                                    "su-btn-install-restart",
+                                    &[("version", altair_core::FluentValue::from(ver))],
+                                )
                             })
                             .on_click(move |_, window, cx| {
                                 v_inst.update(cx, |app, cx| {

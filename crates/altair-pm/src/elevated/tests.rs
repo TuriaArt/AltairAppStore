@@ -146,6 +146,18 @@ fn shell_execute_error_and_missing_elevator_messages_are_actionable() {
 }
 
 #[test]
+fn flags_runs_from_temporary_archive_extraction_folders() {
+    assert!(runs_from_temp_dir(std::env::temp_dir().as_path()));
+    assert!(runs_from_temp_dir(
+        std::env::temp_dir()
+            .join("rusty-files-ars")
+            .join("altair-v0.7.2-windows-x64-portable-1a2cee4ab400")
+            .as_path()
+    ));
+    assert!(!runs_from_temp_dir(Path::new(r"C:\Apps\Altair")));
+}
+
+#[test]
 fn detects_winget_source_data_missing_without_recursing() {
     let winget = r"C:\Users\Alice\AppData\Local\Microsoft\WindowsApps\winget.exe";
     let choco = r"C:\ProgramData\chocolatey\bin\choco.exe";
